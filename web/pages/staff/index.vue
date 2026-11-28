@@ -183,7 +183,7 @@
                   <strong class="muted">Cliente anónimo</strong>
                 </span>
               </template>
-              <OrderItems :items="order.items" list />
+              <OrderItems :items="order.items" list prices />
               <!-- Para llevar ya lo dice la cabecera; aqui, sobre todo, mesa o barra que se lo llevan -->
               <p v-if="order.packagingCents || (order.takeaway && order.serviceType === 'MESA')" class="muted packaging-note">
                 + Empaque para llevar{{ order.packagingCents ? ` (${formatPrice(order.packagingCents)})` : "" }}
@@ -1111,9 +1111,9 @@ watchEffect(() => {
 .order-card--closed { padding-top: 10px; padding-bottom: 10px; }
 .order-card--closed .order-head { margin-bottom: 4px; }
 .order-card--closed .order-items { margin: 4px 0 0; }
-/* El importe va en la esquina de abajo: el texto de la tarjeta le deja sitio */
-.order-card--closed .order-info > :not(.order-head) { padding-right: 96px; }
-.order-card--closed .ticket-total { position: absolute; right: 16px; bottom: 10px; }
+/* El importe, en su linea bajo los productos y a la derecha, como el total de un ticket (al lado
+   se pisaba con los precios de cada producto) */
+.order-card--closed .ticket-total { display: block; margin-top: 6px; text-align: right; }
 .order-actions .button { width: 100%; min-height: 44px; padding-left: 16px; padding-right: 16px; }
 /* En la cola: cobrar, servido y ticket en una sola fila, a partes iguales */
 .order-actions--row { flex-direction: row; gap: 6px; }

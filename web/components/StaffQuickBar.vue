@@ -8,9 +8,10 @@
       type="button"
       class="quick"
       :class="{ current: action.current, primary: action.primary }"
+      :disabled="action.disabled"
       :aria-current="action.current ? 'page' : undefined"
-      :aria-label="action.primary ? action.label : undefined"
-      :title="action.primary ? action.label : undefined"
+      :aria-label="action.primary ? action.label : action.disabled ? `${action.label} (solo gestión)` : undefined"
+      :title="action.primary ? action.label : action.disabled ? 'Solo gestión' : undefined"
       @click="action.go()"
     >
       <span class="quick-icon">
@@ -39,6 +40,8 @@ interface QuickAction {
   primary?: boolean;
   badge?: number;
   danger?: boolean;
+  /** Se ve atenuada pero no se puede usar (p. ej. el cierre de caja para barra). */
+  disabled?: boolean;
 }
 
 const visibleSections = useVisibleSections();
@@ -62,7 +65,10 @@ const actions = computed<QuickAction[]>(() => {
     ...(visible.has("cola")
       ? sectionAction("cola", "Cola", ClipboardList, { badge: badges.value.cola })
       : sectionAction("clientes", "Clientes", Users)),
-    ...sectionAction("caja", "Cierre de caja", Calculator),
+    // Solo gestion entra; barra lo ve atenuado (sabe que existe, y "Tomar pedido" sigue en el centro).
+    ...(visible.has("caja")
+      ? sectionAction("caja", "Cierre de caja", Calculator)
+      : [{ id: "caja", label: "Cierre de caja", icon: Calculator, go: () => {}, disabled: true }]),
     ...sectionAction("tomar", "Tomar pedido", SquarePen, { primary: true }),
     ...sectionAction("historial", "Historial", History),
     ...sectionAction("inventario", "Inventario", Package, { badge: badges.value.inventario, danger: true }),
@@ -110,6 +116,7 @@ body:has(.quickbar) { --quickbar-height: calc(64px + env(safe-area-inset-bottom)
   cursor: pointer;
 }
 .quick.current { color: var(--accent-strong); font-weight: 700; }
+.quick:disabled { opacity: 0.35; cursor: not-allowed; }
 .quick-icon { position: relative; display: inline-flex; }
 /* Puede pasar a dos lineas ("Cierre de caja" en movil) en vez de cortarse con "…" */
 .quick-label { max-width: 100%; line-height: 1.15; text-align: center; }
