@@ -4,6 +4,7 @@ import { User, StaffUser, UserDoc } from "../users/model";
 import { Order } from "../orders/model";
 import { LoyaltyTransaction } from "../loyalty/model";
 import { rewardThresholdStamps } from "../settings/resolvers";
+import { fuzzyFilter } from "../../lib/fuzzy";
 
 const MAX_PAGE_SIZE = 100;
 
@@ -81,18 +82,38 @@ export const customersResolvers = {
     ) => {
       requireStaff(ctx, ["barra", "gestion"]);
       const filter: Record<string, unknown> = { deletedAt: { $exists: false } };
-      const search = args.search?.trim();
-      if (search) {
-        const re = new RegExp(escapeRegex(search), "i");
-        filter.$or = [{ name: re }, { email: re }, { phone: re }, { customerCode: re }];
-      }
+      const search = args.search?.trim().slice(0, 80);
       const limit = Math.min(Math.max(args.limit ?? 25, 1), MAX_PAGE_SIZE);
       const offset = Math.max(args.offset ?? 0, 0);
 
-      const [total, users] = await Promise.all([
-        User.countDocuments(filter),
-        User.find(filter).sort({ createdAt: -1 }).skip(offset).limit(limit).lean<UserDoc[]>(),
-      ]);
+      let total: number;
+      let users: UserDoc[];
+      if (search) {
+        // Email, telefono o codigo: contienen lo escrito, tal cual. Nombre: sin tildes, palabras en
+        // cualquier orden y con alguna errata (lib/fuzzy). Primero lo de email/telefono/codigo, luego
+        // los nombres de mejor a peor. Se puntua en memoria con lo minimo de cada cliente.
+        const re = new RegExp(escapeRegex(search), "i");
+        const all = await User.find(filter).select("name email phone customerCode").lean();
+        const byField = all.filter((u) => [u.email, u.phone, u.customerCode].some((v) => v && re.test(v)));
+        const fieldIds = new Set(byField.map((u) => u._id.toString()));
+        const byName = fuzzyFilter(
+          all.filter((u) => !fieldIds.has(u._id.toString())),
+          search,
+          (u) => u.name ?? "",
+          Infinity
+        );
+        const ids = [...byField, ...byName].map((u) => u._id);
+        total = ids.length;
+        const pageIds = ids.slice(offset, offset + limit);
+        const docs = await User.find({ _id: { $in: pageIds } }).lean<UserDoc[]>();
+        const byId = new Map(docs.map((d) => [d._id.toString(), d]));
+        users = pageIds.map((id) => byId.get(id.toString())).filter((d): d is UserDoc => !!d);
+      } else {
+        [total, users] = await Promise.all([
+          User.countDocuments(filter),
+          User.find(filter).sort({ createdAt: -1 }).skip(offset).limit(limit).lean<UserDoc[]>(),
+        ]);
+      }
       const stats = await statsFor(users.map((u) => u._id));
       const threshold = await rewardThresholdStamps();
       return { total, items: users.map((u) => summary(u, stats, threshold)) };

@@ -14,6 +14,7 @@ import { StockMovement } from "../inventory/model";
 import { NewsletterCampaign } from "../newsletter/model";
 import { Shift } from "../shifts/model";
 import { staffActivity } from "./activity";
+import { fuzzyFilter } from "../../lib/fuzzy";
 
 /**
  * Lo que queda a nombre de una cuenta del personal (pedidos que tomo, movio o cobro, cierres,
@@ -41,14 +42,6 @@ function exactCustomerFilter(query: string) {
   if (byCode) return [{ customerCode: byCode }];
   if (query.includes("@")) return [{ email: query.toLowerCase() }, { emailKey: emailKey(query) }];
   return [{ phone: query }, { phone: query.replace(/[\s-]/g, "") }];
-}
-
-// "jose" encuentra "José": cada vocal (y la n) admite sus variantes con tilde.
-const ACCENTS: Record<string, string> = { a: "aáàä", e: "eéèë", i: "iíìï", o: "oóòö", u: "uúùü", n: "nñ" };
-function accentInsensitivePattern(text: string) {
-  return [...text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")]
-    .map((ch) => (ACCENTS[ch] ? `[${ACCENTS[ch]}]` : ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
-    .join("");
 }
 
 function toMatch(user: { _id: Types.ObjectId; name: string; customerCode: string; avatar?: string | null }) {
@@ -90,15 +83,10 @@ export const usersResolvers = {
       if (exact) return [toMatch(exact)];
       // Por nombre solo con 3 letras o mas: con menos saldria media lista de clientes.
       if (query.replace(/[^\p{L}]/gu, "").length < 3) return [];
-      const users = await User.find({
-        name: { $regex: accentInsensitivePattern(query), $options: "i" },
-        deletedAt: { $exists: false },
-      })
-        .select("name customerCode avatar")
-        .sort({ name: 1 })
-        .limit(MAX_NAME_MATCHES)
-        .lean();
-      return users.map(toMatch);
+      // Sin tildes, palabras en cualquier orden y con alguna errata ("jose garsia" -> "José García"):
+      // se puntua en memoria (solo nombre, codigo y avatar de cada cliente; son pocos miles como mucho).
+      const users = await User.find({ deletedAt: { $exists: false } }).select("name customerCode avatar").lean();
+      return fuzzyFilter(users, query, (u) => u.name, MAX_NAME_MATCHES).map(toMatch);
     },
     staffLoginOptions: async () => {
       const staff = await StaffUser.find({ active: { $ne: false } }).select("name avatar shared").sort({ name: 1 }).lean();

@@ -9,7 +9,7 @@
       <input
         v-model="search"
         class="search"
-        type="search"
+        type="search" autocomplete="off"
         placeholder="Buscar por nombre, email o código"
         aria-label="Buscar clientes"
       />

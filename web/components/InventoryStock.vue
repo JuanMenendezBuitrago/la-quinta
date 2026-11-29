@@ -1,7 +1,7 @@
 <template>
   <div class="stock-view">
     <div class="toolbar">
-      <input v-model="search" class="search" type="search" placeholder="Buscar insumo" aria-label="Buscar insumo" />
+      <input v-model="search" class="search" type="search" autocomplete="off" placeholder="Buscar insumo" aria-label="Buscar insumo" />
     </div>
     <!-- En la cabecera de la seccion, a la derecha (solo en cliente: Teleport fuera de #teleports no se renderiza en SSR) -->
     <ClientOnly>

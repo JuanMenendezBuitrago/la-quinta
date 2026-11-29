@@ -9,7 +9,7 @@
     </p>
 
     <div class="toolbar">
-      <input v-model="search" class="search" type="search" placeholder="Buscar producto" aria-label="Buscar producto" />
+      <input v-model="search" class="search" type="search" autocomplete="off" placeholder="Buscar producto" aria-label="Buscar producto" />
       <label class="icon-toggle only-missing" :title="`Solo productos sin receta (${missingCount})`">
         <input v-model="onlyMissing" type="checkbox" class="visually-hidden" :aria-label="`Solo productos sin receta (${missingCount})`" />
         <ClipboardX :size="20" :stroke-width="1.8" aria-hidden="true" />
@@ -125,6 +125,7 @@ import {
 import QtyInput from "~/components/QtyInput.vue";
 import CollapsibleGroup from "~/components/CollapsibleGroup.vue";
 import InventoryOptionSupplies from "~/components/InventoryOptionSupplies.vue";
+import { fuzzyScore } from "~/composables/useFuzzySearch";
 
 interface RecipeMenuCategory {
   id: string;
@@ -164,17 +165,14 @@ const missingCount = computed(
   () => categories.value.flatMap((c) => c.items).filter((i) => !recipeFor(i.id)).length
 );
 
-function normalize(text: string) {
-  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-}
-
+// Sin tildes, palabras en cualquier orden y con alguna errata (ver useFuzzySearch).
 const groups = computed(() => {
-  const q = normalize(search.value.trim());
+  const q = search.value.trim();
   return categories.value
     .map((c) => ({
       ...c,
       items: c.items.filter(
-        (i) => (!q || normalize(i.name).includes(q)) && (!onlyMissing.value || !recipeFor(i.id))
+        (i) => (!q || fuzzyScore(q, i.name) !== null) && (!onlyMissing.value || !recipeFor(i.id))
       ),
     }))
     .filter((c) => c.items.length)

@@ -31,15 +31,22 @@
           <option v-for="m in METHOD_OPTIONS" :key="m.id" :value="m.id">{{ m.label }}</option>
         </select>
       </label>
-      <label class="field">
-        <span class="muted">Producto</span>
-        <select v-model="menuItemId">
-          <option value="">Todos</option>
-          <optgroup v-for="c in productGroups" :key="c.id" :label="c.name">
-            <option v-for="i in c.items" :key="i.id" :value="i.id">{{ i.name }}</option>
-          </optgroup>
-        </select>
-      </label>
+      <div class="field">
+        <label class="muted" for="history-product">Producto</label>
+        <div v-if="product" class="customer-chip">
+          <strong>{{ product.name }}</strong>
+          <button class="link-button" type="button" @click="product = null">Quitar</button>
+        </div>
+        <!-- Sin tildes y con erratas, como la lista de la compra -->
+        <FuzzyCombobox
+          v-else
+          v-model="productText"
+          input-id="history-product"
+          :items="productOptions"
+          placeholder="Buscar producto"
+          @pick="product = $event"
+        />
+      </div>
       <!-- A todo el ancho: el buscador de cliente necesita sitio para "Nombre, código (LQ-1234) o email" -->
       <div class="field field--full">
         <span class="muted">Cliente</span>
@@ -59,6 +66,7 @@
 import { gql } from "graphql-tag";
 import CustomerLookup from "~/components/CustomerLookup.vue";
 import UserAvatar from "~/components/UserAvatar.vue";
+import FuzzyCombobox, { type ComboItem } from "~/components/FuzzyCombobox.vue";
 import { useStoreTime } from "~/composables/useStoreTime";
 import { PAYMENT_LABELS, type CustomerMatch, type HistoryFilter, type PaymentMethod } from "~/composables/useStaffOrders";
 import { TABLES } from "~/composables/useTables";
@@ -92,7 +100,10 @@ const PRODUCT_OPTIONS = gql`
 `;
 type ProductGroup = { id: string; name: string; items: { id: string; name: string }[] };
 const { result: productsResult } = useQuery<{ menu: ProductGroup[] }>(PRODUCT_OPTIONS);
-const productGroups = computed(() => (productsResult.value?.menu ?? []).filter((c) => c.items.length));
+// Cada producto con su categoria al lado (hay nombres parecidos en categorias distintas).
+const productOptions = computed<ComboItem[]>(() =>
+  (productsResult.value?.menu ?? []).flatMap((c) => c.items.map((i) => ({ id: i.id, name: i.name, hint: c.name })))
+);
 
 const { fromStoreInput } = useStoreTime();
 const from = ref("");
@@ -101,7 +112,11 @@ const staffId = ref("");
 const customer = ref<CustomerMatch | null>(null);
 const place = ref("");
 const paymentMethod = ref("");
-const menuItemId = ref("");
+const product = ref<ComboItem | null>(null);
+// Lo que se escribe en el buscador mientras no se elige ninguno.
+const productText = ref("");
+const menuItemId = computed(() => product.value?.id ?? "");
+watch(product, () => (productText.value = ""));
 
 // Las mesas y la barra, para llevar y los pedidos web para recoger (sin mesa).
 const PLACE_OPTIONS = [...TABLES, { id: "LLEVAR", label: "Para llevar" }, { id: "WEB", label: "Web (recoger)" }];
@@ -138,7 +153,7 @@ function clear() {
   customer.value = null;
   place.value = "";
   paymentMethod.value = "";
-  menuItemId.value = "";
+  product.value = null;
 }
 </script>
 

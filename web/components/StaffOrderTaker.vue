@@ -44,7 +44,7 @@
       v-model="search"
       class="search"
       :class="{ 'search--open': searchOpen }"
-      type="search"
+      type="search" autocomplete="off"
       placeholder="Buscar producto"
       aria-label="Buscar producto"
     />
@@ -327,6 +327,7 @@ import {
   type PaymentMethod,
 } from "~/composables/useStaffOrders";
 import { BAR_TABLE, TABLES } from "~/composables/useTables";
+import { fuzzyFilter } from "~/composables/useFuzzySearch";
 import { goToSection } from "~/composables/useStaffSections";
 
 const TOP_MENU_ITEMS = gql`
@@ -430,14 +431,10 @@ watch(activeCategoryId, async (id) => {
     ?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
 });
 
-function normalize(text: string) {
-  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-}
-
-// Con busqueda, en toda la carta (sin tildes ni mayusculas); sin ella, la categoria elegida.
+// Con busqueda, en toda la carta y de mas a menos parecido (sin tildes, palabras en cualquier orden
+// y con alguna errata: ver useFuzzySearch); sin ella, la categoria elegida.
 const visibleItems = computed<MenuItem[]>(() => {
-  const q = normalize(search.value.trim());
-  if (q) return menu.value.flatMap((c) => c.items).filter((i) => normalize(i.name).includes(q));
+  if (search.value.trim()) return fuzzyFilter(menu.value.flatMap((c) => c.items), search.value, (i) => i.name, Infinity);
   return menu.value.find((c) => c.id === activeCategoryId.value)?.items ?? [];
 });
 
