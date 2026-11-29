@@ -1,27 +1,20 @@
 <template>
   <!-- Lista de la compra: lo que el personal apunta a mano, con su urgencia, aparte del stock -->
   <div class="shopping">
-    <p class="muted intro">
-      Apunta lo que haga falta comprar, esté o no bajo mínimo en el stock: un insumo del inventario o
-      cualquier otra cosa. Lo más urgente sale arriba.
-    </p>
+    <p class="muted intro">Lo que haga falta comprar, esté o no bajo mínimo. Lo más urgente sale arriba.</p>
 
+    <!-- Compacto para la tablet (sin scroll): producto y urgencia en una fila, nota y boton en otra -->
     <form class="card add-form" @submit.prevent="add">
-      <div class="field">
-        <label class="muted" for="shopping-name">¿Qué hay que comprar?</label>
+      <div class="form-row">
         <FuzzyCombobox
           v-model="name"
+          class="grow"
           input-id="shopping-name"
           :items="supplyOptions"
           :maxlength="60"
-          placeholder="Un insumo o lo que sea (bolsas, jabón…)"
+          placeholder="¿Qué hay que comprar? Un insumo o lo que sea"
+          aria-label="Qué hay que comprar"
         />
-        <span v-if="matchedSupply" class="muted supply-hint" :class="{ low: matchedSupply.low }">
-          Stock: {{ formatQty(matchedSupply.stock, matchedSupply.unit) }}{{ matchedSupply.low ? " · bajo mínimo" : "" }}
-        </span>
-      </div>
-      <div class="field">
-        <span class="muted">Urgencia</span>
         <div class="urgency-picker" role="radiogroup" aria-label="Urgencia">
           <button
             v-for="u in URGENCIES"
@@ -29,31 +22,46 @@
             type="button"
             role="radio"
             :aria-checked="urgency === u.id"
+            :aria-label="u.label"
+            :title="u.label"
             :class="['urgency-option', `urgency-${u.id}`, { active: urgency === u.id }]"
             @click="urgency = u.id"
           >
-            {{ u.label }}
+            <component :is="u.icon" :size="20" :stroke-width="1.8" aria-hidden="true" />
           </button>
         </div>
       </div>
-      <label class="field">
-        <span class="muted">Cantidad o nota (opcional)</span>
-        <input v-model="note" type="text" maxlength="120" placeholder="Ej. 2 kg, la marca de siempre" />
-      </label>
-      <p v-if="pendingMatch" class="muted already">
-        Ya está en la lista ({{ urgencyLabel(pendingMatch.urgency) }}): se actualizará.
+      <div class="form-row">
+        <input
+          v-model="note"
+          class="grow note-input"
+          type="text"
+          maxlength="120"
+          placeholder="Cantidad o nota (opcional)"
+          aria-label="Cantidad o nota"
+          autocomplete="off"
+        />
+        <button class="button" type="submit" :disabled="!name.trim() || saving">
+          {{ saving ? "Añadiendo…" : pendingMatch ? "Actualizar" : "Añadir" }}
+        </button>
+      </div>
+      <p v-if="matchedSupply || pendingMatch || error" class="form-notes">
+        <span v-if="matchedSupply" class="muted" :class="{ low: matchedSupply.low }">
+          Stock: {{ formatQty(matchedSupply.stock, matchedSupply.unit) }}{{ matchedSupply.low ? " · bajo mínimo" : "" }}
+        </span>
+        <span v-if="pendingMatch" class="muted">Ya está en la lista ({{ urgencyLabel(pendingMatch.urgency) }}): se actualizará.</span>
+        <span v-if="error" class="error" role="alert">{{ error }}</span>
       </p>
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <button class="button" type="submit" :disabled="!name.trim() || saving">
-        {{ saving ? "Añadiendo…" : pendingMatch ? "Actualizar" : "Añadir a la lista" }}
-      </button>
     </form>
 
     <p v-if="loading && !items.length" class="muted">Cargando la lista…</p>
     <EmptyState v-else-if="!pending.length" :icon="ShoppingCart" title="No hay nada pendiente de comprar" />
 
     <section v-for="group in groups" :key="group.id" class="group">
-      <h3 :class="`title-${group.id}`">{{ group.label }} ({{ group.items.length }})</h3>
+      <h3 :class="`title-${group.id}`">
+        <component :is="group.icon" :size="16" :stroke-width="2" aria-hidden="true" />
+        {{ group.label }} ({{ group.items.length }})
+      </h3>
       <ul class="item-list">
         <li v-for="item in group.items" :key="item.id" class="item-row" :class="`row-${item.urgency}`">
           <button
@@ -130,7 +138,8 @@
 
 <script setup lang="ts">
 import { gql } from "graphql-tag";
-import { Check, ShoppingCart, X } from "lucide-vue-next";
+import { Check, Clock, Flame, Hourglass, ShoppingCart, X } from "lucide-vue-next";
+import type { Component } from "vue";
 import EmptyState from "~/components/EmptyState.vue";
 import { formatQty, SUPPLIES_QUERY, type Supply } from "~/composables/useInventory";
 import { useStoreTime } from "~/composables/useStoreTime";
@@ -151,10 +160,10 @@ interface ShoppingItem {
   supply: Pick<Supply, "id" | "name" | "stock" | "unit" | "low"> | null;
 }
 
-const URGENCIES: { id: Urgency; label: string }[] = [
-  { id: "URGENTE", label: "Urgente" },
-  { id: "PRONTO", label: "Pronto" },
-  { id: "NORMAL", label: "Cuando se pueda" },
+const URGENCIES: { id: Urgency; label: string; icon: Component }[] = [
+  { id: "URGENTE", label: "Urgente", icon: Flame },
+  { id: "PRONTO", label: "Pronto", icon: Clock },
+  { id: "NORMAL", label: "Cuando se pueda", icon: Hourglass },
 ];
 const urgencyLabel = (u: Urgency) => URGENCIES.find((x) => x.id === u)!.label;
 
@@ -296,9 +305,10 @@ function remove(item: ShoppingItem) {
 <style scoped>
 .shopping { display: flex; flex-direction: column; gap: 16px; }
 .intro { margin: 0; }
-.add-form { display: flex; flex-direction: column; gap: 12px; }
-.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.field input, .item-actions select {
+.add-form { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.form-row { display: flex; gap: 8px; align-items: center; }
+.grow { flex: 1; min-width: 0; }
+.note-input, .item-actions select {
   width: 100%;
   min-width: 0;
   padding: 10px 12px;
@@ -309,29 +319,31 @@ function remove(item: ShoppingItem) {
   font-size: 15px;
   font-family: inherit;
 }
-.supply-hint { font-size: 13px; }
+.form-row .button { flex-shrink: 0; }
+.form-notes { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: 13px; }
+.form-notes .muted { font-size: 13px; }
 .low { color: var(--danger); }
-.already { margin: 0; font-size: 13px; }
 .error { color: var(--danger); margin: 0; }
-.add-form .button { align-self: flex-start; }
 
-.urgency-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.urgency-picker { display: flex; gap: 4px; flex-shrink: 0; }
 .urgency-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
   border: 1px solid var(--border-strong);
   background: transparent;
   color: var(--text-muted);
   border-radius: 8px;
-  padding: 10px 6px;
-  font: inherit;
-  font-size: 14px;
   cursor: pointer;
 }
-.urgency-option.active { font-weight: 600; color: var(--bg); }
+.urgency-option.active { color: var(--bg); }
 .urgency-URGENTE.active { background: var(--danger); border-color: var(--danger); }
 .urgency-PRONTO.active { background: var(--accent); border-color: var(--accent); }
 .urgency-NORMAL.active { background: var(--text-muted); border-color: var(--text-muted); }
 
-.group h3 { margin: 0 0 6px; font-size: 16px; }
+.group h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 16px; }
 .title-URGENTE { color: var(--danger); }
 .item-list { list-style: none; padding: 0; margin: 0; }
 .item-row {

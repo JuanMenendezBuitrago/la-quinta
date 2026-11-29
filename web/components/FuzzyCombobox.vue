@@ -1,7 +1,8 @@
 <template>
-  <!-- Campo de texto con sugerencias tolerantes (sin tildes, palabras en cualquier orden y con
-       erratas: ver useFuzzySearch). No es un <datalist>: el navegador solo busca coincidencias exactas. -->
   <div class="combo">
+    <!-- Campo de texto con sugerencias tolerantes (sin tildes, palabras en cualquier orden y con
+         erratas: ver useFuzzySearch). No es un <datalist>: el navegador solo busca coincidencias exactas.
+         El comentario va dentro de la raiz: fuera, Vue no pasaria class/atributos al componente. -->
     <input
       :id="inputId"
       :value="modelValue"
