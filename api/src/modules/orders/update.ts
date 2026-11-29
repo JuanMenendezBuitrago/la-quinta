@@ -57,6 +57,11 @@ export async function updateStaffOrder(
     throw new Error(`El pedido ${order.code} ya esta cobrado: no se puede modificar`);
   }
   if (!current.serviceType) throw new Error("Los pedidos web para recoger no se pueden modificar desde el panel");
+  // Servido en mesa sin cobrar: sigue esperando el cobro en la cola, y eso (y el cobro) solo existe
+  // para mesa. Pasado a para llevar se quedaria entregado sin cobrar ni poder cobrarse.
+  if (current.status === "ENTREGADO" && current.serviceType === "MESA" && input.serviceType !== "MESA") {
+    throw new Error("El pedido ya esta servido en mesa: no puede pasar a para llevar (si se lo llevan, marca \"para llevar\" en su mesa)");
+  }
 
   const table = input.table?.trim() || undefined;
   if (input.serviceType === "MESA" && !table) throw new Error("Indica el numero de mesa");

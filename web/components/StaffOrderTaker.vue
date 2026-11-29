@@ -191,6 +191,8 @@
             :aria-checked="place === p.id"
             :aria-label="p.label"
             :class="{ active: place === p.id, wide: p.id === 'LLEVAR' || p.id === BAR }"
+            :disabled="servedAtTable && p.id === 'LLEVAR'"
+            :title="servedAtTable && p.id === 'LLEVAR' ? 'Ya está servido en mesa: si se lo llevan, marca «para llevar» en su mesa' : undefined"
             @click="place = p.id"
           >
             {{ p.id === "LLEVAR" || p.id === BAR ? p.label : p.id }}
@@ -474,6 +476,9 @@ const missingChoice = computed(() =>
 // Las mesas y la barra (que se guarda como servicio en mesa con table = "Barra"), o para llevar.
 const BAR = BAR_TABLE;
 const PLACES = [...TABLES, { id: "LLEVAR", label: "Para llevar" }];
+// Servido en mesa sin cobrar: no puede pasar a para llevar (se quedaria sin poder cobrarse); si se
+// lo llevan, se marca "para llevar" dentro de la mesa.
+const servedAtTable = !!editing && editing.status === "ENTREGADO" && editing.serviceType === "MESA";
 // Sin valor por defecto: obliga a elegir, para que ningun pedido acabe en la mesa equivocada.
 const place = ref("");
 // Lo que mostrara el pedido al crearlo (lo calcula la API): solo en "Para llevar".
@@ -945,6 +950,7 @@ input {
 }
 .places button.wide { grid-column: span 2; }
 .places button.active { background: var(--accent); color: var(--bg); }
+.places button:disabled { opacity: 0.35; cursor: not-allowed; }
 .ticket-customer { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 .ticket-customer strong { font-size: 17px; overflow-wrap: anywhere; }
 .reward-alert {
