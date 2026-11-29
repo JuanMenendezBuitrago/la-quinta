@@ -225,3 +225,12 @@ export const SET_OPTION_SUPPLY = gql`
     }
   }
 `;
+
+/**
+ * Vista abierta del inventario (stock, compra, conteo, recetas). Compartida para que la barra
+ * inferior pueda abrir la lista de la compra directamente y marcarla como actual.
+ */
+export type InventoryView = "stock" | "compra" | "conteo" | "recetas";
+export function useInventoryView() {
+  return useState<InventoryView>("lq-inventory-view", () => "stock");
+}

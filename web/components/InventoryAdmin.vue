@@ -24,6 +24,7 @@
 
 <script setup lang="ts">
 import { useStaffAuth } from "~/composables/useAuth";
+import { useInventoryView, type InventoryView } from "~/composables/useInventory";
 import MobileTabs from "~/components/MobileTabs.vue";
 import InventoryStock from "~/components/InventoryStock.vue";
 import InventoryCount from "~/components/InventoryCount.vue";
@@ -35,13 +36,14 @@ import InventoryRecipes from "~/components/InventoryRecipes.vue";
 const { staff } = useStaffAuth();
 const isGestion = computed(() => staff.value?.role === "gestion");
 
-const views = computed(() => [
+const views = computed<{ id: InventoryView; label: string }[]>(() => [
   { id: "stock", label: "Stock" },
   { id: "compra", label: "Lista de la compra" },
   { id: "conteo", label: "Conteo" },
-  ...(isGestion.value ? [{ id: "recetas", label: "Recetas" }] : []),
+  ...(isGestion.value ? [{ id: "recetas" as const, label: "Recetas" }] : []),
 ]);
-const activeView = ref("stock");
+// Compartida con la barra inferior (su boton "Lista de la compra" abre esa vista).
+const activeView = useInventoryView();
 </script>
 
 <style scoped>

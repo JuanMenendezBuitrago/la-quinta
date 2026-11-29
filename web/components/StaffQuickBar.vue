@@ -8,10 +8,9 @@
       type="button"
       class="quick"
       :class="{ current: action.current, primary: action.primary }"
-      :disabled="action.disabled"
       :aria-current="action.current ? 'page' : undefined"
-      :aria-label="action.primary ? action.label : action.disabled ? `${action.label} (solo gestión)` : undefined"
-      :title="action.primary ? action.label : action.disabled ? 'Solo gestión' : undefined"
+      :aria-label="action.primary ? action.label : undefined"
+      :title="action.primary ? action.label : undefined"
       @click="action.go()"
     >
       <span class="quick-icon">
@@ -28,7 +27,8 @@
 
 <script setup lang="ts">
 import type { Component } from "vue";
-import { Calculator, ClipboardList, History, Package, SquarePen, Users } from "lucide-vue-next";
+import { Calculator, ClipboardList, History, Package, ShoppingCart, SquarePen, Users } from "lucide-vue-next";
+import { useInventoryView } from "~/composables/useInventory";
 import { goToSection, useShownStaffBadges, useStaffSection, useVisibleSections, type StaffSectionId } from "~/composables/useStaffSections";
 
 interface QuickAction {
@@ -40,13 +40,12 @@ interface QuickAction {
   primary?: boolean;
   badge?: number;
   danger?: boolean;
-  /** Se ve atenuada pero no se puede usar (p. ej. el cierre de caja para barra). */
-  disabled?: boolean;
 }
 
 const visibleSections = useVisibleSections();
 const section = useStaffSection();
 const badges = useShownStaffBadges();
+const inventoryView = useInventoryView();
 
 // Cambiar de seccion solo cambia la query (?s=...): sin esto se quedaria el scroll de la anterior,
 // p. ej. al fondo de la cola.
@@ -65,13 +64,34 @@ const actions = computed<QuickAction[]>(() => {
     ...(visible.has("cola")
       ? sectionAction("cola", "Cola", ClipboardList, { badge: badges.value.cola })
       : sectionAction("clientes", "Clientes", Users)),
-    // Solo gestion entra; barra lo ve atenuado (sabe que existe, y "Tomar pedido" sigue en el centro).
+    // Cierre de caja es solo de gestion: en su hueco, barra tiene la lista de la compra (y "Tomar
+    // pedido" sigue en el centro).
     ...(visible.has("caja")
       ? sectionAction("caja", "Cierre de caja", Calculator)
-      : [{ id: "caja", label: "Cierre de caja", icon: Calculator, go: () => {}, disabled: true }]),
+      : sectionAction("inventario", "Lista de la compra", ShoppingCart, {
+          id: "compra",
+          go: () => {
+            inventoryView.value = "compra";
+            return goToSectionTop("inventario");
+          },
+          current: section.value === "inventario" && inventoryView.value === "compra",
+        })),
     ...sectionAction("tomar", "Tomar pedido", SquarePen, { primary: true }),
     ...sectionAction("historial", "Historial", History),
-    ...sectionAction("inventario", "Inventario", Package, { badge: badges.value.inventario, danger: true }),
+    // Con la lista de la compra en la barra, "Inventario" no se marca mientras se esta en ella.
+    ...sectionAction("inventario", "Inventario", Package, {
+      badge: badges.value.inventario,
+      danger: true,
+      ...(!visible.has("caja")
+        ? {
+            current: section.value === "inventario" && inventoryView.value !== "compra",
+            go: () => {
+              if (inventoryView.value === "compra") inventoryView.value = "stock";
+              return goToSectionTop("inventario");
+            },
+          }
+        : {}),
+    }),
   ];
 });
 </script>
@@ -116,7 +136,6 @@ body:has(.quickbar) { --quickbar-height: calc(64px + env(safe-area-inset-bottom)
   cursor: pointer;
 }
 .quick.current { color: var(--accent-strong); font-weight: 700; }
-.quick:disabled { opacity: 0.35; cursor: not-allowed; }
 .quick-icon { position: relative; display: inline-flex; }
 /* Puede pasar a dos lineas ("Cierre de caja" en movil) en vez de cortarse con "…" */
 .quick-label { max-width: 100%; line-height: 1.15; text-align: center; }
