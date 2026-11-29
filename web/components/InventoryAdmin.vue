@@ -16,6 +16,7 @@
     </nav>
 
     <InventoryStock v-if="activeView === 'stock'" :is-gestion="isGestion" />
+    <InventoryShopping v-else-if="activeView === 'compra'" />
     <InventoryCount v-else-if="activeView === 'conteo'" />
     <InventoryRecipes v-else-if="activeView === 'recetas' && isGestion" />
   </section>
@@ -26,6 +27,7 @@ import { useStaffAuth } from "~/composables/useAuth";
 import MobileTabs from "~/components/MobileTabs.vue";
 import InventoryStock from "~/components/InventoryStock.vue";
 import InventoryCount from "~/components/InventoryCount.vue";
+import InventoryShopping from "~/components/InventoryShopping.vue";
 import InventoryRecipes from "~/components/InventoryRecipes.vue";
 
 // Barra registra lo que pasa en el dia a dia (entradas, mermas, ajustes, conteos); Gestion ademas
@@ -35,6 +37,7 @@ const isGestion = computed(() => staff.value?.role === "gestion");
 
 const views = computed(() => [
   { id: "stock", label: "Stock" },
+  { id: "compra", label: "Lista de la compra" },
   { id: "conteo", label: "Conteo" },
   ...(isGestion.value ? [{ id: "recetas", label: "Recetas" }] : []),
 ]);

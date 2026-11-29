@@ -1,0 +1,249 @@
+import { Schema, model, Types } from "mongoose";
+import { GraphQLContext, requireStaff } from "../../graphql/context";
+import { StaffUser } from "../users/model";
+import { isDuplicateKeyError, Supply, supplyNameKey } from "./model";
+
+/**
+ * Lista de la compra: lo que el personal apunta que hay que comprar, con su urgencia. Va aparte del
+ * stock a proposito: el stock teorico puede no cuadrar, o algo puede hacer falta antes de llegar
+ * al minimo (un pedido grande, una promocion), o ni siquiera ser un insumo (bolsas, jabon...).
+ * Cada entrada es un insumo del inventario o un texto libre.
+ */
+export type ShoppingUrgency = "URGENTE" | "PRONTO" | "NORMAL";
+const URGENCIES: ShoppingUrgency[] = ["URGENTE", "PRONTO", "NORMAL"];
+
+export interface ShoppingItemDoc {
+  _id: Types.ObjectId;
+  supplyId?: Types.ObjectId;
+  // Texto libre; con insumo, su nombre al apuntarlo (se muestra el actual del insumo).
+  name: string;
+  // Para no apuntar dos veces lo mismo mientras este pendiente.
+  nameKey: string;
+  urgency: ShoppingUrgency;
+  note?: string; // cuanto, de que marca...
+  status: "PENDIENTE" | "COMPRADO";
+  addedByStaffId?: Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+  boughtAt?: Date;
+  boughtByStaffId?: Types.ObjectId;
+}
+
+const shoppingItemSchema = new Schema<ShoppingItemDoc>({
+  supplyId: { type: Schema.Types.ObjectId, ref: "Supply" },
+  name: { type: String, required: true, trim: true, maxlength: 60 },
+  nameKey: { type: String, required: true },
+  urgency: { type: String, enum: URGENCIES, required: true },
+  note: { type: String, trim: true, maxlength: 120 },
+  status: { type: String, enum: ["PENDIENTE", "COMPRADO"], required: true, default: "PENDIENTE" },
+  addedByStaffId: { type: Schema.Types.ObjectId, ref: "StaffUser" },
+  createdAt: { type: Date, default: () => new Date() },
+  updatedAt: { type: Date, default: () => new Date() },
+  boughtAt: { type: Date },
+  boughtByStaffId: { type: Schema.Types.ObjectId, ref: "StaffUser" },
+});
+// Una sola entrada pendiente por cosa: si dos personas apuntan lo mismo, se actualiza la que hay.
+shoppingItemSchema.index({ nameKey: 1 }, { unique: true, partialFilterExpression: { status: "PENDIENTE" } });
+shoppingItemSchema.index({ status: 1, boughtAt: -1 });
+
+export const ShoppingItem = model<ShoppingItemDoc>("ShoppingItem", shoppingItemSchema);
+
+// Lo comprado se sigue viendo un rato, por si se marco por error.
+const BOUGHT_VISIBLE_MS = 24 * 60 * 60 * 1000;
+const URGENCY_RANK: Record<ShoppingUrgency, number> = { URGENTE: 0, PRONTO: 1, NORMAL: 2 };
+const ANY_STAFF = ["barra", "gestion"] as const;
+
+export const shoppingTypeDefs = /* GraphQL */ `
+  """Urgente: hace falta ya. Pronto: en la proxima compra. Normal: cuando se pueda."""
+  enum ShoppingUrgency {
+    URGENTE
+    PRONTO
+    NORMAL
+  }
+
+  enum ShoppingStatus {
+    PENDIENTE
+    COMPRADO
+  }
+
+  """Algo que hay que comprar: un insumo del inventario o un texto libre."""
+  type ShoppingItem {
+    id: ID!
+    """Vacio si es texto libre."""
+    supply: Supply
+    """El nombre actual del insumo, o el texto libre."""
+    name: String!
+    urgency: ShoppingUrgency!
+    note: String
+    status: ShoppingStatus!
+    addedByName: String
+    createdAt: String!
+    boughtAt: String
+    boughtByName: String
+  }
+
+  extend type Query {
+    """Barra y Gestion: lo pendiente (de mas a menos urgente) y lo comprado en las ultimas 24 horas."""
+    shoppingList: [ShoppingItem!]!
+  }
+
+  extend type Mutation {
+    """
+    Barra y Gestion: apunta un insumo (supplyId) o un texto libre (name). Si ya estaba pendiente,
+    se actualizan su urgencia y su nota.
+    """
+    addShoppingItem(supplyId: ID, name: String, urgency: ShoppingUrgency!, note: String): ShoppingItem!
+    updateShoppingItem(id: ID!, urgency: ShoppingUrgency!, note: String): ShoppingItem!
+    """bought false: vuelve a la lista (marcado por error)."""
+    setShoppingItemBought(id: ID!, bought: Boolean!): ShoppingItem!
+    """Para lo apuntado por error."""
+    removeShoppingItem(id: ID!): Boolean!
+  }
+`;
+
+function checkUrgency(urgency: string): ShoppingUrgency {
+  if (!URGENCIES.includes(urgency as ShoppingUrgency)) throw new Error("Urgencia no valida");
+  return urgency as ShoppingUrgency;
+}
+
+function cleanNote(note: string | null | undefined) {
+  const value = note?.trim().replace(/\s+/g, " ") ?? "";
+  if (value.length > 120) throw new Error("La nota no puede pasar de 120 caracteres");
+  return value || undefined;
+}
+
+async function findItem(id: string) {
+  if (!Types.ObjectId.isValid(id)) throw new Error("No esta en la lista");
+  const item = await ShoppingItem.findById(id);
+  if (!item) throw new Error("No esta en la lista");
+  return item;
+}
+
+export const shoppingResolvers = {
+  Query: {
+    shoppingList: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
+      requireStaff(ctx, [...ANY_STAFF]);
+      const items = await ShoppingItem.find({
+        $or: [{ status: "PENDIENTE" }, { status: "COMPRADO", boughtAt: { $gte: new Date(Date.now() - BOUGHT_VISIBLE_MS) } }],
+      }).lean();
+      // Pendiente primero, de mas a menos urgente y lo mas antiguo antes; luego lo comprado, lo ultimo primero.
+      return items.sort((a, b) => {
+        if (a.status !== b.status) return a.status === "PENDIENTE" ? -1 : 1;
+        if (a.status === "COMPRADO") return b.boughtAt!.getTime() - a.boughtAt!.getTime();
+        return URGENCY_RANK[a.urgency] - URGENCY_RANK[b.urgency] || a.createdAt.getTime() - b.createdAt.getTime();
+      });
+    },
+  },
+
+  Mutation: {
+    addShoppingItem: async (
+      _: unknown,
+      args: { supplyId?: string | null; name?: string | null; urgency: string; note?: string | null },
+      ctx: GraphQLContext
+    ) => {
+      const staff = requireStaff(ctx, [...ANY_STAFF]);
+      const urgency = checkUrgency(args.urgency);
+      const note = cleanNote(args.note);
+      let supplyId: Types.ObjectId | undefined;
+      let name: string;
+      if (args.supplyId) {
+        if (!Types.ObjectId.isValid(args.supplyId)) throw new Error("Insumo no encontrado");
+        const supply = await Supply.findById(args.supplyId).select("name").lean();
+        if (!supply) throw new Error("Insumo no encontrado");
+        supplyId = supply._id;
+        name = supply.name;
+      } else {
+        name = args.name?.trim().replace(/\s+/g, " ") ?? "";
+        if (!name) throw new Error("Indica que hay que comprar");
+        if (name.length > 60) throw new Error("El nombre no puede pasar de 60 caracteres");
+        // Si el texto es el nombre de un insumo, se apunta el insumo.
+        const supply = await Supply.findOne({ nameKey: supplyNameKey(name) }).select("name").lean();
+        if (supply) {
+          supplyId = supply._id;
+          name = supply.name;
+        }
+      }
+      // Un insumo se identifica por su id (aunque se renombre); el texto libre, por el texto.
+      const nameKey = supplyId ? `supply:${supplyId}` : supplyNameKey(name);
+      const now = new Date();
+      const update = {
+        $set: { urgency, updatedAt: now, ...(note ? { note } : {}) },
+        ...(note ? {} : { $unset: { note: 1 } }),
+        $setOnInsert: {
+          name,
+          nameKey,
+          status: "PENDIENTE",
+          createdAt: now,
+          addedByStaffId: new Types.ObjectId(staff.id),
+          ...(supplyId ? { supplyId } : {}),
+        },
+      };
+      try {
+        return await ShoppingItem.findOneAndUpdate({ nameKey, status: "PENDIENTE" }, update, { new: true, upsert: true }).lean();
+      } catch (err) {
+        // Dos personas apuntando lo mismo a la vez: la segunda actualiza la entrada de la primera.
+        if (!isDuplicateKeyError(err)) throw err;
+        return ShoppingItem.findOneAndUpdate({ nameKey, status: "PENDIENTE" }, update, { new: true }).lean();
+      }
+    },
+
+    updateShoppingItem: async (_: unknown, args: { id: string; urgency: string; note?: string | null }, ctx: GraphQLContext) => {
+      requireStaff(ctx, [...ANY_STAFF]);
+      const item = await findItem(args.id);
+      if (item.status !== "PENDIENTE") throw new Error(`«${item.name}» ya esta comprado`);
+      item.urgency = checkUrgency(args.urgency);
+      item.note = cleanNote(args.note);
+      item.updatedAt = new Date();
+      await item.save();
+      return item.toObject();
+    },
+
+    setShoppingItemBought: async (_: unknown, args: { id: string; bought: boolean }, ctx: GraphQLContext) => {
+      const staff = requireStaff(ctx, [...ANY_STAFF]);
+      const item = await findItem(args.id);
+      const now = new Date();
+      if (args.bought) {
+        if (item.status === "COMPRADO") return item.toObject();
+        item.status = "COMPRADO";
+        item.boughtAt = now;
+        item.boughtByStaffId = new Types.ObjectId(staff.id);
+      } else {
+        if (item.status === "PENDIENTE") return item.toObject();
+        // Si entretanto alguien lo volvio a apuntar, no puede haber dos pendientes iguales.
+        if (await ShoppingItem.exists({ nameKey: item.nameKey, status: "PENDIENTE" })) {
+          throw new Error(`«${item.name}» ya esta otra vez en la lista`);
+        }
+        item.status = "PENDIENTE";
+        item.boughtAt = undefined;
+        item.boughtByStaffId = undefined;
+      }
+      item.updatedAt = now;
+      await item.save();
+      return item.toObject();
+    },
+
+    removeShoppingItem: async (_: unknown, args: { id: string }, ctx: GraphQLContext) => {
+      requireStaff(ctx, [...ANY_STAFF]);
+      const item = await findItem(args.id);
+      await item.deleteOne();
+      return true;
+    },
+  },
+
+  ShoppingItem: {
+    id: (doc: ShoppingItemDoc) => doc._id.toString(),
+    supply: async (doc: ShoppingItemDoc) => (doc.supplyId ? await Supply.findById(doc.supplyId).lean().exec() : null),
+    name: async (doc: ShoppingItemDoc) => {
+      if (!doc.supplyId) return doc.name;
+      const supply = await Supply.findById(doc.supplyId).select("name").lean();
+      return supply?.name ?? doc.name;
+    },
+    note: (doc: ShoppingItemDoc) => doc.note ?? null,
+    addedByName: async (doc: ShoppingItemDoc) =>
+      doc.addedByStaffId ? (await StaffUser.findById(doc.addedByStaffId).select("name").lean())?.name ?? null : null,
+    boughtByName: async (doc: ShoppingItemDoc) =>
+      doc.boughtByStaffId ? (await StaffUser.findById(doc.boughtByStaffId).select("name").lean())?.name ?? null : null,
+    createdAt: (doc: ShoppingItemDoc) => doc.createdAt.toISOString(),
+    boughtAt: (doc: ShoppingItemDoc) => doc.boughtAt?.toISOString() ?? null,
+  },
+};

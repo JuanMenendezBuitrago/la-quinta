@@ -19,6 +19,7 @@ import { heroTypeDefs } from "../modules/hero/schema";
 import { heroResolvers } from "../modules/hero/resolvers";
 import { inventoryTypeDefs } from "../modules/inventory/schema";
 import { inventoryResolvers } from "../modules/inventory/resolvers";
+import { shoppingResolvers, shoppingTypeDefs } from "../modules/inventory/shopping";
 import { coffeeTypeDefs } from "../modules/coffee/schema";
 import { coffeeResolvers } from "../modules/coffee/resolvers";
 import { newsletterTypeDefs } from "../modules/newsletter/schema";
@@ -60,6 +61,7 @@ const typeDefs = mergeTypeDefs([
   customersTypeDefs,
   heroTypeDefs,
   inventoryTypeDefs,
+  shoppingTypeDefs,
   coffeeTypeDefs,
   newsletterTypeDefs,
   cashTypeDefs,
@@ -81,6 +83,7 @@ const resolvers = mergeResolvers([
   customersResolvers,
   heroResolvers,
   inventoryResolvers,
+  shoppingResolvers,
   coffeeResolvers,
   newsletterResolvers,
   cashResolvers,
