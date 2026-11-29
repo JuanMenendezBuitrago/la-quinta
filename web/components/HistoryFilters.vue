@@ -17,6 +17,20 @@
           <option v-for="s in staffOptions" :key="s.id" :value="s.id">{{ s.name }}</option>
         </select>
       </label>
+      <label class="field">
+        <span class="muted">Mesa</span>
+        <select v-model="place">
+          <option value="">Todas</option>
+          <option v-for="p in PLACE_OPTIONS" :key="p.id" :value="p.id">{{ p.label }}</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="muted">Método de pago</span>
+        <select v-model="paymentMethod">
+          <option value="">Todos</option>
+          <option v-for="m in METHOD_OPTIONS" :key="m.id" :value="m.id">{{ m.label }}</option>
+        </select>
+      </label>
       <!-- A todo el ancho: el buscador de cliente necesita sitio para "Nombre, código (LQ-1234) o email" -->
       <div class="field field--full">
         <span class="muted">Cliente</span>
@@ -37,7 +51,8 @@ import { gql } from "graphql-tag";
 import CustomerLookup from "~/components/CustomerLookup.vue";
 import UserAvatar from "~/components/UserAvatar.vue";
 import { useStoreTime } from "~/composables/useStoreTime";
-import type { CustomerMatch, HistoryFilter } from "~/composables/useStaffOrders";
+import { PAYMENT_LABELS, type CustomerMatch, type HistoryFilter, type PaymentMethod } from "~/composables/useStaffOrders";
+import { TABLES } from "~/composables/useTables";
 
 const emit = defineEmits<{ (e: "change", filter: HistoryFilter): void }>();
 
@@ -58,8 +73,18 @@ const from = ref("");
 const to = ref("");
 const staffId = ref("");
 const customer = ref<CustomerMatch | null>(null);
+const place = ref("");
+const paymentMethod = ref("");
 
-const active = computed(() => !!(from.value || to.value || staffId.value || customer.value));
+// Las mesas y la barra, para llevar y los pedidos web para recoger (sin mesa).
+const PLACE_OPTIONS = [...TABLES, { id: "LLEVAR", label: "Para llevar" }, { id: "WEB", label: "Web (recoger)" }];
+// Todos los metodos, tambien tarjeta (hay pedidos antiguos cobrados con ella), y "sin metodo".
+const METHOD_OPTIONS = [
+  ...(Object.keys(PAYMENT_LABELS) as PaymentMethod[]).map((id) => ({ id, label: PAYMENT_LABELS[id] })),
+  { id: "SIN_METODO", label: "Sin método" },
+];
+
+const active = computed(() => !!(from.value || to.value || staffId.value || customer.value || place.value || paymentMethod.value));
 
 /** "YYYY-MM-DD" del dia siguiente (el filtro "hasta" incluye todo ese dia). */
 function nextDay(date: string) {
@@ -67,12 +92,14 @@ function nextDay(date: string) {
 }
 
 // Los dias son de la tienda: medianoche en su zona horaria, no en la del navegador.
-watch([from, to, staffId, customer], () => {
+watch([from, to, staffId, customer, place, paymentMethod], () => {
   emit("change", {
     from: from.value ? fromStoreInput(`${from.value}T00:00`).toISOString() : null,
     to: to.value ? fromStoreInput(`${nextDay(to.value)}T00:00`).toISOString() : null,
     staffId: staffId.value || null,
     customerId: customer.value?.id ?? null,
+    place: place.value || null,
+    paymentMethod: paymentMethod.value || null,
   });
 });
 
@@ -81,6 +108,8 @@ function clear() {
   to.value = "";
   staffId.value = "";
   customer.value = null;
+  place.value = "";
+  paymentMethod.value = "";
 }
 </script>
 

@@ -66,7 +66,15 @@ export const ordersResolvers = {
     },
     orderHistory: async (
       _: unknown,
-      args: { limit?: number; from?: string | null; to?: string | null; staffId?: string | null; customerId?: string | null },
+      args: {
+        limit?: number;
+        from?: string | null;
+        to?: string | null;
+        staffId?: string | null;
+        customerId?: string | null;
+        place?: string | null;
+        paymentMethod?: string | null;
+      },
       ctx: GraphQLContext
     ) => {
       requireStaff(ctx, ["barra", "gestion"]);
@@ -91,11 +99,30 @@ export const ordersResolvers = {
       };
       // Quien lo tomo, le cambio el estado en algun momento (el alta del personal tambien queda ahi)
       // o lo cobro, entero o una parte (al cobrar una mesa no cambia el estado). Ya hay un $or: van juntos en un $and.
+      const and: Record<string, unknown>[] = [];
       if (args.staffId) {
         const staffId = id(args.staffId);
-        filter.$and = [{ $or: [{ "statusHistory.staffId": staffId }, { paidByStaffId: staffId }, { "payments.staffId": staffId }] }];
+        and.push({ $or: [{ "statusHistory.staffId": staffId }, { paidByStaffId: staffId }, { "payments.staffId": staffId }] });
       }
       if (args.customerId) filter.customerId = id(args.customerId);
+      // Donde: una mesa o la barra, para llevar, o web para recoger (sin servicio).
+      if (args.place) {
+        if (args.place === "LLEVAR") filter.serviceType = "LLEVAR";
+        else if (args.place === "WEB") filter.serviceType = { $exists: false };
+        else if (CUSTOMER_TABLES.includes(args.place)) Object.assign(filter, { serviceType: "MESA", table: args.place });
+        else throw new Error("Esa mesa no existe");
+      }
+      // Como se cobro: entero o alguna de sus partes (cuenta dividida) con ese metodo. SIN_METODO:
+      // entregados y cerrados sin metodo (lo que el cierre de caja cuenta como "sin metodo").
+      if (args.paymentMethod) {
+        if (args.paymentMethod === "SIN_METODO") {
+          filter.status = "ENTREGADO";
+          and.push({ paymentMethod: null }, { $or: [{ payments: { $exists: false } }, { payments: { $size: 0 } }] });
+        } else if (PAYMENT_METHODS.includes(args.paymentMethod as PaymentMethod)) {
+          and.push({ $or: [{ paymentMethod: args.paymentMethod }, { "payments.method": args.paymentMethod }] });
+        } else throw new Error("Metodo de pago no valido");
+      }
+      if (and.length) filter.$and = and;
       const limit = Math.min(Math.max(args.limit ?? 50, 1), 200);
       return Order.find(filter).sort({ updatedAt: -1 }).limit(limit).exec();
     },

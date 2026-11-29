@@ -241,8 +241,8 @@ export const ORDER_FIELDS = `
 const QUEUE_QUERY = gql`query OrderQueue { orderQueue { ${ORDER_FIELDS} } }`;
 const QUEUE_SUBSCRIPTION = gql`subscription OrderQueueUpdated { orderQueueUpdated { ${ORDER_FIELDS} } }`;
 const HISTORY_QUERY = gql`
-  query OrderHistory($limit: Int, $from: String, $to: String, $staffId: ID, $customerId: ID) {
-    orderHistory(limit: $limit, from: $from, to: $to, staffId: $staffId, customerId: $customerId) { ${ORDER_FIELDS} }
+  query OrderHistory($limit: Int, $from: String, $to: String, $staffId: ID, $customerId: ID, $place: String, $paymentMethod: String) {
+    orderHistory(limit: $limit, from: $from, to: $to, staffId: $staffId, customerId: $customerId, place: $place, paymentMethod: $paymentMethod) { ${ORDER_FIELDS} }
   }
 `;
 
@@ -252,6 +252,10 @@ export interface HistoryFilter {
   to: string | null;
   staffId: string | null;
   customerId: string | null;
+  /** Numero de mesa, "Barra", "LLEVAR" o "WEB" (web para recoger). */
+  place: string | null;
+  /** EFECTIVO, TARJETA, TRANSFERENCIA o SIN_METODO. */
+  paymentMethod: string | null;
 }
 
 const DELETE_ORDER = gql`

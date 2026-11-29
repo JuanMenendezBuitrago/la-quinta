@@ -252,9 +252,11 @@ export const ordersTypeDefs = /* GraphQL */ `
     """
     Pedidos cerrados (entregados y, si son de mesa, cobrados) o cancelados, mas recientes primero.
     Filtros opcionales: cerrados entre from y to (instantes ISO), alguien del personal que lo tomo
-    o le cambio el estado, y cliente.
+    o le cambio el estado, cliente, donde (place: numero de mesa, "Barra", "LLEVAR" o "WEB" para
+    los web para recoger) y como se cobro (paymentMethod: EFECTIVO, TARJETA, TRANSFERENCIA, tambien
+    en alguna parte de una cuenta dividida, o SIN_METODO).
     """
-    orderHistory(limit: Int, from: String, to: String, staffId: ID, customerId: ID): [Order!]!
+    orderHistory(limit: Int, from: String, to: String, staffId: ID, customerId: ID, place: String, paymentMethod: String): [Order!]!
     """Personal: ids de los productos mas pedidos (por unidades) en los ultimos 30 dias, de mas a menos.
     Para los atajos de "tomar pedido"; puede incluir productos ya borrados o no disponibles."""
     topMenuItems(limit: Int): [ID!]!
