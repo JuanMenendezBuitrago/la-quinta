@@ -31,6 +31,15 @@
           <option v-for="m in METHOD_OPTIONS" :key="m.id" :value="m.id">{{ m.label }}</option>
         </select>
       </label>
+      <label class="field">
+        <span class="muted">Producto</span>
+        <select v-model="menuItemId">
+          <option value="">Todos</option>
+          <optgroup v-for="c in productGroups" :key="c.id" :label="c.name">
+            <option v-for="i in c.items" :key="i.id" :value="i.id">{{ i.name }}</option>
+          </optgroup>
+        </select>
+      </label>
       <!-- A todo el ancho: el buscador de cliente necesita sitio para "Nombre, código (LQ-1234) o email" -->
       <div class="field field--full">
         <span class="muted">Cliente</span>
@@ -68,6 +77,23 @@ const STAFF_OPTIONS = gql`
 const { result } = useQuery<{ staffLoginOptions: { id: string; name: string }[] }>(STAFF_OPTIONS);
 const staffOptions = computed(() => result.value?.staffLoginOptions ?? []);
 
+// La carta, tambien lo no disponible (puede haberse vendido antes), por categorias.
+const PRODUCT_OPTIONS = gql`
+  query HistoryProductOptions {
+    menu {
+      id
+      name
+      items(includeUnavailable: true) {
+        id
+        name
+      }
+    }
+  }
+`;
+type ProductGroup = { id: string; name: string; items: { id: string; name: string }[] };
+const { result: productsResult } = useQuery<{ menu: ProductGroup[] }>(PRODUCT_OPTIONS);
+const productGroups = computed(() => (productsResult.value?.menu ?? []).filter((c) => c.items.length));
+
 const { fromStoreInput } = useStoreTime();
 const from = ref("");
 const to = ref("");
@@ -75,6 +101,7 @@ const staffId = ref("");
 const customer = ref<CustomerMatch | null>(null);
 const place = ref("");
 const paymentMethod = ref("");
+const menuItemId = ref("");
 
 // Las mesas y la barra, para llevar y los pedidos web para recoger (sin mesa).
 const PLACE_OPTIONS = [...TABLES, { id: "LLEVAR", label: "Para llevar" }, { id: "WEB", label: "Web (recoger)" }];
@@ -84,7 +111,7 @@ const METHOD_OPTIONS = [
   { id: "SIN_METODO", label: "Sin método" },
 ];
 
-const active = computed(() => !!(from.value || to.value || staffId.value || customer.value || place.value || paymentMethod.value));
+const active = computed(() => !!(from.value || to.value || staffId.value || customer.value || place.value || paymentMethod.value || menuItemId.value));
 
 /** "YYYY-MM-DD" del dia siguiente (el filtro "hasta" incluye todo ese dia). */
 function nextDay(date: string) {
@@ -92,7 +119,7 @@ function nextDay(date: string) {
 }
 
 // Los dias son de la tienda: medianoche en su zona horaria, no en la del navegador.
-watch([from, to, staffId, customer, place, paymentMethod], () => {
+watch([from, to, staffId, customer, place, paymentMethod, menuItemId], () => {
   emit("change", {
     from: from.value ? fromStoreInput(`${from.value}T00:00`).toISOString() : null,
     to: to.value ? fromStoreInput(`${nextDay(to.value)}T00:00`).toISOString() : null,
@@ -100,6 +127,7 @@ watch([from, to, staffId, customer, place, paymentMethod], () => {
     customerId: customer.value?.id ?? null,
     place: place.value || null,
     paymentMethod: paymentMethod.value || null,
+    menuItemId: menuItemId.value || null,
   });
 });
 
@@ -110,6 +138,7 @@ function clear() {
   customer.value = null;
   place.value = "";
   paymentMethod.value = "";
+  menuItemId.value = "";
 }
 </script>
 

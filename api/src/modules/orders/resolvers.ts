@@ -74,6 +74,7 @@ export const ordersResolvers = {
         customerId?: string | null;
         place?: string | null;
         paymentMethod?: string | null;
+        menuItemId?: string | null;
       },
       ctx: GraphQLContext
     ) => {
@@ -105,6 +106,8 @@ export const ordersResolvers = {
         and.push({ $or: [{ "statusHistory.staffId": staffId }, { paidByStaffId: staffId }, { "payments.staffId": staffId }] });
       }
       if (args.customerId) filter.customerId = id(args.customerId);
+      // Que lleve ese producto (en cualquier linea).
+      if (args.menuItemId) filter["items.menuItemId"] = id(args.menuItemId);
       // Donde: una mesa o la barra, para llevar, o web para recoger (sin servicio).
       if (args.place) {
         if (args.place === "LLEVAR") filter.serviceType = "LLEVAR";
