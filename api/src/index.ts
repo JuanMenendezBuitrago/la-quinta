@@ -20,6 +20,7 @@ import { markInterruptedCampaigns } from "./modules/newsletter/model";
 import { seedHeroSlidesOnce } from "./modules/hero/model";
 import { backfillEmailKeys } from "./modules/users/emailKey";
 import { ensureCoffeeProcesses } from "./modules/coffee/model";
+import { fixNegativeStock } from "./modules/inventory/stock";
 import { uploadsRouter, UPLOAD_DIR } from "./modules/uploads/router";
 
 async function main() {
@@ -32,6 +33,7 @@ async function main() {
   await markInterruptedCampaigns();
   await seedHeroSlidesOnce();
   await ensureCoffeeProcesses();
+  await fixNegativeStock();
   registerLoyaltyListeners();
   registerInventoryListeners();
   await registerSheetsListeners();

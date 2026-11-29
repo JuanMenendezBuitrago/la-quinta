@@ -15,10 +15,9 @@ import {
   supplyNameKey,
   SupplyUnit,
 } from "./model";
-import { applyMovement, roundQty } from "./stock";
+import { applyMovement, assertEnoughStock, MAX_QTY, positiveQty, roundQty } from "./stock";
 
 const ANY_STAFF = ["barra", "gestion"] as const;
-const MAX_QTY = 1_000_000; // 1 t o 1000 L: por encima, seguro que es un error de tecleo
 
 interface SupplyInput {
   name: string;
@@ -29,12 +28,6 @@ interface SupplyInput {
 
 function checkId(id: string, what: string) {
   if (!Types.ObjectId.isValid(id)) throw new Error(`${what} no encontrado`);
-}
-
-function positiveQty(qty: number, label = "La cantidad") {
-  if (!Number.isFinite(qty) || qty <= 0) throw new Error(`${label} debe ser mayor que 0`);
-  if (qty > MAX_QTY) throw new Error(`${label} es demasiado grande`);
-  return roundQty(qty);
 }
 
 function cleanNote(note: string | null | undefined, required: boolean) {
@@ -204,10 +197,11 @@ export const inventoryResolvers = {
       ctx: GraphQLContext
     ) => {
       const staff = requireStaff(ctx, [...ANY_STAFF]);
-      await findSupply(args.supplyId);
+      const supply = await findSupply(args.supplyId);
       if (!Number.isFinite(args.delta) || roundQty(args.delta) === 0 || Math.abs(args.delta) > MAX_QTY) {
         throw new Error("El ajuste no es valido");
       }
+      assertEnoughStock(supply, roundQty(args.delta));
       return applyMovement({
         supplyId: args.supplyId,
         delta: args.delta,
@@ -296,10 +290,12 @@ export const inventoryResolvers = {
       ctx: GraphQLContext
     ) => {
       const staff = requireStaff(ctx, [...ANY_STAFF]);
-      await findActiveSupply(args.supplyId);
+      const supply = await findActiveSupply(args.supplyId);
+      const qty = positiveQty(args.qty);
+      assertEnoughStock(supply, -qty);
       return applyMovement({
         supplyId: args.supplyId,
-        delta: -positiveQty(args.qty),
+        delta: -qty,
         reason: "merma",
         staffId: staff.id,
         note: cleanNote(args.note, true),

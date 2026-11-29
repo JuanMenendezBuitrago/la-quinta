@@ -2,6 +2,7 @@ import { Schema, model, Types } from "mongoose";
 import { GraphQLContext, requireStaff } from "../../graphql/context";
 import { StaffUser } from "../users/model";
 import { isDuplicateKeyError, Supply, supplyNameKey } from "./model";
+import { applyMovement, positiveQty } from "./stock";
 
 /**
  * Lista de la compra: lo que el personal apunta que hay que comprar, con su urgencia. Va aparte del
@@ -27,6 +28,8 @@ export interface ShoppingItemDoc {
   updatedAt: Date;
   boughtAt?: Date;
   boughtByStaffId?: Types.ObjectId;
+  // Lo que se sumo al stock al marcarlo comprado (entrada "compra"); para mostrarlo y deshacerlo.
+  stockQty?: number;
 }
 
 const shoppingItemSchema = new Schema<ShoppingItemDoc>({
@@ -41,6 +44,7 @@ const shoppingItemSchema = new Schema<ShoppingItemDoc>({
   updatedAt: { type: Date, default: () => new Date() },
   boughtAt: { type: Date },
   boughtByStaffId: { type: Schema.Types.ObjectId, ref: "StaffUser" },
+  stockQty: { type: Number, min: 0 },
 });
 // Una sola entrada pendiente por cosa: si dos personas apuntan lo mismo, se actualiza la que hay.
 shoppingItemSchema.index({ nameKey: 1 }, { unique: true, partialFilterExpression: { status: "PENDIENTE" } });
@@ -80,6 +84,8 @@ export const shoppingTypeDefs = /* GraphQL */ `
     createdAt: String!
     boughtAt: String
     boughtByName: String
+    """Lo que se sumo al stock al comprarlo (en la unidad base del insumo); vacio si no se sumo nada."""
+    stockQty: Float
   }
 
   extend type Query {
@@ -94,8 +100,12 @@ export const shoppingTypeDefs = /* GraphQL */ `
     """
     addShoppingItem(supplyId: ID, name: String, urgency: ShoppingUrgency!, note: String): ShoppingItem!
     updateShoppingItem(id: ID!, urgency: ShoppingUrgency!, note: String): ShoppingItem!
-    """bought false: vuelve a la lista (marcado por error)."""
-    setShoppingItemBought(id: ID!, bought: Boolean!): ShoppingItem!
+    """
+    bought true: comprado; con qty (solo insumos, en su unidad base) ademas suma esa cantidad al
+    stock como una entrada de compra. bought false: vuelve a la lista (marcado por error) y, si se
+    habia sumado al stock, lo resta con un ajuste.
+    """
+    setShoppingItemBought(id: ID!, bought: Boolean!, qty: Float): ShoppingItem!
     """Para lo apuntado por error."""
     removeShoppingItem(id: ID!): Boolean!
   }
@@ -198,28 +208,73 @@ export const shoppingResolvers = {
       return item.toObject();
     },
 
-    setShoppingItemBought: async (_: unknown, args: { id: string; bought: boolean }, ctx: GraphQLContext) => {
+    setShoppingItemBought: async (
+      _: unknown,
+      args: { id: string; bought: boolean; qty?: number | null },
+      ctx: GraphQLContext
+    ) => {
       const staff = requireStaff(ctx, [...ANY_STAFF]);
       const item = await findItem(args.id);
       const now = new Date();
       if (args.bought) {
         if (item.status === "COMPRADO") return item.toObject();
-        item.status = "COMPRADO";
-        item.boughtAt = now;
-        item.boughtByStaffId = new Types.ObjectId(staff.id);
-      } else {
-        if (item.status === "PENDIENTE") return item.toObject();
-        // Si entretanto alguien lo volvio a apuntar, no puede haber dos pendientes iguales.
-        if (await ShoppingItem.exists({ nameKey: item.nameKey, status: "PENDIENTE" })) {
-          throw new Error(`«${item.name}» ya esta otra vez en la lista`);
+        let qty: number | undefined;
+        if (args.qty != null) {
+          if (!item.supplyId) throw new Error(`«${item.name}» no es un insumo del inventario: no se puede sumar al stock`);
+          qty = positiveQty(args.qty);
+          const supply = await Supply.findById(item.supplyId).select("name active").lean();
+          if (!supply) throw new Error("Insumo no encontrado");
+          if (!supply.active) throw new Error(`«${supply.name}» esta desactivado`);
         }
-        item.status = "PENDIENTE";
-        item.boughtAt = undefined;
-        item.boughtByStaffId = undefined;
+        // Atomico: si dos personas lo marcan a la vez, solo una lo consigue (y solo una suma al stock).
+        const updated = await ShoppingItem.findOneAndUpdate(
+          { _id: item._id, status: "PENDIENTE" },
+          {
+            $set: {
+              status: "COMPRADO",
+              boughtAt: now,
+              boughtByStaffId: new Types.ObjectId(staff.id),
+              updatedAt: now,
+              ...(qty ? { stockQty: qty } : {}),
+            },
+          },
+          { new: true }
+        ).lean();
+        if (!updated) return (await findItem(args.id)).toObject();
+        if (qty) {
+          try {
+            await applyMovement({ supplyId: item.supplyId!, delta: qty, reason: "compra", staffId: staff.id, note: "Lista de la compra" });
+          } catch (err) {
+            // Sin la entrada, el item no puede decir que se sumo al stock.
+            await ShoppingItem.updateOne({ _id: item._id }, { $unset: { stockQty: 1 } });
+            throw err;
+          }
+        }
+        return updated;
       }
-      item.updatedAt = now;
-      await item.save();
-      return item.toObject();
+
+      if (item.status === "PENDIENTE") return item.toObject();
+      // Si entretanto alguien lo volvio a apuntar, no puede haber dos pendientes iguales.
+      if (await ShoppingItem.exists({ nameKey: item.nameKey, status: "PENDIENTE" })) {
+        throw new Error(`«${item.name}» ya esta otra vez en la lista`);
+      }
+      const updated = await ShoppingItem.findOneAndUpdate(
+        { _id: item._id, status: "COMPRADO" },
+        { $set: { status: "PENDIENTE", updatedAt: now }, $unset: { boughtAt: 1, boughtByStaffId: 1, stockQty: 1 } },
+        { new: true }
+      ).lean();
+      if (!updated) return (await findItem(args.id)).toObject();
+      // El ledger no se edita ni se borra: lo sumado se compensa con un ajuste.
+      if (item.stockQty && item.supplyId) {
+        await applyMovement({
+          supplyId: item.supplyId,
+          delta: -item.stockQty,
+          reason: "ajuste",
+          staffId: staff.id,
+          note: "Compra deshecha (lista de la compra)",
+        });
+      }
+      return updated;
     },
 
     removeShoppingItem: async (_: unknown, args: { id: string }, ctx: GraphQLContext) => {
@@ -245,5 +300,6 @@ export const shoppingResolvers = {
       doc.boughtByStaffId ? (await StaffUser.findById(doc.boughtByStaffId).select("name").lean())?.name ?? null : null,
     createdAt: (doc: ShoppingItemDoc) => doc.createdAt.toISOString(),
     boughtAt: (doc: ShoppingItemDoc) => doc.boughtAt?.toISOString() ?? null,
+    stockQty: (doc: ShoppingItemDoc) => doc.stockQty ?? null,
   },
 };

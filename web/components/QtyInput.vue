@@ -27,15 +27,19 @@ const props = withDefaults(
     allowNegative?: boolean;
     placeholder?: string;
     ariaLabel?: string;
+    /** El valor inicial, en kg o L si es de 1000 o mas (6000 ml se muestra "6 L"). */
+    largeUnit?: boolean;
   }>(),
-  { allowNegative: false, placeholder: "0", ariaLabel: "Cantidad" }
+  { allowNegative: false, placeholder: "0", ariaLabel: "Cantidad", largeUnit: false }
 );
 const emit = defineEmits<{ (e: "update:modelValue", value: number | null): void }>();
 
 const units = computed(() => inputUnits(props.unit));
-// Valor inicial (p. ej. al editar): se muestra en la unidad base, con coma decimal.
-const text = ref(props.modelValue != null ? String(props.modelValue).replace(".", ",") : "");
-const factor = ref(1);
+// Valor inicial (p. ej. al editar): en la unidad base, con coma decimal (o en kg/L con largeUnit).
+const initialFactor =
+  props.largeUnit && props.modelValue != null && units.value.length > 1 && Math.abs(props.modelValue) >= 1000 ? 1000 : 1;
+const text = ref(props.modelValue != null ? String(props.modelValue / initialFactor).replace(".", ",") : "");
+const factor = ref(initialFactor);
 
 function parse(value: string) {
   const clean = value.trim().replace(",", ".");

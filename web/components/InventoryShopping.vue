@@ -69,8 +69,9 @@
             type="button"
             :disabled="busy.has(item.id)"
             :aria-label="`Marcar ${item.name} como comprado`"
+            :aria-expanded="item.supply ? buyingId === item.id : undefined"
             title="Comprado"
-            @click="setBought(item, true)"
+            @click="startBuying(item)"
           >
             <Check :size="18" :stroke-width="2" aria-hidden="true" />
           </button>
@@ -107,14 +108,38 @@
               <X :size="18" :stroke-width="1.8" aria-hidden="true" />
             </button>
           </div>
+          <!-- Insumo: cuanto se compro, para sumarlo al stock (opcional). Una linea mas, bajo la fila. -->
+          <form
+            v-if="item.supply && buyingId === item.id"
+            class="buy-row"
+            @submit.prevent="confirmBuy(item, true)"
+            @keydown.esc="buyingId = null"
+          >
+            <QtyInput
+              :key="item.id"
+              v-model="buyQty"
+              class="buy-qty"
+              :unit="item.supply.unit"
+              large-unit
+              placeholder="Cantidad comprada"
+              :aria-label="`Cantidad comprada de ${item.name}`"
+            />
+            <button class="button" type="submit" :disabled="!buyQty || busy.has(item.id)">Sumar al stock</button>
+            <button class="link-button" type="button" :disabled="busy.has(item.id)" @click="confirmBuy(item, false)">
+              Solo comprado
+            </button>
+            <button class="remove" type="button" aria-label="Cancelar" title="Cancelar" @click="buyingId = null">
+              <X :size="18" :stroke-width="1.8" aria-hidden="true" />
+            </button>
+          </form>
         </li>
       </ul>
     </section>
 
     <section v-if="bought.length" class="group bought">
       <h3>Comprado en las últimas 24 horas ({{ bought.length }})</h3>
-      <p v-if="bought.some((i) => i.supply)" class="muted bought-hint">
-        Lo que es del inventario no suma solo al stock: registra la entrada en «Stock».
+      <p v-if="bought.some((i) => i.supply && !i.stockQty)" class="muted bought-hint">
+        Lo comprado sin cantidad no suma al stock: regístralo en «Stock» o devuélvelo y vuelve a marcarlo.
       </p>
       <ul class="item-list">
         <li v-for="item in bought" :key="item.id" class="item-row">
@@ -123,6 +148,9 @@
             <span class="item-name">{{ item.name }}</span>
             <span class="muted item-meta">
               Comprado{{ item.boughtByName ? ` por ${item.boughtByName}` : "" }} a las {{ formatTime(item.boughtAt!) }}
+              <template v-if="item.stockQty && item.supply">
+                · <span class="added">+{{ formatQty(item.stockQty, item.supply.unit) }} al stock</span>
+              </template>
             </span>
           </div>
           <div class="item-actions">
@@ -141,6 +169,7 @@ import { gql } from "graphql-tag";
 import { Check, Clock, Flame, Hourglass, ShoppingCart, X } from "lucide-vue-next";
 import type { Component } from "vue";
 import EmptyState from "~/components/EmptyState.vue";
+import QtyInput from "~/components/QtyInput.vue";
 import { formatQty, SUPPLIES_QUERY, type Supply } from "~/composables/useInventory";
 import { useStoreTime } from "~/composables/useStoreTime";
 import { normalizeText } from "~/composables/useFuzzySearch";
@@ -157,6 +186,7 @@ interface ShoppingItem {
   createdAt: string;
   boughtAt: string | null;
   boughtByName: string | null;
+  stockQty: number | null;
   supply: Pick<Supply, "id" | "name" | "stock" | "unit" | "low"> | null;
 }
 
@@ -167,7 +197,7 @@ const URGENCIES: { id: Urgency; label: string; icon: Component }[] = [
 ];
 const urgencyLabel = (u: Urgency) => URGENCIES.find((x) => x.id === u)!.label;
 
-const ITEM_FIELDS = `id name urgency note status addedByName createdAt boughtAt boughtByName supply { id name stock unit low }`;
+const ITEM_FIELDS = `id name urgency note status addedByName createdAt boughtAt boughtByName stockQty supply { id name stock unit low }`;
 const SHOPPING_LIST = gql`query ShoppingList { shoppingList { ${ITEM_FIELDS} } }`;
 const ADD_ITEM = gql`
   mutation AddShoppingItem($supplyId: ID, $name: String, $urgency: ShoppingUrgency!, $note: String) {
@@ -180,8 +210,8 @@ const UPDATE_ITEM = gql`
   }
 `;
 const SET_BOUGHT = gql`
-  mutation SetShoppingItemBought($id: ID!, $bought: Boolean!) {
-    setShoppingItemBought(id: $id, bought: $bought) { ${ITEM_FIELDS} }
+  mutation SetShoppingItemBought($id: ID!, $bought: Boolean!, $qty: Float) {
+    setShoppingItemBought(id: $id, bought: $bought, qty: $qty) { ${ITEM_FIELDS} }
   }
 `;
 const REMOVE_ITEM = gql`mutation RemoveShoppingItem($id: ID!) { removeShoppingItem(id: $id) }`;
@@ -198,7 +228,7 @@ const groups = computed(() =>
   URGENCIES.map((u) => ({ ...u, items: pending.value.filter((i) => i.urgency === u.id) })).filter((g) => g.items.length)
 );
 
-const { result: suppliesResult } = useQuery<{ supplies: Supply[] }>(SUPPLIES_QUERY, null, () => ({
+const { result: suppliesResult, refetch: refetchSupplies } = useQuery<{ supplies: Supply[] }>(SUPPLIES_QUERY, null, () => ({
   fetchPolicy: "cache-first",
 }));
 const activeSupplies = computed(() => (suppliesResult.value?.supplies ?? []).filter((s) => s.active));
@@ -294,8 +324,51 @@ const { mutate: removeItem } = useMutation(REMOVE_ITEM);
 function changeUrgency(item: ShoppingItem, value: Urgency) {
   return withBusy(item, () => updateItem({ id: item.id, urgency: value, note: item.note }));
 }
-function setBought(item: ShoppingItem, value: boolean) {
-  return withBusy(item, () => setBoughtMutation({ id: item.id, bought: value }));
+// Comprar o devolver cambia el stock: tambien se refresca la lista de insumos (Stock, sugerencias).
+function setBought(item: ShoppingItem, value: boolean, qty: number | null = null) {
+  return withBusy(item, async () => {
+    await setBoughtMutation({ id: item.id, bought: value, qty });
+    if (qty || item.stockQty) await refetchSupplies();
+  });
+}
+
+// --- Marcar comprado un insumo: cuanto se compro (opcional) ---
+const buyingId = ref<string | null>(null);
+const buyQty = ref<number | null>(null);
+function startBuying(item: ShoppingItem) {
+  if (!item.supply) return setBought(item, true);
+  if (buyingId.value === item.id) {
+    buyingId.value = null;
+    return;
+  }
+  buyQty.value = qtyFromNote(item.note, item.supply.unit);
+  buyingId.value = item.id;
+  nextTick(() => document.querySelector<HTMLInputElement>(".buy-row input")?.focus());
+}
+async function confirmBuy(item: ShoppingItem, addToStock: boolean) {
+  if (addToStock && !buyQty.value) return;
+  await setBought(item, true, addToStock ? buyQty.value : null);
+  if (!error.value) buyingId.value = null;
+}
+
+/**
+ * Cantidad de la nota, en la unidad base del insumo, si empieza por un numero con una unidad que
+ * encaja ("6 L" -> 6000 ml, "2 kg", "500 g", "12" o "12 ud" en unidades). Si no, nada.
+ */
+function qtyFromNote(note: string | null, unit: Supply["unit"]) {
+  const m = note?.trim().match(/^(\d+(?:[.,]\d+)?)\s*(kg|kilos?|g|gr|gramos?|l|lt|litros?|ml|ud|uds|u|unidad(?:es)?)?(?![a-zñ])/i);
+  if (!m) return null;
+  const n = Number(m[1].replace(",", "."));
+  const u = (m[2] ?? "").toLowerCase();
+  const scale: Record<string, [Supply["unit"], number]> = {
+    kg: ["g", 1000], kilo: ["g", 1000], kilos: ["g", 1000], g: ["g", 1], gr: ["g", 1], gramo: ["g", 1], gramos: ["g", 1],
+    l: ["ml", 1000], lt: ["ml", 1000], litro: ["ml", 1000], litros: ["ml", 1000], ml: ["ml", 1],
+    ud: ["ud", 1], uds: ["ud", 1], u: ["ud", 1], unidad: ["ud", 1], unidades: ["ud", 1],
+  };
+  // Sin unidad solo vale para lo que se cuenta por unidades ("2" de azucar no se sabe si son kg).
+  const [kind, factor] = u ? scale[u] ?? [null, 0] : unit === "ud" ? ["ud", 1] : [null, 0];
+  if (kind !== unit || !(n > 0)) return null;
+  return Math.round(n * factor * 100) / 100;
 }
 function remove(item: ShoppingItem) {
   return withBusy(item, () => removeItem({ id: item.id }));
@@ -386,6 +459,16 @@ function remove(item: ShoppingItem) {
 }
 .remove:hover:not(:disabled) { color: var(--danger); }
 .bought .item-name { text-decoration: line-through; color: var(--text-muted); }
+.added { color: var(--accent-strong); }
+.buy-row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.buy-qty { flex: 0 1 220px; }
+.buy-row .button { flex-shrink: 0; }
 .bought-hint { margin: 0 0 6px; font-size: 13px; }
 .link-button { border: none; background: none; padding: 2px 0; color: var(--accent); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }
 
