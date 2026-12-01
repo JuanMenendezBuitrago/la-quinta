@@ -328,10 +328,16 @@
             <span
               v-for="(m, i) in row.perDay"
               :key="i"
-              class="sum-day"
-              :class="{ on: m > 0, closed: !days[i].hours }"
+              class="sum-day-col"
               :title="`${days[i].longLabel}: ${m ? formatHours(m) : 'libre'}`"
-            >{{ DOW_INITIAL[i] }}</span>
+            >
+              <span class="sum-day" :class="{ on: m > 0, closed: !days[i].hours }">{{ DOW_INITIAL[i] }}</span>
+              <span
+                class="sum-day-hours tabular-nums"
+                :class="{ strong: dayIntensity(m) > 55 }"
+                :style="m ? { background: `color-mix(in srgb, var(--accent) ${dayIntensity(m)}%, transparent)` } : undefined"
+              >{{ m ? Math.ceil(m / 60) : "" }}</span>
+            </span>
           </span>
           <span class="num tabular-nums" role="cell"><span class="sum-label">Turnos</span>{{ row.count || "—" }}</span>
           <span class="sum-hours" role="cell">
@@ -674,6 +680,10 @@ const summary = computed(() =>
   })
 );
 const summaryMax = computed(() => Math.max(1, ...summary.value.map((r) => r.minutes)));
+// Horas de un dia (redondeadas al alza) -> intensidad del fondo, en % de --accent. La escala llega
+// hasta el dia mas largo de la semana (como minimo 8 h, para que una semana corta no salga toda intensa).
+const dayMaxHours = computed(() => Math.max(8, ...summary.value.flatMap((r) => r.perDay.map((m) => Math.ceil(m / 60)))));
+const dayIntensity = (min: number) => (min ? Math.round(15 + (85 * Math.ceil(min / 60)) / dayMaxHours.value) : 0);
 const summaryTotals = computed(() => {
   const minutes = summary.value.reduce((sum, r) => sum + r.minutes, 0);
   const prev = prevShifts.value.reduce((sum, s) => sum + duration(s), 0);
@@ -1381,6 +1391,20 @@ async function remove() {
   font-size: 11px;
   font-weight: 700;
 }
+.sum-day-col { display: flex; flex-direction: column; gap: 2px; }
+.sum-day-hours {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+}
+.sum-day-hours.strong { color: var(--bg); border-color: transparent; }
 .sum-day.closed { border-style: dashed; opacity: 0.6; }
 .sum-day.on { border-color: var(--accent); background: var(--accent); color: var(--bg); opacity: 1; }
 .sum-hours { display: flex; flex-direction: column; gap: 4px; }
