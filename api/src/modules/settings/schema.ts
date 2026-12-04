@@ -64,6 +64,9 @@ export const settingsTypeDefs = /* GraphQL */ `
     orderQueueEnabled: Boolean!
     """Listado de "Personal" del panel: si muestra tambien las cuentas desactivadas."""
     showInactiveStaff: Boolean!
+    """Fotos de los productos en la carta publica. Desactivadas, cada producto muestra su
+    descripcion (si la tiene) en lugar de la foto."""
+    menuPhotosEnabled: Boolean!
     """Recargo por empaque (pesos) que se suma una vez a cada pedido para llevar: los "Para llevar"
     del personal y los de recogida de la web (no los de mesa o barra). 0 = sin recargo."""
     packagingFeeCents: Int!
@@ -98,6 +101,7 @@ export const settingsTypeDefs = /* GraphQL */ `
     """No se puede desactivar con pedidos abiertos en la cola."""
     orderQueueEnabled: Boolean
     showInactiveStaff: Boolean
+    menuPhotosEnabled: Boolean
     packagingFeeCents: Int
     ticketPrintingEnabled: Boolean
     """Entre 1 y 50."""

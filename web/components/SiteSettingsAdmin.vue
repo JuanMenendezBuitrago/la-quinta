@@ -175,6 +175,16 @@
             </label>
           </template>
 
+          <template v-else-if="activeSection === 'carta'">
+            <div class="field">
+              <label class="toggle-row">
+                <input v-model="form.menuPhotosEnabled" type="checkbox" role="switch" />
+                <span>Mostrar las fotos de los productos</span>
+              </label>
+              <span class="muted">Desactivadas, cada producto de la carta muestra su descripción en lugar de la foto (los que no tienen descripción, solo el nombre y el precio). Las fotos no se borran.</span>
+            </div>
+          </template>
+
           <template v-else-if="activeSection === 'panel'">
             <div class="field">
               <label class="toggle-row">
@@ -197,7 +207,7 @@
 </template>
 
 <script setup lang="ts">
-import { ClipboardList, Contact, MapPin, PanelsTopLeft, Printer, ShieldCheck, Stamp, Trash2 } from "lucide-vue-next";
+import { BookOpen, ClipboardList, Contact, MapPin, PanelsTopLeft, Printer, ShieldCheck, Stamp, Trash2 } from "lucide-vue-next";
 import MobileTabs from "~/components/MobileTabs.vue";
 import {
   SITE_SETTINGS_QUERY,
@@ -209,6 +219,7 @@ import {
 
 const SECTIONS = [
   { id: "pedidos", label: "Pedidos", icon: ClipboardList, description: "Quién puede pedir, la cola, el recargo para llevar y los tickets." },
+  { id: "carta", label: "Carta", icon: BookOpen, description: "Cómo se ve la carta pública de la web." },
   { id: "fidelizacion", label: "Fidelización", icon: Stamp, description: "La tarjeta de sellos de los clientes." },
   { id: "local", label: "Local", icon: MapPin, description: "Dirección y horario: salen en el pie de página y limitan las horas de recogida." },
   { id: "contacto", label: "Contacto", icon: Contact, description: "Teléfono, email y redes sociales del pie de página." },
@@ -280,6 +291,7 @@ function emptyForm() {
     staffOnlyOrders: false,
     orderQueueEnabled: true,
     showInactiveStaff: true,
+    menuPhotosEnabled: true,
     packagingFeeCents: 0 as number | "",
     ticketPrintingEnabled: false,
     rewardThresholdStamps: 10 as number | "",
@@ -313,6 +325,7 @@ watch(
       staffOnlyOrders: val.staffOnlyOrders,
       orderQueueEnabled: val.orderQueueEnabled,
       showInactiveStaff: val.showInactiveStaff,
+      menuPhotosEnabled: val.menuPhotosEnabled,
       packagingFeeCents: val.packagingFeeCents,
       ticketPrintingEnabled: val.ticketPrintingEnabled,
       rewardThresholdStamps: val.rewardThresholdStamps,
@@ -355,6 +368,7 @@ async function submit() {
         staffOnlyOrders: form.staffOnlyOrders,
         orderQueueEnabled: form.orderQueueEnabled,
         showInactiveStaff: form.showInactiveStaff,
+        menuPhotosEnabled: form.menuPhotosEnabled,
         packagingFeeCents: Math.round(Number(form.packagingFeeCents) || 0),
         ticketPrintingEnabled: form.ticketPrintingEnabled,
         rewardThresholdStamps: Math.round(Number(form.rewardThresholdStamps) || 0),

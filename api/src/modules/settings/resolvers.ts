@@ -76,6 +76,7 @@ export const settingsResolvers = {
     staffOnlyOrders: (doc: any) => !!doc.staffOnlyOrders,
     orderQueueEnabled: (doc: any) => doc.orderQueueEnabled !== false,
     showInactiveStaff: (doc: any) => doc.showInactiveStaff !== false,
+    menuPhotosEnabled: (doc: any) => doc.menuPhotosEnabled !== false,
     packagingFeeCents: (doc: any) => doc.packagingFeeCents ?? DEFAULT_PACKAGING_FEE_CENTS,
     ticketPrintingEnabled: (doc: any) => !!doc.ticketPrintingEnabled,
     rewardThresholdStamps: (doc: any) => doc.rewardThresholdStamps ?? DEFAULT_REWARD_THRESHOLD_STAMPS,
@@ -139,7 +140,7 @@ export const settingsResolvers = {
       for (const [key, value] of Object.entries(args.input)) {
         // null en un booleano no significa "borrar": se ignora como si no viniera.
         if (
-          (key === "staffOnlyOrders" || key === "orderQueueEnabled" || key === "showInactiveStaff" || key === "packagingFeeCents" || key === "ticketPrintingEnabled" || key === "rewardThresholdStamps" ||
+          (key === "staffOnlyOrders" || key === "orderQueueEnabled" || key === "showInactiveStaff" || key === "menuPhotosEnabled" || key === "packagingFeeCents" || key === "ticketPrintingEnabled" || key === "rewardThresholdStamps" ||
             key === "stampsMode" || key === "stampsPerOrder" || key === "stampsPerItem" || key === "stampsAmountCents") &&
           value === null
         ) continue;

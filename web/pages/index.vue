@@ -27,7 +27,7 @@
       <div class="items">
         <article v-for="item in category.entries" :key="item.id" class="item" :title="item.description || undefined">
           <img
-            v-if="item.imageUrl"
+            v-if="showPhotos && item.imageUrl"
             :src="resolveImageUrl(item.imageUrl) ?? undefined"
             :alt="item.name"
             class="item-image"
@@ -38,6 +38,7 @@
           />
           <div class="item-info">
             <h3 class="item-name">{{ item.name }}</h3>
+            <p v-if="!showPhotos && item.description" class="item-desc">{{ item.description }}</p>
             <span class="item-price price">{{ item.sizes ? "desde " : "" }}{{ formatPrice(item.priceCents) }}</span>
           </div>
           <button
@@ -87,7 +88,7 @@ import { Heart, Plus } from "lucide-vue-next";
 import { useAuth } from "~/composables/useAuth";
 import { useFavorites } from "~/composables/useFavorites";
 import { useCart } from "~/composables/useCart";
-import { useCustomerOrdering } from "~/composables/useSiteSettings";
+import { useCustomerOrdering, useMenuPhotosEnabled } from "~/composables/useSiteSettings";
 import { MENU_QUERY, defaultCartOptions, menuEntries, type MenuCategory, type MenuEntry } from "~/composables/useMenu";
 import { useLightbox } from "~/composables/useLightbox";
 import { useImageUrl } from "~/composables/useImageUrl";
@@ -97,6 +98,8 @@ const { result, loading, error } = useQuery<{ menu: MenuCategory[] }>(MENU_QUERY
 const menu = computed(() => result.value?.menu ?? []);
 const { add, cartCount, totalCents } = useCart();
 const canOrder = useCustomerOrdering();
+// Desactivadas en la configuracion: sin fotos (ni vista ampliada), y la descripcion en su lugar.
+const showPhotos = useMenuPhotosEnabled();
 const { customer } = useAuth();
 const { isFavorite, toggleFavorite } = useFavorites();
 
@@ -234,10 +237,10 @@ const navigableItems = computed(() =>
   )
 );
 
-// Un cafe con varios tamanos abre su ficha para elegir cual; sin foto no hay ficha, asi que se
+// Un cafe con varios tamanos abre su ficha para elegir cual; sin foto (o con las fotos desactivadas) no hay ficha, asi que se
 // anade el tamano mas economico (en el carrito se ve cual es).
 function onAdd(item: MenuEntry) {
-  if (item.sizes && item.imageUrl) return openProduct(item);
+  if (item.sizes && item.imageUrl && showPhotos.value) return openProduct(item);
   const target = item.sizes ? { ...item, id: item.sizes[0].menuItemId, name: item.sizes[0].name } : item;
   add(
     { id: target.id, name: target.name, priceCents: target.priceCents, imageUrl: resolveImageUrl(item.imageUrl) },
@@ -347,6 +350,16 @@ function openProduct(item: any) {
   font-weight: 800;
   overflow: hidden;
 }
+.item-desc {
+  margin: 4px 0 6px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .item-price { font-size: 12px; font-weight: 600; white-space: nowrap; }
 .item:not(:has(.item-image)) .item-price { color: var(--accent); }
 
@@ -392,6 +405,7 @@ function openProduct(item: any) {
 @media (min-width: 640px) {
   .items { gap: 6px; }
   .item-name, .item-price { font-size: 14px; }
+  .item-desc { font-size: 13px; -webkit-line-clamp: 4; }
   .item-info { padding: 32px 12px 10px; }
   .add-btn { width: 34px; height: 34px; top: 8px; right: 8px; }
   .fav-btn { width: 34px; height: 34px; top: 8px; left: 8px; }

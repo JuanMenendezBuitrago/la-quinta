@@ -28,6 +28,7 @@ export const SITE_SETTINGS_QUERY = gql`
       staffOnlyOrders
       orderQueueEnabled
       showInactiveStaff
+      menuPhotosEnabled
       packagingFeeCents
       ticketPrintingEnabled
       rewardThresholdStamps
@@ -65,6 +66,7 @@ export const UPDATE_SITE_SETTINGS = gql`
       staffOnlyOrders
       orderQueueEnabled
       showInactiveStaff
+      menuPhotosEnabled
       packagingFeeCents
       ticketPrintingEnabled
       rewardThresholdStamps
@@ -110,6 +112,8 @@ export interface SiteSettings {
   orderQueueEnabled: boolean;
   /** Listado de "Personal": si muestra tambien las cuentas desactivadas. */
   showInactiveStaff: boolean;
+  /** Fotos de los productos en la carta publica; sin ellas, se muestra la descripcion. */
+  menuPhotosEnabled: boolean;
   /** Recargo por empaque de cada pedido para llevar (pesos). 0 = sin recargo. */
   packagingFeeCents: number;
   /** Boton "Imprimir ticket" del panel (impresora termica por RawBT en la tablet Android). */
@@ -146,6 +150,15 @@ export function useCustomerOrdering() {
 export function useOrderQueueEnabled() {
   const { result } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
   return computed(() => result.value?.siteSettings.orderQueueEnabled !== false);
+}
+
+/**
+ * Si la carta publica muestra las fotos de los productos. Mientras no se sabe, si: es lo normal y
+ * asi no cambia el muro al cargar.
+ */
+export function useMenuPhotosEnabled() {
+  const { result } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
+  return computed(() => result.value?.siteSettings.menuPhotosEnabled !== false);
 }
 
 /**
