@@ -15,6 +15,7 @@ export const MENU_QUERY = gql`
         priceCents
         allergens
         imageUrl
+        hasRealPhoto
         coffee {
           id
           name
@@ -66,6 +67,8 @@ export interface MenuItem {
   priceCents: number;
   allergens: string[];
   imageUrl: string | null;
+  /** Tiene una foto de verdad (no una de las generadas con IA, ni ninguna). */
+  hasRealPhoto: boolean;
   modifiers: MenuItemModifier[];
   /** Ficha del cafe si el producto es una bolsa de cafe en grano. */
   coffee: CoffeeDetails | null;
@@ -171,6 +174,7 @@ export function menuEntries(items: MenuItem[]): MenuEntry[] {
       priceCents: sizes[0].priceCents,
       description: coffee.description ? `${presentations} ${coffee.description}` : presentations,
       imageUrl: group.find((i) => i.imageUrl)?.imageUrl ?? null,
+      hasRealPhoto: group.some((i) => i.hasRealPhoto),
       modifiers: [],
       sizes,
     });

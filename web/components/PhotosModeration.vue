@@ -1,6 +1,7 @@
 <template>
-  <!-- Fotos que envian los clientes de lo que pidieron: se aprueban (salen en la ficha del producto
-       y suman un sello al cliente) o se rechazan (se borra la foto). Solo gestion. -->
+  <!-- Fotos que envian los clientes de lo que pidieron y las que sube el personal (para sustituir
+       las de IA): se aprueban (salen en la ficha del producto; las de clientes suman un sello) o se
+       rechazan (se borra la foto). Solo gestion. -->
   <section class="photos-moderation">
     <div class="filters" role="group" aria-label="Estado de las fotos">
       <button
@@ -17,7 +18,8 @@
     </div>
     <p class="muted intro">
       Al aprobar una foto sale en la ficha del producto con el nombre e inicial del cliente («Foto de Ana T.»), y el cliente
-      suma un sello (uno por producto y pedido). Rechazarla la borra. No publiques fotos en las que se reconozca a otras personas.
+      suma un sello (uno por producto y pedido). Las del personal salen como «Foto de La Quinta» y no dan sellos: son las que
+      sustituyen a las fotos hechas con IA, así que lo normal es usarlas como principal. Rechazarla la borra. No publiques fotos en las que se reconozca a otras personas.
       «Usar como principal» reemplaza la imagen del producto en la carta; si después se cambia en Carta, vale la última.
     </p>
 
@@ -32,7 +34,7 @@
         </a>
         <div class="photo-info">
           <strong>{{ p.menuItemName }}</strong>
-          <span class="muted">{{ p.customerName }}{{ p.customerCode ? ` · ${p.customerCode}` : "" }}{{ p.orderCode ? ` · ${p.orderCode}` : "" }}</span>
+          <span class="muted">{{ p.customerName }}{{ p.fromStaff ? " · personal" : "" }}{{ p.customerCode ? ` · ${p.customerCode}` : "" }}{{ p.orderCode ? ` · ${p.orderCode}` : "" }}</span>
           <span class="muted">{{ formatDateTime(p.createdAt) }}</span>
           <span v-if="p.usedAsMain" class="tag">Foto principal del producto</span>
           <span v-if="p.status !== 'PENDIENTE' && p.reviewedByName" class="muted">
@@ -42,7 +44,7 @@
 
         <!-- Motivo del rechazo (opcional), antes de confirmar -->
         <div v-if="rejectingId === p.id" class="reject-box">
-          <input v-model="rejectReason" type="text" maxlength="200" placeholder="Motivo (opcional), lo verá el cliente" aria-label="Motivo del rechazo" />
+          <input v-model="rejectReason" type="text" maxlength="200" placeholder="Motivo (opcional), lo verá quien la envió" aria-label="Motivo del rechazo" />
           <div class="actions">
             <button class="button danger-solid" type="button" :disabled="busyId === p.id" @click="moderate(p, false)">Rechazar</button>
             <button class="button secondary" type="button" :disabled="busyId === p.id" @click="rejectingId = ''">Volver</button>
@@ -80,6 +82,7 @@ interface StaffPhoto {
   url: string | null;
   menuItemName: string;
   orderCode: string | null;
+  fromStaff: boolean;
   customerName: string;
   customerCode: string | null;
   status: PhotoStatus;
@@ -100,7 +103,7 @@ const EMPTY_TITLES: Record<PhotoStatus, string> = {
   RECHAZADA: "No hay fotos rechazadas",
 };
 const PAGE_SIZE = 24;
-const PHOTO_FIELDS = `id url menuItemName orderCode customerName customerCode status rejectReason usedAsMain reviewedByName createdAt`;
+const PHOTO_FIELDS = `id url menuItemName orderCode fromStaff customerName customerCode status rejectReason usedAsMain reviewedByName createdAt`;
 
 const PHOTOS_QUERY = gql`
   query ProductPhotosForReview($status: ProductPhotoStatus!, $limit: Int, $offset: Int) {

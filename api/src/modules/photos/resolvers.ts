@@ -9,7 +9,14 @@ import { Order } from "../orders/model";
 import { StaffUser, User } from "../users/model";
 import { awardPhotoStamp } from "../loyalty/redemption";
 import { removeImageIfUnused } from "../uploads/cleanup";
-import { CustomerPhoto, CustomerPhotoDoc, PHOTO_REJECT_REASON_MAX, PhotoStatus, removePhotoFile } from "./model";
+import {
+  CustomerPhoto,
+  CustomerPhotoDoc,
+  PHOTO_REJECT_REASON_MAX,
+  PhotoStatus,
+  removePhotoFile,
+  STAFF_PHOTO_AUTHOR_LABEL,
+} from "./model";
 
 /** "Ana Torres" -> "Ana T."; un solo nombre, tal cual. Lo que se publica bajo la foto. */
 export function authorLabel(name: string) {
@@ -20,13 +27,13 @@ export function authorLabel(name: string) {
 
 /** Clientes, pedidos, personal e imagen actual de los productos de una lista de fotos, con una consulta por coleccion. */
 async function loadRefs(photos: CustomerPhotoDoc[]) {
-  const ids = (key: "customerId" | "orderId" | "reviewedByStaffId" | "menuItemId") => [
+  const ids = (key: "customerId" | "orderId" | "staffId" | "reviewedByStaffId" | "menuItemId") => [
     ...new Set(photos.map((p) => p[key]?.toString()).filter((x): x is string => !!x)),
   ];
   const [users, orders, staff, items] = await Promise.all([
     User.find({ _id: { $in: ids("customerId") } }).select("name customerCode deletedAt").lean(),
     Order.find({ _id: { $in: ids("orderId") } }).select("code").lean(),
-    StaffUser.find({ _id: { $in: ids("reviewedByStaffId") } }).select("name").lean(),
+    StaffUser.find({ _id: { $in: [...ids("reviewedByStaffId"), ...ids("staffId")] } }).select("name").lean(),
     MenuItem.find({ _id: { $in: ids("menuItemId") } }).select("imageUrl").lean(),
   ]);
   return {
@@ -38,14 +45,15 @@ async function loadRefs(photos: CustomerPhotoDoc[]) {
 }
 
 function toStaffPhoto(p: CustomerPhotoDoc, refs: Awaited<ReturnType<typeof loadRefs>>) {
-  const user = refs.user.get(p.customerId.toString());
+  const user = p.customerId ? refs.user.get(p.customerId.toString()) : undefined;
   return {
     id: p._id.toString(),
     url: p.url ?? null,
     menuItemId: p.menuItemId.toString(),
     menuItemName: p.menuItemName,
-    orderCode: refs.orderCode.get(p.orderId.toString()) ?? null,
-    customerName: user?.name ?? "Cliente",
+    orderCode: p.orderId ? refs.orderCode.get(p.orderId.toString()) ?? null : null,
+    fromStaff: !!p.staffId,
+    customerName: p.staffId ? refs.staffName.get(p.staffId.toString()) ?? "Personal" : user?.name ?? "Cliente",
     customerCode: user?.customerCode ?? null,
     status: p.status,
     rejectReason: p.rejectReason ?? null,
@@ -73,12 +81,13 @@ export const photosResolvers = {
         .lean();
       const refs = await loadRefs(photos);
       return photos.map((p) => {
-        const user = refs.user.get(p.customerId.toString());
+        const user = p.customerId ? refs.user.get(p.customerId.toString()) : undefined;
         return {
           id: p._id.toString(),
           url: p.url,
-          // Cuenta suprimida: la foto sigue publicada (lo autorizo), pero ya sin su nombre.
-          authorLabel: user && !user.deletedAt ? authorLabel(user.name) : null,
+          // Del personal: a nombre del local. Cuenta de cliente suprimida: la foto sigue publicada
+          // (lo autorizo), pero ya sin su nombre.
+          authorLabel: p.staffId ? STAFF_PHOTO_AUTHOR_LABEL : user && !user.deletedAt ? authorLabel(user.name) : null,
           createdAt: new Date(p.createdAt).toISOString(),
         };
       });
@@ -92,7 +101,21 @@ export const photosResolvers = {
         id: p._id.toString(),
         url: p.url ?? null,
         menuItemName: p.menuItemName,
-        orderCode: refs.orderCode.get(p.orderId.toString()) ?? null,
+        orderCode: p.orderId ? refs.orderCode.get(p.orderId.toString()) ?? null : null,
+        status: p.status,
+        rejectReason: p.rejectReason ?? null,
+        createdAt: new Date(p.createdAt).toISOString(),
+      }));
+    },
+
+    myStaffProductPhotos: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
+      const staff = requireStaff(ctx);
+      const photos = await CustomerPhoto.find({ staffId: staff.id }).sort({ createdAt: -1 }).limit(100).lean();
+      return photos.map((p) => ({
+        id: p._id.toString(),
+        url: p.url ?? null,
+        menuItemName: p.menuItemName,
+        orderCode: null,
         status: p.status,
         rejectReason: p.rejectReason ?? null,
         createdAt: new Date(p.createdAt).toISOString(),
@@ -137,6 +160,15 @@ export const photosResolvers = {
       return true;
     },
 
+    withdrawStaffProductPhoto: async (_: unknown, args: { id: string }, ctx: GraphQLContext) => {
+      const staff = requireStaff(ctx);
+      // Solo las pendientes: una aprobada ya la ha decidido gestion (y puede ser la principal).
+      const photo = await CustomerPhoto.findOneAndDelete({ _id: id(args.id), staffId: staff.id, status: "PENDIENTE" });
+      if (!photo) throw new Error("Foto no encontrada o ya revisada");
+      await removePhotoFile(photo.url, UPLOAD_DIR);
+      return true;
+    },
+
     moderateProductPhoto: async (
       _: unknown,
       args: { id: string; approve: boolean; reason?: string | null; setAsMain?: boolean | null },
@@ -161,7 +193,8 @@ export const photosResolvers = {
         photo.set({ status: "APROBADA", rejectReason: undefined, reviewedByStaffId: staff.id, reviewedAt: now });
 
         // Un sello por producto y pedido, aunque el cliente mandara varias fotos de ese producto.
-        if (wasPending) {
+        // Las del personal no dan sellos.
+        if (wasPending && photo.customerId && photo.orderId) {
           const alreadyAwarded = await CustomerPhoto.exists({
             customerId: photo.customerId,
             orderId: photo.orderId,
@@ -181,7 +214,7 @@ export const photosResolvers = {
           const ext = path.extname(photo.url);
           const copyUrl = `/uploads/${crypto.randomUUID()}${ext}`;
           await fs.copyFile(path.join(UPLOAD_DIR, "photos", path.basename(photo.url)), path.join(UPLOAD_DIR, path.basename(copyUrl)));
-          const previous = await MenuItem.findOneAndUpdate({ _id: photo.menuItemId }, { $set: { imageUrl: copyUrl } }).select("imageUrl").lean();
+          const previous = await MenuItem.findOneAndUpdate({ _id: photo.menuItemId }, { $set: { imageUrl: copyUrl, realPhoto: true } }).select("imageUrl").lean();
           if (!previous) {
             await fs.unlink(path.join(UPLOAD_DIR, path.basename(copyUrl))).catch(() => {});
             throw new Error("El producto ya no existe en la carta");

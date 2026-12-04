@@ -54,7 +54,7 @@
                 <p v-if="product.description" class="lightbox-desc">{{ product.description }}</p>
                 <!-- Fotos de clientes aprobadas: un toque la muestra arriba, en grande -->
                 <div v-if="customerPhotos.length" class="customer-photos">
-                  <span class="lightbox-qty-label">Fotos de clientes</span>
+                  <span class="lightbox-qty-label">Más fotos</span>
                   <!-- Deslizar la tira no debe pasar de producto (el swipe de la ficha) -->
                   <div class="customer-photo-strip" @touchstart.passive.stop @touchend.passive.stop>
                     <button

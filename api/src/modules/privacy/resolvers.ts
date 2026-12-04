@@ -74,7 +74,7 @@ export const privacyResolvers = {
           })),
           fotos: photos.map((p) => ({
             producto: p.menuItemName,
-            pedido: orderCodes.get(p.orderId.toString()) ?? null,
+            pedido: (p.orderId ? orderCodes.get(p.orderId.toString()) : null) ?? null,
             estado: p.status,
             archivo: p.url ?? null,
             motivoRechazo: p.rejectReason ?? null,

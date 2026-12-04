@@ -16,6 +16,8 @@ export const menuTypeDefs = /* GraphQL */ `
     allergens: [String!]!
     available: Boolean!
     imageUrl: String
+    """Si tiene una foto de verdad, y no una de las generadas con IA (o ninguna), que hay que sustituir."""
+    hasRealPhoto: Boolean!
     """Personalizaciones que admite (p. ej. tipo de leche), en orden de visualizacion."""
     modifiers: [MenuItemModifier!]!
   }

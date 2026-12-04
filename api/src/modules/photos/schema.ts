@@ -14,7 +14,7 @@ export const photosTypeDefs = /* GraphQL */ `
     createdAt: String!
   }
 
-  """Foto enviada por el cliente autenticado, con su estado."""
+  """Foto enviada por el cliente autenticado (o por la persona del personal en el panel), con su estado."""
   type MyProductPhoto {
     id: ID!
     """Null si se rechazo (el archivo se borra)."""
@@ -33,6 +33,9 @@ export const photosTypeDefs = /* GraphQL */ `
     menuItemId: ID!
     menuItemName: String!
     orderCode: String
+    """La subio alguien del personal (no da sellos; sin cliente ni pedido)."""
+    fromStaff: Boolean!
+    """Quien la envio: el cliente o la persona del personal."""
     customerName: String!
     customerCode: String
     status: ProductPhotoStatus!
@@ -59,6 +62,8 @@ export const photosTypeDefs = /* GraphQL */ `
     myProductPhotos: [MyProductPhoto!]!
     """Gestion: fotos por estado (pendientes: las mas antiguas primero)."""
     productPhotosForReview(status: ProductPhotoStatus!, limit: Int, offset: Int): StaffProductPhotoPage!
+    """Personal: las fotos que ha subido la persona de la sesion, las mas recientes primero."""
+    myStaffProductPhotos: [MyProductPhoto!]!
     """Gestion: cuantas fotos esperan moderacion (contador del menu del panel)."""
     pendingProductPhotosCount: Int!
   }
@@ -66,9 +71,11 @@ export const photosTypeDefs = /* GraphQL */ `
   extend type Mutation {
     """Cliente: retira una foto suya (se borra, este como este)."""
     withdrawProductPhoto(id: ID!): Boolean!
+    """Personal: retira una foto suya que aun no se ha revisado (se borra)."""
+    withdrawStaffProductPhoto(id: ID!): Boolean!
     """
     Gestion: aprueba (approve true) o rechaza una foto. Al aprobar da un sello al cliente (uno por
-    producto y pedido); con setAsMain, ademas la pone como foto principal del producto. Al
+    producto y pedido; las del personal, no); con setAsMain, ademas la pone como foto principal del producto. Al
     rechazar (reason opcional) se borra el archivo. Una aprobada se puede rechazar despues para
     retirarla de la carta.
     """

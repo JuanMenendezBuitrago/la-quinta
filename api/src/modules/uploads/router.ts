@@ -10,9 +10,11 @@ import { AVATAR_UPLOAD_PREFIX, removeAvatarFile } from "../users/avatar";
 import { RECEIPT_UPLOAD_PREFIX } from "../expenses/model";
 import { Order } from "../orders/model";
 import { Competitor, COMPETITOR_UPLOAD_PREFIX, MAX_SOURCES_PER_COMPETITOR } from "../competitors/model";
+import { MenuItem } from "../menu/model";
 import {
   CustomerPhoto,
   MAX_PENDING_PHOTOS,
+  MAX_PENDING_STAFF_PHOTOS,
   PHOTO_CONSENT_VERSION,
   PHOTO_ORDER_MAX_AGE_DAYS,
   PHOTO_UPLOAD_PREFIX,
@@ -306,6 +308,58 @@ uploadsRouter.post("/photo", async (req, res) => {
     } catch {
       await removePhotoFile(url, UPLOAD_DIR);
       res.status(500).json({ error: "No se pudo guardar la foto" });
+    }
+  });
+});
+
+/**
+ * Foto de un producto hecha por alguien del personal, para sustituir las generadas con IA. Como
+ * /photo, entra pendiente en la moderacion (gestion decide si la publica o la usa como principal),
+ * a nombre de la persona de la sesion (en una cuenta compartida, la elegida). Barra y gestion.
+ * Campo: menuItemId. La web ya la reescala y le quita el EXIF.
+ */
+uploadsRouter.post("/staff-photo", async (req, res) => {
+  const { staff } = await sessionOf(req);
+  if (!staff) {
+    res.status(401).json({ error: "No autorizado" });
+    return;
+  }
+
+  photoUpload.single("file")(req, res, async (err: unknown) => {
+    if (err) {
+      const tooBig = err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE";
+      res.status(400).json({ error: tooBig ? "La foto es demasiado grande (maximo 2 MB)" : err instanceof Error ? err.message : "No se pudo subir la foto" });
+      return;
+    }
+    if (!req.file) {
+      res.status(400).json({ error: "No se envio ningun archivo" });
+      return;
+    }
+    const url = `${PHOTO_UPLOAD_PREFIX}${req.file.filename}`;
+    const reject = async (status: number, error: string) => {
+      await removePhotoFile(url, UPLOAD_DIR);
+      res.status(status).json({ error });
+    };
+    try {
+      const menuItemId = req.body?.menuItemId;
+      if (typeof menuItemId !== "string" || !Types.ObjectId.isValid(menuItemId)) return reject(400, "Producto no valido");
+      const item = await MenuItem.findById(menuItemId).select("name").lean();
+      if (!item) return reject(404, "Ese producto ya no está en la carta");
+      if ((await CustomerPhoto.countDocuments({ staffId: staff.id, status: "PENDIENTE" })) >= MAX_PENDING_STAFF_PHOTOS) {
+        return reject(400, `Tienes ${MAX_PENDING_STAFF_PHOTOS} fotos sin revisar: espera a que gestión las revise`);
+      }
+      const photo = await CustomerPhoto.create({
+        staffId: staff.id,
+        menuItemId,
+        menuItemName: item.name,
+        url,
+        // Trabajo del propio local: no hace falta la autorizacion de publicacion de los clientes.
+        consentAt: new Date(),
+        consentVersion: "personal",
+      });
+      res.json({ id: photo._id.toString(), url, status: photo.status });
+    } catch {
+      await reject(500, "No se pudo guardar la foto");
     }
   });
 });

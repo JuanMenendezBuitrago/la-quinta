@@ -74,6 +74,11 @@ async function menuItemData(input: any) {
   return { ...input, modifiers: await validateItemModifiers(input.modifiers) };
 }
 
+/** Imagen nueva puesta por gestion en Carta: es una foto de verdad (las de IA se asignaron con apply-images.py). */
+function realPhotoAfter(imageUrl: unknown) {
+  return typeof imageUrl === "string" && !!imageUrl.trim();
+}
+
 export const menuResolvers = {
   Query: {
     menu: async () => {
@@ -96,6 +101,7 @@ export const menuResolvers = {
   MenuItem: {
     id: (doc: any) => doc._id.toString(),
     category: (doc: any) => MenuCategory.findById(doc.categoryId),
+    hasRealPhoto: (doc: any) => !!doc.imageUrl && !!doc.realPhoto,
     // Grupos borrados despues de asignarlos no se muestran (deleteModifierGroup ya los quita).
     modifiers: async (doc: any) => {
       const modifiers: { groupId: Types.ObjectId; defaultOptionId?: Types.ObjectId | null }[] = doc.modifiers ?? [];
@@ -144,7 +150,8 @@ export const menuResolvers = {
     },
     createMenuItem: async (_: unknown, args: { input: any }, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);
-      return MenuItem.create(await menuItemData(args.input));
+      const data = await menuItemData(args.input);
+      return MenuItem.create({ ...data, realPhoto: realPhotoAfter(data.imageUrl) });
     },
     updateMenuItem: async (
       _: unknown,
@@ -156,8 +163,13 @@ export const menuResolvers = {
       if (!previous) throw new Error("Producto no encontrado");
       const item = await MenuItem.findById(args.id);
       if (!item) throw new Error("Producto no encontrado");
-      // Imagen reemplazada o quitada: fuera el archivo si ya no lo usa nadie.
-      if (previous.imageUrl !== item.imageUrl) await removeImageIfUnused(previous.imageUrl);
+      // Imagen reemplazada o quitada: fuera el archivo si ya no lo usa nadie. La misma imagen
+      // conserva lo que fuera (IA o real).
+      if (previous.imageUrl !== item.imageUrl) {
+        await removeImageIfUnused(previous.imageUrl);
+        item.realPhoto = realPhotoAfter(item.imageUrl);
+        await item.save();
+      }
       return item;
     },
     deleteMenuItem: async (_: unknown, args: { id: string }, ctx: GraphQLContext) => {

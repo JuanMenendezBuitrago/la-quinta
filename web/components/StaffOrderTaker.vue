@@ -111,7 +111,19 @@
             <!-- Que se le puede personalizar (p. ej. Adición · Base), para preguntarlo al tomar nota -->
             <span v-if="item.modifiers?.length" class="tile-mods">{{ modifierNames(item) }}</span>
           </span>
-          <span class="tile-price">{{ formatPrice(item.priceCents) }}</span>
+          <span class="tile-foot">
+            <span class="tile-price">{{ formatPrice(item.priceCents) }}</span>
+            <!-- Aun con la foto generada con IA (o sin foto): se puede subir una real en «Mis fotos» -->
+            <span
+              v-if="!item.hasRealPhoto"
+              class="tile-nophoto"
+              role="img"
+              aria-label="Sin foto real"
+              title="Sin foto real: súbela en «Mis fotos de productos»"
+            >
+              <CameraOff :size="16" :stroke-width="2.2" aria-hidden="true" />
+            </span>
+          </span>
         </button>
         <template v-if="quantityOf(item.id)">
           <span class="tile-qty" aria-live="polite">{{ quantityOf(item.id) }}</span>
@@ -297,7 +309,7 @@
 </template>
 
 <script setup lang="ts">
-import { Banknote, Percent, Printer, Receipt, Search, SearchX, Split, Stamp } from "lucide-vue-next";
+import { Banknote, CameraOff, Percent, Printer, Receipt, Search, SearchX, Split, Stamp } from "lucide-vue-next";
 import { useTicketPrinter } from "~/composables/useTicketPrinter";
 import EmptyState from "~/components/EmptyState.vue";
 import { gql } from "graphql-tag";
@@ -874,6 +886,8 @@ input {
 /* Con unidades, el "−" ocupa la esquina inferior derecha: que no tape las personalizaciones */
 .tile.selected .tile-mods { padding-right: 30px; }
 .tile-price { font-size: 12.5px; color: var(--text-muted); }
+.tile-foot { display: flex; align-items: center; gap: 6px; }
+.tile-nophoto { display: inline-flex; color: var(--danger); }
 .tile-qty {
   position: absolute;
   top: -6px;

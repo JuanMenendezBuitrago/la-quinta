@@ -145,11 +145,17 @@ export async function syncPresentations(coffee: CleanCoffee, existing: CoffeePre
       available: coffee.available && p.available,
     };
     let menuItemId = current?.menuItemId;
-    if (menuItemId && (await MenuItem.exists({ _id: menuItemId }))) {
-      await MenuItem.updateOne({ _id: menuItemId }, { $set: fields });
+    const previous = menuItemId ? await MenuItem.findById(menuItemId).select("imageUrl").lean() : null;
+    // La foto del cafe la sube gestion: es real. Si no cambia, el producto conserva lo que tuviera.
+    const realPhoto = !!fields.imageUrl;
+    if (menuItemId && previous) {
+      await MenuItem.updateOne(
+        { _id: menuItemId },
+        { $set: (previous.imageUrl ?? null) === fields.imageUrl ? fields : { ...fields, realPhoto } }
+      );
     } else {
       // Nuevo, o su producto se borro desde la carta: se vuelve a crear.
-      menuItemId = (await MenuItem.create({ ...fields, allergens: [], modifiers: [] }))._id;
+      menuItemId = (await MenuItem.create({ ...fields, realPhoto, allergens: [], modifiers: [] }))._id;
     }
     await ensureBagRecipe(menuItemId, supplyId);
     result.push({ grams: p.grams, available: p.available, menuItemId, supplyId });

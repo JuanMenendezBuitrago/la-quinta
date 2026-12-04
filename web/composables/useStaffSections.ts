@@ -27,14 +27,17 @@ export const STAFF_SECTIONS = [
   // Precios de otras cafeterias frente a los nuestros (menus leidos con Claude).
   { id: "competencia", label: "Competencia", group: "local", roles: ["gestion"] },
   { id: "carta", label: "Carta", group: "web", roles: ["gestion"] },
-  // Fotos de clientes de lo que pidieron: se moderan antes de salir en la carta.
-  { id: "fotos", label: "Fotos de clientes", group: "web", roles: ["gestion"] },
+  // Fotos de clientes de lo que pidieron y del personal: se moderan antes de salir en la carta.
+  { id: "fotos", label: "Fotos de productos", group: "web", roles: ["gestion"] },
   { id: "cafe", label: "Café en grano", group: "web", roles: ["gestion"] },
   { id: "portada", label: "Portada", group: "web", roles: ["gestion"] },
   // Correos de novedades a los clientes que lo han autorizado (datos personales: solo gestion).
   { id: "novedades", label: "Novedades", group: "web", roles: ["gestion"] },
   // id "pie": nombre historico (enlaces /staff?s=pie); ahora incluye tambien los pedidos de clientes.
   { id: "pie", label: "Configuración", group: "web", roles: ["gestion"] },
+  // Apartado de cada persona (menu de su sesion, no de los grupos): fotos reales de los productos
+  // para sustituir las generadas con IA.
+  { id: "mis-fotos", label: "Mis fotos de productos", group: "cuenta", roles: ["barra", "gestion"] },
 ] as const satisfies readonly { id: string; label: string; group: string; roles: readonly StaffRole[] }[];
 
 export type StaffSectionId = (typeof STAFF_SECTIONS)[number]["id"];

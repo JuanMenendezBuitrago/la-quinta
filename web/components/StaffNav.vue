@@ -87,6 +87,18 @@
             </button>
           </li>
           <li>
+            <button
+              type="button"
+              class="entry"
+              :class="{ current: section === 'mis-fotos' }"
+              :aria-current="section === 'mis-fotos' ? 'page' : undefined"
+              @click="select({ id: 'mis-fotos', label: 'Mis fotos de productos' })"
+            >
+              <Camera class="entry-icon" :size="16" :stroke-width="1.8" />
+              <span class="entry-label">Mis fotos de productos</span>
+            </button>
+          </li>
+          <li>
             <button type="button" class="entry" @click="doLogout">
               <LogOut class="entry-icon" :size="16" :stroke-width="1.8" />
               <span class="entry-label">Salir</span>
@@ -167,6 +179,7 @@ const ENTRY_ICONS: Record<Entry["id"], Component> = {
   competencia: Scale,
   carta: BookOpen,
   fotos: Camera,
+  "mis-fotos": Camera,
   cafe: Coffee,
   portada: ImageIcon,
   novedades: Megaphone,

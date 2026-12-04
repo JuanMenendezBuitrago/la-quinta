@@ -457,6 +457,11 @@
         <PhotosModeration />
       </section>
 
+      <!-- Fotos reales de los productos que sube cada persona (menu de su sesion) -->
+      <section v-else-if="activeTab === 'mis-fotos'">
+        <StaffProductPhotos />
+      </section>
+
       <!-- Cierre de caja (solo gestion) -->
       <section v-else-if="activeTab === 'caja'">
         <CashClosingAdmin />
@@ -537,6 +542,7 @@ import StaffLogin from "~/components/StaffLogin.vue";
 import CashClosingAdmin from "~/components/CashClosingAdmin.vue";
 import ReviewsAdmin from "~/components/ReviewsAdmin.vue";
 import PhotosModeration from "~/components/PhotosModeration.vue";
+import StaffProductPhotos from "~/components/StaffProductPhotos.vue";
 import CoffeeAdmin from "~/components/CoffeeAdmin.vue";
 import StaffAdmin from "~/components/StaffAdmin.vue";
 import CompetitorsAdmin from "~/components/CompetitorsAdmin.vue";

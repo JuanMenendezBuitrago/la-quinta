@@ -3,17 +3,20 @@ import path from "path";
 import { Schema, model, Types } from "mongoose";
 
 /**
- * Foto que un cliente hace de un producto de un pedido suyo entregado. Entra pendiente; gestion la
- * aprueba (sale en la ficha del producto, y puede ser su foto principal) o la rechaza (el archivo
- * se borra y queda solo el registro, que cuenta para los limites).
+ * Foto que un cliente hace de un producto de un pedido suyo entregado, o que sube alguien del
+ * personal (staffId, sin cliente ni pedido) para ir sustituyendo las fotos generadas con IA. Entra
+ * pendiente; gestion la aprueba (sale en la ficha del producto, y puede ser su foto principal) o la
+ * rechaza (el archivo se borra y queda solo el registro, que cuenta para los limites).
  */
 export type PhotoStatus = "PENDIENTE" | "APROBADA" | "RECHAZADA";
 export const PHOTO_STATUSES: PhotoStatus[] = ["PENDIENTE", "APROBADA", "RECHAZADA"];
 
 export interface CustomerPhotoDoc {
   _id: Types.ObjectId;
-  customerId: Types.ObjectId;
-  orderId: Types.ObjectId;
+  // Foto de cliente: customerId y orderId. Del personal: staffId (la persona, tambien en una cuenta compartida).
+  customerId?: Types.ObjectId;
+  orderId?: Types.ObjectId;
+  staffId?: Types.ObjectId;
   menuItemId: Types.ObjectId;
   menuItemName: string; // snapshot, como en las lineas del pedido
   url?: string; // sin valor una vez rechazada (el archivo se borra)
@@ -41,10 +44,19 @@ export const PHOTO_ORDER_MAX_AGE_DAYS = 30;
 export const PHOTOS_PER_ORDER_ITEM = 3;
 export const MAX_PENDING_PHOTOS = 10;
 export const PHOTO_REJECT_REASON_MAX = 200;
+// Fotos del personal pendientes de revisar a la vez, por persona.
+export const MAX_PENDING_STAFF_PHOTOS = 30;
+// Lo que sale bajo una foto del personal en la ficha del producto ("Foto de La Quinta").
+export const STAFF_PHOTO_AUTHOR_LABEL = "La Quinta";
+
+function requiredUnlessStaff(this: { staffId?: Types.ObjectId }) {
+  return !this.staffId;
+}
 
 const customerPhotoSchema = new Schema<CustomerPhotoDoc>({
-  customerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
-  orderId: { type: Schema.Types.ObjectId, ref: "Order", required: true },
+  customerId: { type: Schema.Types.ObjectId, ref: "User", required: requiredUnlessStaff, index: true },
+  orderId: { type: Schema.Types.ObjectId, ref: "Order", required: requiredUnlessStaff },
+  staffId: { type: Schema.Types.ObjectId, ref: "StaffUser", index: true, sparse: true },
   menuItemId: { type: Schema.Types.ObjectId, ref: "MenuItem", required: true },
   menuItemName: { type: String, required: true },
   url: { type: String },

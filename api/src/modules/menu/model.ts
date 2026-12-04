@@ -63,6 +63,9 @@ export interface MenuItemDoc {
   allergens: string[];
   available: boolean;
   imageUrl?: string;
+  // Si imageUrl es una foto de verdad (subida en Carta o Cafe, o una foto de cliente o del personal
+  // elegida como principal) y no una de las generadas con IA, que hay que ir sustituyendo.
+  realPhoto: boolean;
   modifiers: MenuItemModifierDoc[];
 }
 
@@ -82,7 +85,17 @@ const menuItemSchema = new Schema<MenuItemDoc>({
   allergens: { type: [String], default: [] },
   available: { type: Boolean, default: true },
   imageUrl: { type: String },
+  realPhoto: { type: Boolean, default: false },
   modifiers: { type: [menuItemModifierSchema], default: [] },
 });
 
 export const MenuItem = model<MenuItemDoc>("MenuItem", menuItemSchema);
+
+/**
+ * Una vez, al aparecer realPhoto: todas las imagenes que habia son las generadas con IA. Los
+ * productos sin el campo son los de antes; despues de esto todos lo llevan y no vuelve a hacer nada.
+ */
+export async function backfillRealPhotos() {
+  const { modifiedCount } = await MenuItem.updateMany({ realPhoto: { $exists: false } }, { $set: { realPhoto: false } });
+  if (modifiedCount) console.log(`[menu] ${modifiedCount} productos marcados con foto de IA`);
+}

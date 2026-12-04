@@ -21,6 +21,7 @@ import { seedHeroSlidesOnce } from "./modules/hero/model";
 import { backfillEmailKeys } from "./modules/users/emailKey";
 import { ensureCoffeeProcesses } from "./modules/coffee/model";
 import { fixNegativeStock } from "./modules/inventory/stock";
+import { backfillRealPhotos } from "./modules/menu/model";
 import { uploadsRouter, UPLOAD_DIR } from "./modules/uploads/router";
 
 async function main() {
@@ -34,6 +35,7 @@ async function main() {
   await seedHeroSlidesOnce();
   await ensureCoffeeProcesses();
   await fixNegativeStock();
+  await backfillRealPhotos();
   registerLoyaltyListeners();
   registerInventoryListeners();
   await registerSheetsListeners();
