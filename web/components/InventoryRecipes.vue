@@ -58,11 +58,11 @@
             </span>
             <template v-if="recipeFor(item.id) && editingId !== item.id">
               <FoodCostChip
-                v-if="savedCost(item.id)!.cents > 0"
-                :pct="foodCostPct(savedCost(item.id)!.cents, item.priceCents)"
-                :incomplete="savedCost(item.id)!.missing.length > 0"
+                v-if="(serverCost(item.id)?.costCents ?? 0) > 0"
+                :pct="foodCostPct(serverCost(item.id)!.costCents, item.priceCents)"
+                :incomplete="serverCost(item.id)!.missing.length > 0"
                 class="head-cost"
-                :class="{ incomplete: savedCost(item.id)!.missing.length }"
+                :class="{ incomplete: serverCost(item.id)!.missing.length }"
               />
               <FoodCostChip v-else :pct="null" class="head-cost" />
             </template>
@@ -107,14 +107,24 @@
             </div>
             <button class="button secondary small add-line" type="button" @click="addLine">+ Ingrediente</button>
 
-            <!-- Coste con lo que hay en el editor (sin guardar): se ve al cambiar una cantidad -->
-            <p v-if="draftCost.cents > 0 || draftCost.missing.length" class="cost-summary">
-              <FoodCostChip :pct="foodCostPct(draftCost.cents, item.priceCents)" :incomplete="draftCost.missing.length > 0" />
+            <!-- Coste con lo que hay en el editor (sin guardar): se ve al cambiar una cantidad. Las
+                 personalizaciones (lo que añade o cambia cada opcion) salen de la receta guardada. -->
+            <p v-if="draftCost.cents > 0 || draftCost.missing.length || optionExtra(item.id).max" class="cost-summary">
+              <FoodCostChip :pct="foodCostPct(draftCost.cents + optionExtra(item.id).max, item.priceCents)" :incomplete="draftCost.missing.length > 0" />
               <span>
-                Coste <strong>{{ formatCop(draftCost.cents) }}</strong>
-                <template v-if="item.priceCents > 0"> de {{ formatCop(item.priceCents) }} · margen {{ formatCop(item.priceCents - draftCost.cents) }}</template>
+                <template v-if="optionExtra(item.id).max || optionExtra(item.id).min">
+                  Receta {{ formatCop(draftCost.cents) }} + personalizaciones
+                  {{ optionExtra(item.id).min === optionExtra(item.id).max ? formatCop(optionExtra(item.id).max) : `${formatCop(optionExtra(item.id).min)} a ${formatCop(optionExtra(item.id).max)}` }}
+                  =
+                </template>
+                Coste <strong>{{ formatCop(draftCost.cents + optionExtra(item.id).max) }}</strong>
+                <template v-if="item.priceCents > 0"> de {{ formatCop(item.priceCents) }} · margen {{ formatCop(item.priceCents - draftCost.cents - optionExtra(item.id).max) }}</template>
                 <template v-if="draftCost.takeawayCents > 0"> · para llevar +{{ formatCop(draftCost.takeawayCents) }}</template>
               </span>
+            </p>
+            <p v-if="optionExtra(item.id).max || optionExtra(item.id).min" class="muted cost-missing">
+              Las personalizaciones cuentan con la opción que más cuesta (descontando su suplemento). Lo variable
+              (mantequilla o queso, mermelada o miel) va en cada opción, en «Opciones de la carta», al final.
             </p>
             <p v-if="draftCost.missing.length" class="muted cost-missing">
               Sin precio (el coste se queda corto): {{ draftCost.missing.join(", ") }}. Ponlo en «Stock» → Editar.
@@ -142,6 +152,8 @@ import { ClipboardCheck, ClipboardX, CupSoda, SearchX, X } from "lucide-vue-next
 import {
   foodCostPct,
   formatCop,
+  PRODUCT_COSTS_QUERY,
+  type ProductCost,
   formatQty,
   RECIPE_MENU_QUERY,
   RECIPES_QUERY,
@@ -211,10 +223,18 @@ function costOf(lines: CostLine[]) {
   }
   return { cents, takeawayCents, missing };
 }
-function savedCost(menuItemId: string) {
-  const recipe = recipeFor(menuItemId);
-  if (!recipe) return null;
-  return costOf(recipe.lines.map((l) => ({ supplyId: l.supply.id, qty: l.qty, onlyTakeaway: l.onlyTakeaway })));
+// Coste calculado en el servidor (con las personalizaciones), de la receta guardada.
+const { result: costsResult, refetch: refetchCosts } = useQuery<{ productCosts: ProductCost[] }>(PRODUCT_COSTS_QUERY, null, () => ({
+  fetchPolicy: "cache-and-network",
+}));
+function serverCost(menuItemId: string) {
+  return costsResult.value?.productCosts.find((c) => c.menuItemId === menuItemId) ?? null;
+}
+/** Lo que suman las personalizaciones a la receta: con la opcion mas cara (max) y la mas barata (min). */
+function optionExtra(menuItemId: string) {
+  const c = serverCost(menuItemId);
+  if (!c || c.recipeCents == null || c.costCents == null) return { min: 0, max: 0 };
+  return { min: (c.costMinCents ?? c.costCents) - c.recipeCents, max: c.costCents - c.recipeCents };
 }
 function lineCostText(line: CostLine) {
   const supply = supplyById(line.supplyId);
@@ -308,7 +328,7 @@ async function save(menuItemId: string, removeRecipe = false) {
       ? []
       : draft.value.map((l) => ({ supplyId: l.supplyId, qty: l.qty, onlyTakeaway: l.onlyTakeaway }));
     await setRecipe({ menuItemId, lines });
-    await refetchRecipes();
+    await Promise.all([refetchRecipes(), refetchCosts()]);
     editingId.value = "";
   } catch (err: any) {
     error.value = err?.message ?? "No se pudo guardar la receta";

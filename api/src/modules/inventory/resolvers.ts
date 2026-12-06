@@ -17,7 +17,7 @@ import {
   supplyNameKey,
   SupplyUnit,
 } from "./model";
-import { buildCostIndex, comboCost, recipeCost, RecipeCost } from "./cost";
+import { buildCostIndex, comboCost, CostModifier, productCost, ProductCostResult } from "./cost";
 import { applyMovement, assertEnoughStock, MAX_QTY, positiveQty, roundQty } from "./stock";
 
 const ANY_STAFF = ["barra", "gestion"] as const;
@@ -181,19 +181,34 @@ export const inventoryResolvers = {
     },
     productCosts: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);
-      const [items, categories, recipes, supplies, preparations] = await Promise.all([
-        MenuItem.find().select("name categoryId priceCents available onlyInCombos comboItems").lean(),
+      const [items, categories, recipes, supplies, preparations, groups, optionSupplies] = await Promise.all([
+        MenuItem.find().select("name categoryId priceCents available onlyInCombos comboItems modifiers").lean(),
         MenuCategory.find().select("name order").lean(),
         Recipe.find().lean(),
         Supply.find().select("name packQty packPriceCents").lean(),
         Preparation.find().lean(),
+        ModifierGroup.find({ comboOf: null }).select("name minSelect options._id options.name options.priceDeltaCents").lean(),
+        OptionSupply.find().lean(),
       ]);
       const index = buildCostIndex(supplies, preparations);
       const recipeByItem = new Map(recipes.map((r) => [r.menuItemId.toString(), r]));
+      const groupById = new Map(groups.map((g) => [g._id.toString(), g]));
+      const supplyOfOption = new Map(optionSupplies.map((o) => [o.optionId.toString(), { supplyId: o.supplyId.toString(), qty: o.qty ?? null }]));
+      // Con sus personalizaciones (las de los grupos a elegir de un combo no estan en groupById).
       const costed = new Map(
         items.map((item) => {
           const recipe = recipeByItem.get(item._id.toString());
-          const cost: RecipeCost | null = recipe?.lines.length ? recipeCost(recipe.lines, index) : null;
+          const modifiers: CostModifier[] = (item.modifiers ?? []).flatMap((m) => {
+            const g = groupById.get(m.groupId.toString());
+            if (!g) return [];
+            return [{
+              name: g.name,
+              defaultOptionId: m.defaultOptionId?.toString() ?? null,
+              minSelect: g.minSelect,
+              options: g.options.map((o) => ({ id: o._id.toString(), name: o.name, priceDeltaCents: o.priceDeltaCents })),
+            }];
+          });
+          const cost: ProductCostResult | null = recipe?.lines.length ? productCost(recipe.lines, modifiers, supplyOfOption, index) : null;
           return [item._id.toString(), { name: item.name, priceCents: item.priceCents, cost }];
         })
       );
@@ -222,6 +237,7 @@ export const inventoryResolvers = {
               hasRecipe,
               costCents: hasRecipe ? round(combo.max) : null,
               costMinCents: hasRecipe ? round(combo.min) : null,
+              recipeCents: null,
               takeawayExtraCents: round(combo.takeaway),
               separatePriceCents: combo.separate,
               missing: combo.missing,
@@ -232,7 +248,8 @@ export const inventoryResolvers = {
             ...base,
             hasRecipe: !!cost,
             costCents: cost ? round(cost.cents) : null,
-            costMinCents: cost ? round(cost.cents) : null,
+            costMinCents: cost ? round(cost.minCents) : null,
+            recipeCents: cost ? round(cost.recipeCents) : null,
             takeawayExtraCents: round(cost?.takeawayCents ?? 0),
             separatePriceCents: null,
             missing: cost?.missing ?? [],
@@ -596,7 +613,7 @@ export const inventoryResolvers = {
 
   OptionSupply: {
     optionId: (doc: { optionId: Types.ObjectId }) => doc.optionId.toString(),
-    supply: (doc: { supplyId: Types.ObjectId }) => Supply.findById(doc.supplyId).lean(),
+    supply: (doc: { supplyId: Types.ObjectId }) => Supply.findById(doc.supplyId).lean().exec(),
   },
   Preparation: {
     supply: (doc: PreparationDoc) => Supply.findById(doc.supplyId).lean().exec(),

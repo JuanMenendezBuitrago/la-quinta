@@ -2,11 +2,13 @@ import type { OrderClosedPayload } from "../../config/events";
 import { User } from "../users/model";
 import { DISCOUNT_REASON_LABELS, isTakeaway, type OrderDoc, type OrderLineOptionDoc } from "./model";
 
-/** Opciones que no son las de por defecto, con la de por defecto a la que sustituyen (inventario). */
+/**
+ * Opciones elegidas, con la de por defecto a la que sustituyen (inventario). Tambien las de por
+ * defecto: si su insumo esta en la receta no cambia nada; si no (la receta lleva solo lo fijo, como
+ * el pan de una tostada), se añade su cantidad.
+ */
 function optionSwaps(options: OrderLineOptionDoc[]) {
-  return options
-    .filter((o) => !o.isDefault)
-    .map((o) => ({ fromOptionId: o.defaultOptionId?.toString() ?? null, toOptionId: o.optionId.toString() }));
+  return options.map((o) => ({ fromOptionId: o.defaultOptionId?.toString() ?? null, toOptionId: o.optionId.toString() }));
 }
 
 /**

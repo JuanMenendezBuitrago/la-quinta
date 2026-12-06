@@ -2,10 +2,12 @@
   <section v-if="groups.length" class="option-supplies">
     <h3>Opciones de la carta</h3>
     <p class="muted intro">
-      Qué insumo es cada opción. Si piden una distinta de la de la receta (un Latte con avena), se
-      descuenta este insumo en la misma cantidad en lugar del de la receta. Si no hay nada que
-      cambiar (una adición a un té, un jugo en leche en vez de agua), se descuenta la
-      <strong>cantidad por unidad</strong> que pongas aquí; sin cantidad, no se descuenta nada.
+      Qué insumo es cada opción, para el inventario y el coste. Dos formas:
+      <strong>en la receta</strong>: si la receta lleva el insumo de la opción normal (la leche del Latte),
+      la que pidan lo sustituye en la misma cantidad (avena en vez de deslactosada).
+      <strong>Fuera de la receta</strong>: si la receta lleva solo lo fijo (el pan de una tostada), cada
+      opción elegida, también la normal, añade la <strong>cantidad por unidad</strong> que pongas aquí
+      (queso crema 25 g, mantequilla 15 g, miel 15 g…); sin cantidad, no se descuenta nada.
     </p>
     <div v-for="group in groups" :key="group.id" class="group">
       <strong>{{ group.name }}</strong>

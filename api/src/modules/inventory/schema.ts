@@ -51,10 +51,15 @@ export const inventoryTypeDefs = /* GraphQL */ `
     isCombo: Boolean!
     """Sin receta (o, en un combo, sin partes con receta) no hay coste."""
     hasRecipe: Boolean!
-    """Coste para tomar aqui. En un combo con partes a elegir, con la opcion mas cara."""
+    """
+    Coste para tomar aqui, con lo que peor deja el margen: en cada personalizacion, la opcion que mas
+    sube el coste (menos el suplemento que cobra) y, en un combo, la parte a elegir mas cara.
+    """
     costCents: Float
-    """Combo: con las opciones mas baratas. Igual que costCents en el resto."""
+    """Con las opciones y partes mas baratas de hacer (coste real, sin descontar suplementos)."""
     costMinCents: Float
+    """Solo la receta, sin personalizaciones (null en los combos)."""
+    recipeCents: Float
     """Lo que suman las lineas solo para llevar (vasos, tapas...)."""
     takeawayExtraCents: Float!
     """Combo: lo que costarian sus partes pedidas por separado (con la opcion mas cara)."""

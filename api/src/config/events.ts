@@ -50,7 +50,8 @@ export interface OrderClosedPayload {
   customerName: string;
   customerCode: string;
   // options: personalizaciones que no son las de por defecto ("Avena"), para mostrarlas.
-  // optionSwaps: esas mismas, con la opcion por defecto a la que sustituyen (para el inventario).
+  // optionSwaps: todas las elegidas (tambien las de por defecto), con la opcion por defecto a la
+  // que sustituyen (para el inventario).
   items: {
     menuItemId: string;
     name: string;

@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { ComboSlotDoc } from "../menu/model";
+import { withOptionSwaps } from "./listeners";
 import { PreparationDoc, RecipeLineDoc, SupplyDoc } from "./model";
 
 /**
@@ -88,10 +89,64 @@ export function recipeCost(lines: Pick<RecipeLineDoc, "supplyId" | "qty" | "only
   return { cents, takeawayCents, missing: [...missing] };
 }
 
+/** Personalizacion de un producto para costearla: sus opciones con el suplemento que cobran. */
+export interface CostModifier {
+  name: string;
+  defaultOptionId: string | null;
+  minSelect: number;
+  options: { id: string; name: string; priceDeltaCents: number }[];
+}
+
+/** `cents`: con la opcion que peor deja el margen en cada personalizacion (coste menos suplemento). */
+export interface ProductCostResult extends RecipeCost {
+  /** Con la opcion mas barata de cada una (coste real, sin tener en cuenta suplementos). */
+  minCents: number;
+  /** Solo la receta, sin personalizaciones. */
+  recipeCents: number;
+}
+
+/**
+ * Coste de un producto con sus personalizaciones, como las descuenta el inventario (withOptionSwaps):
+ * la receta lleva lo fijo y cada opcion sustituye a la de por defecto o añade su cantidad (la de por
+ * defecto tambien, si no esta en la receta: tostada = pan + queso crema + mermelada). Para cada
+ * personalizacion, `cents` suma la opcion que peor deja el margen (lo que sube el coste menos el
+ * suplemento que se cobra: lo prudente, como en los combos) y `minCents` la mas barata de hacer. Cada
+ * personalizacion se cuenta por separado: dos sobre el mismo insumo no se combinan.
+ */
+export function productCost(
+  lines: Pick<RecipeLineDoc, "supplyId" | "qty" | "onlyTakeaway">[],
+  modifiers: CostModifier[],
+  optionSupply: Map<string, { supplyId: string; qty: number | null }>,
+  index: Map<string, UnitCost>
+): ProductCostResult {
+  const base = recipeCost(lines, index);
+  let max = base.cents;
+  let min = base.cents;
+  const missing = new Set(base.missing);
+  for (const m of modifiers) {
+    const variants = m.options.map((o) => {
+      const swapped = withOptionSwaps(lines as RecipeLineDoc[], [{ fromOptionId: m.defaultOptionId, toOptionId: o.id }], optionSupply);
+      const cost = recipeCost(swapped, index);
+      const delta = cost.cents - base.cents;
+      return { delta, net: delta - o.priceDeltaCents, missing: cost.missing, isDefault: o.id === m.defaultOptionId };
+    });
+    // Opcional: tambien se puede pedir sin ninguna (no cambia la receta).
+    if (m.minSelect === 0) variants.push({ delta: 0, net: 0, missing: [], isDefault: !m.defaultOptionId });
+    if (!variants.length) continue;
+    const worst = variants.reduce((a, b) => (b.net > a.net ? b : a));
+    max += worst.net;
+    min += Math.min(...variants.map((v) => v.delta));
+    // Lo que falta para la normal y para la peor (el resto seria ruido).
+    for (const v of variants) if (v.isDefault || v === worst) v.missing.forEach((x) => missing.add(x));
+  }
+  // Con suplementos que pagan de sobra su coste, la peor puede salir por debajo de la mas barata.
+  return { cents: max, minCents: Math.min(min, max), recipeCents: base.cents, takeawayCents: base.takeawayCents, missing: [...missing] };
+}
+
 interface CostedProduct {
   name: string;
   priceCents: number;
-  cost: RecipeCost | null; // null: sin receta
+  cost: (RecipeCost & { minCents?: number }) | null; // null: sin receta
 }
 
 /**
@@ -112,7 +167,8 @@ export function comboCost(slots: Pick<ComboSlotDoc, "menuItemIds" | "quantity">[
       p.cost?.missing.forEach((m) => missing.add(m));
       return p.cost?.cents ?? 0;
     });
-    min += Math.min(...costs) * slot.quantity;
+    const minCosts = options.map((p) => p.cost?.minCents ?? p.cost?.cents ?? 0);
+    min += Math.min(...minCosts) * slot.quantity;
     max += Math.max(...costs) * slot.quantity;
     takeaway += Math.max(...options.map((p) => p.cost?.takeawayCents ?? 0)) * slot.quantity;
     separate += Math.max(...options.map((p) => p.priceCents)) * slot.quantity;

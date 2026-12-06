@@ -1,8 +1,10 @@
 <template>
   <div class="costs-view">
     <p class="muted intro">
-      Coste de <strong>materia prima</strong> de cada producto: su receta por el precio de referencia de cada
-      insumo (en «Stock» → Editar). Sin mano de obra ni gastos fijos. Como guía, hasta
+      Coste de <strong>materia prima</strong> de cada producto: su receta y sus personalizaciones por el precio
+      de referencia de cada insumo (en «Stock» → Editar). Sin mano de obra ni gastos fijos. Si se puede pedir
+      de varias formas, sale de la más barata a la más cara, y el % y el margen se calculan con la más cara
+      (descontando el suplemento que se cobra). Como guía, hasta
       {{ FOOD_COST_OK }} % del precio va bien, hasta {{ FOOD_COST_WARN }} % hay que vigilarlo y por encima
       cuesta caro de hacer.
     </p>
@@ -111,7 +113,8 @@ const sort = ref<"carta" | "pct" | "margin">("carta");
 
 function costText(c: ProductCost) {
   if (c.costCents == null) return "—";
-  if (c.isCombo && c.costMinCents != null && Math.round(c.costMinCents) !== Math.round(c.costCents)) {
+  // Con personalizaciones o partes a elegir: de la mas barata a la mas cara.
+  if (c.costMinCents != null && Math.round(c.costMinCents) !== Math.round(c.costCents)) {
     return `${formatCop(c.costMinCents)}–${formatCop(c.costCents)}`;
   }
   return formatCop(c.costCents);

@@ -292,6 +292,8 @@ export interface ProductCost {
   hasRecipe: boolean;
   costCents: number | null;
   costMinCents: number | null;
+  /** Solo la receta, sin personalizaciones (null en los combos). */
+  recipeCents: number | null;
   takeawayExtraCents: number;
   separatePriceCents: number | null;
   missing: string[];
@@ -301,7 +303,7 @@ export const PRODUCT_COSTS_QUERY = gql`
   query ProductCosts {
     productCosts {
       menuItemId name categoryId categoryName priceCents available onlyInCombos isCombo hasRecipe
-      costCents costMinCents takeawayExtraCents separatePriceCents missing
+      costCents costMinCents recipeCents takeawayExtraCents separatePriceCents missing
     }
   }
 `;
