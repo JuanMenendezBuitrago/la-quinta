@@ -1,6 +1,13 @@
 import type { OrderClosedPayload } from "../../config/events";
 import { User } from "../users/model";
-import { DISCOUNT_REASON_LABELS, isTakeaway, type OrderDoc } from "./model";
+import { DISCOUNT_REASON_LABELS, isTakeaway, type OrderDoc, type OrderLineOptionDoc } from "./model";
+
+/** Opciones que no son las de por defecto, con la de por defecto a la que sustituyen (inventario). */
+function optionSwaps(options: OrderLineOptionDoc[]) {
+  return options
+    .filter((o) => !o.isDefault)
+    .map((o) => ({ fromOptionId: o.defaultOptionId?.toString() ?? null, toOptionId: o.optionId.toString() }));
+}
 
 /**
  * Instantanea de un pedido para los eventos internos ORDER_DELIVERED / ORDER_COMPLETED / ORDER_CANCELLED.
@@ -41,9 +48,13 @@ export async function buildClosedPayload<S extends OrderClosedPayload["status"]>
       name: i.name, quantity: i.quantity,
       priceCents: i.priceCents,
       options: (i.options ?? []).filter((o) => !o.isDefault).map((o) => o.name),
-      optionSwaps: (i.options ?? [])
-        .filter((o) => !o.isDefault)
-        .map((o) => ({ fromOptionId: o.defaultOptionId?.toString() ?? null, toOptionId: o.optionId.toString() })),
+      // Las de una parte de un combo (la Leche del Cappuccino) van con esa parte, no con el combo.
+      optionSwaps: optionSwaps((i.options ?? []).filter((o) => !o.comboPartIds?.length)),
+      components: (i.components ?? []).map((c) => ({
+        menuItemId: c.menuItemId.toString(),
+        quantity: c.quantity,
+        optionSwaps: optionSwaps((i.options ?? []).filter((o) => o.comboPartIds?.some((id) => id.equals(c.menuItemId)))),
+      })),
     })),
     pickupSlot: order.pickupSlot.toISOString(),
     source: order.source ?? "WEB",

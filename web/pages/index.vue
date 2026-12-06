@@ -110,7 +110,10 @@ const FAVORITES_ID = "favoritos";
 const mounted = ref(false);
 onMounted(() => (mounted.value = true));
 const sections = computed(() => {
-  const categories = menu.value.map((c) => ({ id: c.id, name: c.name, entries: menuEntries(c.items) }));
+  // Sin las categorias vacias (p. ej. "Combos" mientras no haya ninguno disponible).
+  const categories = menu.value
+    .map((c) => ({ id: c.id, name: c.name, entries: menuEntries(c.items) }))
+    .filter((c) => c.entries.length);
   const favorites = mounted.value ? categories.flatMap((c) => c.entries.filter((e) => isFavorite(e))) : [];
   return favorites.length ? [{ id: FAVORITES_ID, name: "Favoritos", entries: favorites }, ...categories] : categories;
 });

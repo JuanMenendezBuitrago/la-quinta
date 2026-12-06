@@ -3,7 +3,8 @@ export const menuTypeDefs = /* GraphQL */ `
     id: ID!
     name: String!
     order: Int!
-    """Por defecto solo los disponibles. Con includeUnavailable: true (requiere personal) trae tambien los ocultos."""
+    """Por defecto solo los disponibles que se venden sueltos. Con includeUnavailable: true (requiere
+    personal) trae tambien los ocultos y los que solo van en combos."""
     items(includeUnavailable: Boolean): [MenuItem!]!
   }
 
@@ -15,11 +16,37 @@ export const menuTypeDefs = /* GraphQL */ `
     priceCents: Int!
     allergens: [String!]!
     available: Boolean!
+    """Solo se vende dentro de un combo: no sale suelto en la carta (ni en items sin includeUnavailable)."""
+    onlyInCombos: Boolean!
     imageUrl: String
     """Si tiene una foto de verdad, y no una de las generadas con IA (o ninguna), que hay que sustituir."""
     hasRealPhoto: Boolean!
+    """Combo de precio cerrado: lleva otros productos de la carta (comboItems)."""
+    isCombo: Boolean!
+    """Partes del combo: un producto fijo o varios para elegir uno al pedir (la eleccion va como
+    personalizacion obligatoria del combo). Vacio en los productos normales."""
+    comboItems: [ComboSlot!]!
     """Personalizaciones que admite (p. ej. tipo de leche), en orden de visualizacion."""
     modifiers: [MenuItemModifier!]!
+  }
+
+  type ComboSlot {
+    """Nombre de la eleccion ("Café"); null en las fijas."""
+    label: String
+    quantity: Int!
+    """Uno: va fijo. Varios: se elige uno al pedir."""
+    products: [ComboProduct!]!
+  }
+
+  type ComboProduct {
+    id: ID!
+    name: String!
+  }
+
+  input ComboSlotInput {
+    label: String
+    quantity: Int
+    menuItemIds: [ID!]!
   }
 
   type ModifierOption {
@@ -37,6 +64,8 @@ export const menuTypeDefs = /* GraphQL */ `
     """Minimo y maximo de opciones a elegir: "Leche" es 1 y 1 (una y solo una)."""
     minSelect: Int!
     maxSelect: Int!
+    """Eleccion de un combo: la crea y la borra el combo; no se edita como personalizacion."""
+    isCombo: Boolean!
     """Por defecto solo las disponibles. Con includeUnavailable: true (requiere personal) trae tambien las agotadas."""
     options(includeUnavailable: Boolean): [ModifierOption!]!
   }
@@ -45,6 +74,10 @@ export const menuTypeDefs = /* GraphQL */ `
     group: ModifierGroup!
     """Opcion que lleva el producto si no se pide otra (la de su receta)."""
     defaultOptionId: ID
+    """Combo: parte(s) de la que viene esta personalizacion ("Cappuccino"); null si es del propio producto."""
+    comboPartName: String
+    """Combo: solo se pide si esta elegida una de estas opciones (la parte a elegir de la que viene). Vacio: siempre."""
+    showIfOptionIds: [ID!]!
   }
 
   input MenuItemModifierInput {
@@ -74,9 +107,13 @@ export const menuTypeDefs = /* GraphQL */ `
     priceCents: Int!
     allergens: [String!]
     available: Boolean
+    """Solo dentro de combos. Un combo no puede serlo."""
+    onlyInCombos: Boolean
     imageUrl: String
     """Si se omite, el producto conserva las personalizaciones que tenia."""
     modifiers: [MenuItemModifierInput!]
+    """Partes del combo. Si se omite, no cambian; lista vacia: deja de ser combo."""
+    comboItems: [ComboSlotInput!]
   }
 
   extend type Query {

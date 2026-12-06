@@ -2,7 +2,7 @@
   <!-- Personalizaciones de una linea ya en el ticket o el carrito: cambian toda la linea -->
   <div v-if="singleChoice.length" class="line-options">
     <label v-for="m in singleChoice" :key="m.group.id" class="line-option">
-      <span class="muted">{{ m.group.name }}</span>
+      <span class="muted">{{ modifierLabel(m) }}</span>
       <select
         :value="selectedId(m)"
         :class="{ changed: isChanged(m), missing: m.group.minSelect > 0 && !selectedId(m) }"
@@ -20,14 +20,15 @@
 
 <script setup lang="ts">
 import type { CartLineOption } from "~/composables/useCart";
-import { cartOption, type MenuItemModifier } from "~/composables/useMenu";
+import { activeModifiers, cartOption, modifierLabel, syncComboOptions, type MenuItemModifier } from "~/composables/useMenu";
 
 const props = defineProps<{ modifiers: MenuItemModifier[]; options: CartLineOption[] }>();
 const emit = defineEmits<{ (e: "change", options: CartLineOption[]): void }>();
 
 // Grupos de una opcion como maximo: obligatorios (Leche) u opcionales (Adicion, con "Ninguna").
-// Los de varias opciones se elegiran con casillas cuando existan.
-const singleChoice = computed(() => props.modifiers.filter((m) => m.group.maxSelect === 1));
+// Los de varias opciones se elegiran con casillas cuando existan. En un combo, las de una parte a
+// elegir solo salen si esta elegida (la Leche con Cappuccino, no con Americano).
+const singleChoice = computed(() => activeModifiers(props.modifiers, props.options).filter((m) => m.group.maxSelect === 1));
 
 function selectedId(m: MenuItemModifier) {
   return props.options.find((o) => o.groupId === m.group.id)?.id ?? "";
@@ -39,7 +40,7 @@ function change(m: MenuItemModifier, optionId: string) {
   const others = props.options.filter((o) => o.groupId !== m.group.id);
   // "" = ninguna (solo en las opcionales)
   const option = optionId ? cartOption(m, optionId) : null;
-  emit("change", option ? [...others, option] : others);
+  emit("change", syncComboOptions(props.modifiers, props.options, option ? [...others, option] : others));
 }
 
 function formatPrice(priceCents: number) {

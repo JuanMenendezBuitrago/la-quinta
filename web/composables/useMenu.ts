@@ -16,6 +16,15 @@ export const MENU_QUERY = gql`
         allergens
         imageUrl
         hasRealPhoto
+        isCombo
+        comboItems {
+          label
+          quantity
+          products {
+            id
+            name
+          }
+        }
         coffee {
           id
           name
@@ -31,6 +40,8 @@ export const MENU_QUERY = gql`
         }
         modifiers {
           defaultOptionId
+          comboPartName
+          showIfOptionIds
           group {
             id
             name
@@ -57,6 +68,10 @@ export interface ModifierOption {
 /** Personalizacion de un producto (p. ej. Leche), con la opcion que lleva si no se pide otra. */
 export interface MenuItemModifier {
   defaultOptionId: string | null;
+  /** Combo: parte de la que viene ("Cappuccino"); null si es del propio producto. */
+  comboPartName: string | null;
+  /** Combo: solo se pide si esta elegida una de estas opciones (su parte a elegir). Vacio: siempre. */
+  showIfOptionIds: string[];
   group: { id: string; name: string; minSelect: number; maxSelect: number; options: ModifierOption[] };
 }
 
@@ -69,9 +84,29 @@ export interface MenuItem {
   imageUrl: string | null;
   /** Tiene una foto de verdad (no una de las generadas con IA, ni ninguna). */
   hasRealPhoto: boolean;
+  /** Combo de precio cerrado: lleva otros productos (fijos o uno a elegir de cada parte). */
+  isCombo: boolean;
+  comboItems: ComboSlot[];
   modifiers: MenuItemModifier[];
   /** Ficha del cafe si el producto es una bolsa de cafe en grano. */
   coffee: CoffeeDetails | null;
+}
+
+export interface ComboSlot {
+  /** Nombre de la eleccion ("Café"); null en las fijas. */
+  label: string | null;
+  quantity: number;
+  products: { id: string; name: string }[];
+}
+
+/** Lo que lleva un combo, en una linea: "Tostadas + Café (Americano Sencillo / Capuccino)". */
+export function comboSummary(slots: ComboSlot[]) {
+  return slots
+    .map((s) => {
+      const what = s.products.length > 1 ? `${s.label ?? "A elegir"} (${s.products.map((p) => p.name).join(" / ")})` : s.products[0]?.name ?? "";
+      return `${s.quantity > 1 ? `${s.quantity}× ` : ""}${what}`;
+    })
+    .join(" + ");
 }
 
 export interface CoffeeDetails {
@@ -105,15 +140,57 @@ export function cartOption(m: MenuItemModifier, optionId: string): CartLineOptio
  * trae las disponibles), ese grupo queda sin elegir y el carrito o el ticket piden escoger otra.
  */
 export function defaultCartOptions(item: { modifiers?: MenuItemModifier[] }): CartLineOption[] {
-  return (item.modifiers ?? []).flatMap((m) => {
-    const option = m.defaultOptionId ? cartOption(m, m.defaultOptionId) : null;
-    return option ? [option] : [];
-  });
+  return syncComboOptions(item.modifiers, null, []);
 }
 
-/** Grupos obligatorios sin opcion elegida en esas opciones. */
+/** Titulo de una personalizacion: en un combo, con la parte a la que va ("Leche · Cappuccino"). */
+export function modifierLabel(m: MenuItemModifier) {
+  return m.comboPartName ? `${m.group.name} · ${m.comboPartName}` : m.group.name;
+}
+
+/**
+ * Las que se piden con esas opciones: en un combo, las de una parte a elegir solo si esta elegida
+ * (la Leche, con Cappuccino y no con Americano). Las demas, siempre.
+ */
+export function activeModifiers(modifiers: MenuItemModifier[] | undefined, options: CartLineOption[]) {
+  return (modifiers ?? []).filter(
+    (m) => !m.showIfOptionIds?.length || options.some((o) => m.showIfOptionIds.includes(o.id))
+  );
+}
+
+/**
+ * Tras cambiar una opcion (`before` -> `after`): quita las de personalizaciones que dejan de
+ * pedirse y pone la de por defecto en las que empiezan a pedirse (de Americano a Cappuccino
+ * aparece la Leche, con la normal). Las que ya se pedian se respetan (tambien "Ninguna").
+ * `before` null: nada se pedia aun (producto recien elegido).
+ */
+export function syncComboOptions(
+  modifiers: MenuItemModifier[] | undefined,
+  before: CartLineOption[] | null,
+  after: CartLineOption[]
+): CartLineOption[] {
+  const seen = new Set(before ? activeModifiers(modifiers, before).map((m) => m.group.id) : []);
+  let current = after;
+  // Varias vueltas por si una opcion puesta por defecto activa otra personalizacion.
+  for (let round = 0; round < 3; round++) {
+    const active = activeModifiers(modifiers, current);
+    const activeGroups = new Set(active.map((m) => m.group.id));
+    const kept = current.filter((o) => activeGroups.has(o.groupId));
+    const added = active.flatMap((m) => {
+      if (seen.has(m.group.id) || kept.some((o) => o.groupId === m.group.id)) return [];
+      const option = m.defaultOptionId ? cartOption(m, m.defaultOptionId) : null;
+      return option ? [option] : [];
+    });
+    active.forEach((m) => seen.add(m.group.id));
+    if (kept.length === current.length && !added.length) return current;
+    current = [...kept, ...added];
+  }
+  return current;
+}
+
+/** Grupos obligatorios (de los que se piden) sin opcion elegida en esas opciones. */
 export function missingModifiers(modifiers: MenuItemModifier[] | undefined, options: CartLineOption[]) {
-  return (modifiers ?? []).filter((m) => m.group.minSelect >= 1 && !options.some((o) => o.groupId === m.group.id));
+  return activeModifiers(modifiers, options).filter((m) => m.group.minSelect >= 1 && !options.some((o) => o.groupId === m.group.id));
 }
 
 /** Nivel de tueste del cafe en grano, para mostrarlo. */

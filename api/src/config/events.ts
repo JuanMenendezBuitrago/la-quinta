@@ -58,6 +58,9 @@ export interface OrderClosedPayload {
     priceCents: number;
     options?: string[];
     optionSwaps?: { fromOptionId: string | null; toOptionId: string }[];
+    // Combo: productos que lleva cada unidad (el inventario descuenta sus recetas).
+    // optionSwaps: las personalizaciones de esa parte (la Leche del Cappuccino de un combo).
+    components?: { menuItemId: string; quantity: number; optionSwaps?: { fromOptionId: string | null; toOptionId: string }[] }[];
   }[];
   pickupSlot: string;
   // Origen del pedido: WEB (el cliente, para recoger o desde su mesa) o STAFF (el personal).

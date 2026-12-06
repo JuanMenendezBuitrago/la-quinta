@@ -227,6 +227,7 @@ export const ORDER_FIELDS = `
     name
     priceCents
     quantity
+    isCombo
     options {
       groupId
       optionId

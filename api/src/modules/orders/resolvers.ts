@@ -204,6 +204,7 @@ export const ordersResolvers = {
   OrderLine: {
     // Pedidos anteriores a las personalizaciones: sin opciones.
     options: (line: any) => line.options ?? [],
+    isCombo: (line: any) => !!line.components?.length,
     imageUrl: async (line: any) => {
       const item = await MenuItem.findById(line.menuItemId).select("imageUrl").lean();
       return item?.imageUrl ?? null;

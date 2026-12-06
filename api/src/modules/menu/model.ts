@@ -22,6 +22,9 @@ export interface ModifierOptionDoc {
   name: string;
   priceDeltaCents: number; // suplemento sobre el precio del producto (0 = sin recargo)
   available: boolean;
+  // Solo en los grupos de un combo: el producto de la carta que es esta opcion (su receta es la que
+  // se descuenta del inventario).
+  menuItemId?: Types.ObjectId | null;
 }
 
 export interface ModifierGroupDoc {
@@ -31,12 +34,16 @@ export interface ModifierGroupDoc {
   minSelect: number;
   maxSelect: number;
   options: ModifierOptionDoc[];
+  // Hueco "a elegir" de un combo (p. ej. el cafe del Brunch): lo crea y lo borra el propio combo al
+  // guardarlo, y no sale en la lista de personalizaciones.
+  comboOf?: Types.ObjectId | null;
 }
 
 const modifierOptionSchema = new Schema<ModifierOptionDoc>({
   name: { type: String, required: true, trim: true, maxlength: 60 },
   priceDeltaCents: { type: Number, required: true, min: 0, default: 0 },
   available: { type: Boolean, required: true, default: true },
+  menuItemId: { type: Schema.Types.ObjectId, ref: "MenuItem" },
 });
 
 const modifierGroupSchema = new Schema<ModifierGroupDoc>({
@@ -44,9 +51,21 @@ const modifierGroupSchema = new Schema<ModifierGroupDoc>({
   minSelect: { type: Number, required: true, min: 0, default: 1 },
   maxSelect: { type: Number, required: true, min: 1, default: 1 },
   options: { type: [modifierOptionSchema], default: [] },
+  comboOf: { type: Schema.Types.ObjectId, ref: "MenuItem", index: true, sparse: true },
 });
 
 export const ModifierGroup = model<ModifierGroupDoc>("ModifierGroup", modifierGroupSchema);
+
+/**
+ * Hueco de un combo: un producto fijo (un solo menuItemId) o uno a elegir entre varios. Los de
+ * elegir tienen su grupo de personalizacion (groupId), que es como se elige al pedir.
+ */
+export interface ComboSlotDoc {
+  label?: string;
+  menuItemIds: Types.ObjectId[];
+  quantity: number;
+  groupId?: Types.ObjectId | null;
+}
 
 /** Grupo asignado a un producto, con la opcion que lleva si no se pide otra (la de su receta). */
 export interface MenuItemModifierDoc {
@@ -61,18 +80,34 @@ export interface MenuItemDoc {
   description?: string;
   priceCents: number;
   allergens: string[];
-  available: boolean;
+  available: boolean; // si hay: desmarcado, esta agotado (u oculto) y no se puede pedir
+  // Solo se vende dentro de un combo (p. ej. "Media tostada"): no sale suelto en la carta ni en
+  // "Tomar pedido", pero se puede poner en un combo y su receta se descuenta.
+  onlyInCombos: boolean;
   imageUrl?: string;
   // Si imageUrl es una foto de verdad (subida en Carta o Cafe, o una foto de cliente o del personal
   // elegida como principal) y no una de las generadas con IA, que hay que ir sustituyendo.
   realPhoto: boolean;
   modifiers: MenuItemModifierDoc[];
+  // Combo de precio cerrado: los productos que incluye (vacio = producto normal). Al entregarlo se
+  // descuentan sus recetas.
+  comboItems: ComboSlotDoc[];
 }
 
 const menuItemModifierSchema = new Schema<MenuItemModifierDoc>(
   {
     groupId: { type: Schema.Types.ObjectId, ref: "ModifierGroup", required: true },
     defaultOptionId: { type: Schema.Types.ObjectId },
+  },
+  { _id: false }
+);
+
+const comboSlotSchema = new Schema<ComboSlotDoc>(
+  {
+    label: { type: String, trim: true, maxlength: 40 },
+    menuItemIds: { type: [Schema.Types.ObjectId], ref: "MenuItem", required: true },
+    quantity: { type: Number, required: true, min: 1, default: 1 },
+    groupId: { type: Schema.Types.ObjectId, ref: "ModifierGroup" },
   },
   { _id: false }
 );
@@ -84,9 +119,11 @@ const menuItemSchema = new Schema<MenuItemDoc>({
   priceCents: { type: Number, required: true, min: 0 },
   allergens: { type: [String], default: [] },
   available: { type: Boolean, default: true },
+  onlyInCombos: { type: Boolean, default: false },
   imageUrl: { type: String },
   realPhoto: { type: Boolean, default: false },
   modifiers: { type: [menuItemModifierSchema], default: [] },
+  comboItems: { type: [comboSlotSchema], default: [] },
 });
 
 export const MenuItem = model<MenuItemDoc>("MenuItem", menuItemSchema);

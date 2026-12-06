@@ -59,6 +59,7 @@
         :aria-label="`Añadir ${item.name}`"
         @click="addItem(item)"
       >
+        <Layers v-if="item.isCombo" class="combo-icon" :size="14" :stroke-width="2" aria-label="Combo" />
         <span class="shortcut-name">{{ item.name }}</span>
         <span v-if="quantityOf(item.id)" class="shortcut-qty" aria-hidden="true">{{ quantityOf(item.id) }}</span>
       </button>
@@ -86,6 +87,7 @@
         :data-cat-id="category.id"
         @click="chooseCategory(category.id)"
       >
+        <Layers v-if="category.items.every((i) => i.isCombo)" class="combo-icon" :size="13" :stroke-width="2" aria-hidden="true" />
         {{ category.name }}
       </button>
     </nav>
@@ -104,12 +106,18 @@
       @touchstart.passive="onGridTouchStart"
       @touchend.passive="onGridTouchEnd"
     >
-      <li v-for="item in visibleItems" :key="item.id" class="tile" :class="{ selected: quantityOf(item.id) }">
-        <button type="button" class="tile-add" :aria-label="`Añadir ${item.name}`" @click="addItem(item)">
+      <li v-for="item in visibleItems" :key="item.id" class="tile" :class="{ selected: quantityOf(item.id), combo: item.isCombo }">
+        <button type="button" class="tile-add" :aria-label="`Añadir ${item.isCombo ? 'el combo ' : ''}${item.name}`" @click="addItem(item)">
           <span class="tile-head">
+            <!-- Combos: destacados, con lo que llevan (lo que se elige se pide luego en el ticket) -->
+            <span v-if="item.isCombo" class="tile-combo-badge">
+              <Layers :size="13" :stroke-width="2.2" aria-hidden="true" />
+              Combo
+            </span>
             <span class="tile-name">{{ item.name }}</span>
+            <span v-if="item.isCombo" class="tile-mods">{{ comboSummary(item.comboItems) }}</span>
             <!-- Que se le puede personalizar (p. ej. Adición · Base), para preguntarlo al tomar nota -->
-            <span v-if="item.modifiers?.length" class="tile-mods">{{ modifierNames(item) }}</span>
+            <span v-else-if="item.modifiers?.length" class="tile-mods">{{ modifierNames(item) }}</span>
           </span>
           <span class="tile-foot">
             <span class="tile-price">{{ formatPrice(item.priceCents) }}</span>
@@ -238,7 +246,7 @@
         <button v-if="!(showNote || note)" type="button" class="link-button" @click="openNote">+ Nota</button>
       </div>
 
-      <p v-if="missingChoice" class="muted" style="color: var(--danger)">Elige la opción marcada en rojo: la de siempre está agotada o el producto no tiene una.</p>
+      <p v-if="missingChoice" class="muted" style="color: var(--danger)">Elige la opción marcada en rojo: la de siempre está agotada, el producto no tiene una o es lo que se elige en un combo.</p>
       <p v-if="submitError" class="muted" style="color: var(--danger)">{{ submitError }}</p>
       <!-- Pagar (guardar y cobrar en el acto, sin pasar por la cola): en la cabecera de la seccion, a
            la derecha del titulo. Primero "Pagar"; al pulsarlo, en su lugar, las formas de pago.
@@ -309,12 +317,12 @@
 </template>
 
 <script setup lang="ts">
-import { Banknote, CameraOff, Percent, Printer, Receipt, Search, SearchX, Split, Stamp } from "lucide-vue-next";
+import { Banknote, CameraOff, Layers, Percent, Printer, Receipt, Search, SearchX, Split, Stamp } from "lucide-vue-next";
 import { useTicketPrinter } from "~/composables/useTicketPrinter";
 import EmptyState from "~/components/EmptyState.vue";
 import { gql } from "graphql-tag";
 import { cartLineKey, orderLinesInput, useCart, type CartLine } from "~/composables/useCart";
-import { MENU_QUERY, defaultCartOptions, missingModifiers, type MenuCategory, type MenuItem } from "~/composables/useMenu";
+import { MENU_QUERY, comboSummary, defaultCartOptions, missingModifiers, type MenuCategory, type MenuItem } from "~/composables/useMenu";
 import CashChangeDialog from "~/components/CashChangeDialog.vue";
 import StaffActingPicker from "~/components/StaffActingPicker.vue";
 import DiscountDialog from "~/components/DiscountDialog.vue";
@@ -367,7 +375,8 @@ const CREATE_STAFF_ORDER = gql`
 `;
 
 const { result, loading, error } = useQuery<{ menu: MenuCategory[] }>(MENU_QUERY);
-const menu = computed(() => result.value?.menu ?? []);
+// Sin las categorias vacias (p. ej. "Combos" mientras no haya ninguno disponible).
+const menu = computed(() => (result.value?.menu ?? []).filter((c) => c.items.length));
 
 // Modificar un pedido de la cola (lo fija su boton de modificar): se carga en un ticket aparte, para
 // no perder el pedido nuevo que se estuviera tomando. Se fija al abrir; al salir se suelta.
@@ -461,7 +470,7 @@ const topItems = computed(() =>
 );
 
 function modifierNames(item: MenuItem) {
-  return (item.modifiers ?? []).map((m) => m.group.name).join(" · ");
+  return (item.modifiers ?? []).filter((m) => !m.comboPartName).map((m) => m.group.name).join(" · ");
 }
 
 function quantityOf(menuItemId: string) {
@@ -886,6 +895,24 @@ input {
 /* Con unidades, el "−" ocupa la esquina inferior derecha: que no tape las personalizaciones */
 .tile.selected .tile-mods { padding-right: 30px; }
 .tile-price { font-size: 12.5px; color: var(--text-muted); }
+.tile.combo .tile-add { background: var(--accent-soft); border-color: var(--accent); }
+.tile-combo-badge {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px 1px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.combo-icon { flex-shrink: 0; vertical-align: -2px; color: var(--accent); }
+.shortcut .combo-icon { margin-right: 4px; color: inherit; }
+.chip.active .combo-icon { color: inherit; }
 .tile-foot { display: flex; align-items: center; gap: 6px; }
 .tile-nophoto { display: inline-flex; color: var(--danger); }
 .tile-qty {

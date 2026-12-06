@@ -2,6 +2,7 @@ import { GraphQLContext, requireStaff } from "../../graphql/context";
 import { Types } from "mongoose";
 import { MenuCategory, MenuItem, ModifierGroup, ModifierGroupDoc } from "./model";
 import { removeImageIfUnused } from "../uploads/cleanup";
+import { cleanComboSlots, ComboSlotInput, deleteComboGroups, effectiveModifiers, saveCombo } from "./combo";
 
 const MAX_PRICE_DELTA_CENTS = 1_000_000;
 
@@ -67,12 +68,19 @@ async function validateItemModifiers(modifiers: { groupId: string; defaultOption
 }
 
 async function menuItemData(input: any) {
+  // Omitido o null: no cambia (no se borra el campo).
+  if (input.onlyInCombos === undefined || input.onlyInCombos === null) {
+    const { onlyInCombos: _keep, ...rest } = input;
+    input = rest;
+  }
   if (input.modifiers === undefined || input.modifiers === null) {
     const { modifiers: _omit, ...rest } = input;
     return rest;
   }
   return { ...input, modifiers: await validateItemModifiers(input.modifiers) };
 }
+
+const ONLY_IN_COMBOS_COMBO_ERROR = "Un combo no puede ser «solo en combos»: desmarca una de las dos";
 
 /** Imagen nueva puesta por gestion en Carta: es una foto de verdad (las de IA se asignaron con apply-images.py). */
 function realPhotoAfter(imageUrl: unknown) {
@@ -84,7 +92,8 @@ export const menuResolvers = {
     menu: async () => {
       return MenuCategory.find().sort({ order: 1 }).exec();
     },
-    modifierGroups: async () => ModifierGroup.find().sort({ name: 1 }).exec(),
+    // Sin los huecos a elegir de los combos: esos los gestiona su combo.
+    modifierGroups: async () => ModifierGroup.find({ comboOf: null }).sort({ name: 1 }).exec(),
   },
   MenuCategory: {
     id: (doc: any) => doc._id.toString(),
@@ -94,6 +103,7 @@ export const menuResolvers = {
         requireStaff(ctx, ["gestion", "barra"]);
       } else {
         filter.available = true;
+        filter.onlyInCombos = { $ne: true };
       }
       return MenuItem.find(filter).exec();
     },
@@ -102,19 +112,43 @@ export const menuResolvers = {
     id: (doc: any) => doc._id.toString(),
     category: (doc: any) => MenuCategory.findById(doc.categoryId),
     hasRealPhoto: (doc: any) => !!doc.imageUrl && !!doc.realPhoto,
+    isCombo: (doc: any) => !!doc.comboItems?.length,
+    onlyInCombos: (doc: any) => !!doc.onlyInCombos,
+    comboItems: async (doc: any) => {
+      const slots: { label?: string; quantity: number; menuItemIds: Types.ObjectId[] }[] = doc.comboItems ?? [];
+      if (!slots.length) return [];
+      const products = await MenuItem.find({ _id: { $in: slots.flatMap((s) => s.menuItemIds) } }).select("name").lean();
+      return slots.map((s) => ({
+        label: s.label ?? null,
+        quantity: s.quantity,
+        products: s.menuItemIds.flatMap((id) => {
+          const p = products.find((x) => x._id.equals(id));
+          return p ? [{ id: p._id.toString(), name: p.name }] : [];
+        }),
+      }));
+    },
     // Grupos borrados despues de asignarlos no se muestran (deleteModifierGroup ya los quita).
+    // En un combo, tambien las de sus partes (ver effectiveModifiers).
     modifiers: async (doc: any) => {
-      const modifiers: { groupId: Types.ObjectId; defaultOptionId?: Types.ObjectId | null }[] = doc.modifiers ?? [];
+      const modifiers = await effectiveModifiers(doc);
       if (!modifiers.length) return [];
       const groups = await ModifierGroup.find({ _id: { $in: modifiers.map((m) => m.groupId) } }).exec();
       return modifiers.flatMap((m) => {
         const group = groups.find((g) => g._id.equals(m.groupId));
-        return group ? [{ group, defaultOptionId: m.defaultOptionId?.toString() ?? null }] : [];
+        return group
+          ? [{
+              group,
+              defaultOptionId: m.defaultOptionId?.toString() ?? null,
+              comboPartName: m.comboPartName ?? null,
+              showIfOptionIds: (m.showIfOptionIds ?? []).map((id) => id.toString()),
+            }]
+          : [];
       });
     },
   },
   ModifierGroup: {
     id: (doc: any) => doc._id.toString(),
+    isCombo: (doc: any) => !!doc.comboOf,
     options: (doc: any, args: { includeUnavailable?: boolean }, ctx: GraphQLContext) => {
       if (args.includeUnavailable) {
         requireStaff(ctx, ["gestion", "barra"]);
@@ -150,8 +184,12 @@ export const menuResolvers = {
     },
     createMenuItem: async (_: unknown, args: { input: any }, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);
-      const data = await menuItemData(args.input);
-      return MenuItem.create({ ...data, realPhoto: realPhotoAfter(data.imageUrl) });
+      const { comboItems, ...input } = args.input;
+      const slots = comboItems ? await cleanComboSlots(comboItems as ComboSlotInput[]) : undefined;
+      if (input.onlyInCombos && slots?.length) throw new Error(ONLY_IN_COMBOS_COMBO_ERROR);
+      const data = await menuItemData(input);
+      const item = await MenuItem.create({ ...data, realPhoto: realPhotoAfter(data.imageUrl) });
+      return slots?.length ? saveCombo(item._id, slots) : item;
     },
     updateMenuItem: async (
       _: unknown,
@@ -159,10 +197,16 @@ export const menuResolvers = {
       ctx: GraphQLContext
     ) => {
       requireStaff(ctx, ["gestion"]);
-      const previous = await MenuItem.findByIdAndUpdate(args.id, await menuItemData(args.input)).select("imageUrl").lean();
+      // Los huecos del combo se guardan aparte (saveCombo rehace sus grupos); omitidos, no cambian.
+      const { comboItems, ...input } = args.input;
+      const slots = comboItems ? await cleanComboSlots(comboItems as ComboSlotInput[], args.id) : undefined;
+      if (input.onlyInCombos) {
+        const current = slots ?? (await MenuItem.findById(args.id).select("comboItems").lean())?.comboItems ?? [];
+        if (current.length) throw new Error(ONLY_IN_COMBOS_COMBO_ERROR);
+      }
+      const previous = await MenuItem.findByIdAndUpdate(args.id, await menuItemData(input)).select("imageUrl").lean();
       if (!previous) throw new Error("Producto no encontrado");
-      const item = await MenuItem.findById(args.id);
-      if (!item) throw new Error("Producto no encontrado");
+      const item = await saveCombo(previous._id, slots);
       // Imagen reemplazada o quitada: fuera el archivo si ya no lo usa nadie. La misma imagen
       // conserva lo que fuera (IA o real).
       if (previous.imageUrl !== item.imageUrl) {
@@ -176,6 +220,7 @@ export const menuResolvers = {
       requireStaff(ctx, ["gestion"]);
       const result = await MenuItem.findByIdAndDelete(args.id);
       await removeImageIfUnused(result?.imageUrl);
+      if (result) await deleteComboGroups(result._id);
       return !!result;
     },
     setMenuItemAvailability: async (
@@ -199,7 +244,7 @@ export const menuResolvers = {
     updateModifierGroup: async (_: unknown, args: { id: string; input: ModifierGroupInput }, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);
       const existing = await ModifierGroup.findById(args.id).lean();
-      if (!existing) throw new Error("Personalizacion no encontrada");
+      if (!existing || existing.comboOf) throw new Error("Personalizacion no encontrada");
       const data = modifierGroupData(args.input, existing);
       const updated = await ModifierGroup.findByIdAndUpdate(args.id, data, { new: true });
       // Una opcion eliminada que era la de por defecto de algun producto deja ese producto sin
@@ -217,7 +262,7 @@ export const menuResolvers = {
     },
     deleteModifierGroup: async (_: unknown, args: { id: string }, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);
-      const result = await ModifierGroup.findByIdAndDelete(args.id);
+      const result = await ModifierGroup.findOneAndDelete({ _id: args.id, comboOf: null });
       if (!result) return false;
       await MenuItem.updateMany({}, { $pull: { modifiers: { groupId: result._id } } });
       return true;

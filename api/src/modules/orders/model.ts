@@ -41,6 +41,8 @@ export interface OrderLineOptionDoc {
   // La opcion por defecto del grupo en ese producto (la de su receta): el inventario la cambia
   // por la elegida. Vacio en pedidos anteriores a este campo o si el grupo no tiene defecto.
   defaultOptionId?: Types.ObjectId | null;
+  // Combo: la parte (o partes) a la que va (la Leche del Cappuccino): el inventario la aplica a su receta.
+  comboPartIds?: Types.ObjectId[];
 }
 
 export interface OrderLineDoc {
@@ -49,6 +51,14 @@ export interface OrderLineDoc {
   priceCents: number; // precio por unidad, suplementos de las opciones incluidos
   quantity: number;
   options: OrderLineOptionDoc[];
+  // Combo: los productos que lleva cada unidad (los fijos y los elegidos), para el inventario.
+  components?: OrderLineComponentDoc[];
+}
+
+export interface OrderLineComponentDoc {
+  menuItemId: Types.ObjectId;
+  name: string;
+  quantity: number;
 }
 
 export type OrderSource = "WEB" | "STAFF";
@@ -216,6 +226,7 @@ const orderLineOptionSchema = new Schema<OrderLineOptionDoc>(
     priceDeltaCents: { type: Number, required: true, min: 0 },
     isDefault: { type: Boolean, required: true },
     defaultOptionId: { type: Schema.Types.ObjectId },
+    comboPartIds: { type: [Schema.Types.ObjectId], default: undefined },
   },
   { _id: false }
 );
@@ -275,6 +286,19 @@ const orderLineSchema = new Schema<OrderLineDoc>(
     priceCents: { type: Number, required: true },
     quantity: { type: Number, required: true, min: 1 },
     options: { type: [orderLineOptionSchema], default: [] },
+    components: {
+      type: [
+        new Schema<OrderLineComponentDoc>(
+          {
+            menuItemId: { type: Schema.Types.ObjectId, ref: "MenuItem", required: true },
+            name: { type: String, required: true },
+            quantity: { type: Number, required: true, min: 1 },
+          },
+          { _id: false }
+        ),
+      ],
+      default: undefined,
+    },
   },
   { _id: false }
 );

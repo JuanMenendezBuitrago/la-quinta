@@ -25,6 +25,8 @@ export const ordersTypeDefs = /* GraphQL */ `
     quantity: Int!
     """Personalizaciones elegidas (p. ej. Leche: Avena), incluidas las de por defecto."""
     options: [OrderLineOption!]!
+    """Combo: en la cola se ven todas sus opciones (tambien las de por defecto de cada parte)."""
+    isCombo: Boolean!
     """Imagen actual del producto (puede ser null si nunca tuvo o si el producto se borro)."""
     imageUrl: String
   }

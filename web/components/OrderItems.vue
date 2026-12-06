@@ -3,17 +3,22 @@
        derecha, unido al producto por una linea de puntos (como en una carta) -->
   <ul v-if="list" class="muted order-items order-items--list" :class="{ 'order-items--prices': prices }">
     <li v-for="(item, i) in items" :key="i">
-      <span class="item-name">{{ item.quantity }}× {{ item.name
-      }}<strong v-if="changedOptions(item).length" class="changed"> · {{ changedOptions(item).join(", ") }}</strong
+      <span class="item-name">{{ item.quantity }}× {{ item.name }}<template v-if="shownOptions(item).length"> ·
+          <template v-for="(o, j) in shownOptions(item)" :key="j"><template v-if="j">, </template
+            ><strong class="changed">{{ o.name }}</strong></template
+        ></template
       ><span v-if="prices && item.priceCents != null" class="leader" aria-hidden="true"></span></span>
       <span v-if="prices && item.priceCents != null" class="price">{{ formatPrice(item.priceCents * item.quantity) }}</span>
     </li>
   </ul>
-  <!-- "2× Latte, 1× Latte · Avena": solo se destacan las opciones que cambian la receta -->
+  <!-- "2× Latte, 1× Latte · Avena": solo se destacan las opciones que cambian la receta. En un
+       combo se ven todas (lo que lleva cada parte), con el mismo estilo. -->
   <p v-else class="muted order-items">
     <template v-for="(item, i) in items" :key="i">
-      <span v-if="i">, </span>{{ item.quantity }}× {{ item.name
-      }}<strong v-if="changedOptions(item).length" class="changed"> · {{ changedOptions(item).join(", ") }}</strong>
+      <span v-if="i">, </span>{{ item.quantity }}× {{ item.name }}<template v-if="shownOptions(item).length"> ·
+        <template v-for="(o, j) in shownOptions(item)" :key="j"><template v-if="j">, </template
+          ><strong class="changed">{{ o.name }}</strong></template
+      ></template>
     </template>
   </p>
 </template>
@@ -25,6 +30,8 @@ interface OrderItem {
   /** Por unidad, con los suplementos incluidos. */
   priceCents?: number;
   options?: { name: string; isDefault: boolean }[];
+  /** Combo: se muestran todas sus opciones, no solo las cambiadas (si no, no se sabe que lleva). */
+  isCombo?: boolean;
 }
 
 defineProps<{ items: OrderItem[]; list?: boolean; prices?: boolean }>();
@@ -33,8 +40,10 @@ function formatPrice(cents: number) {
   return cents.toLocaleString("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
 }
 
-function changedOptions(item: OrderItem) {
-  return (item.options ?? []).filter((o) => !o.isDefault).map((o) => o.name);
+function shownOptions(item: OrderItem) {
+  return (item.options ?? [])
+    .filter((o) => item.isCombo || !o.isDefault)
+    .map((o) => ({ name: o.name }));
 }
 </script>
 

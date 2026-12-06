@@ -98,16 +98,16 @@
                   </div>
                 </div>
                 <!-- Personalizaciones (p. ej. Leche): viene marcada la de la receta -->
-                <div v-for="m in canOrder ? singleChoice : []" :key="m.group.id" class="lightbox-modifier">
-                  <span class="lightbox-qty-label">{{ m.group.name }}</span>
-                  <div class="modifier-chips" role="radiogroup" :aria-label="m.group.name">
+                <div v-for="m in canOrder ? shownChoice : []" :key="m.group.id" class="lightbox-modifier">
+                  <span class="lightbox-qty-label">{{ modifierLabel(m) }}</span>
+                  <div class="modifier-chips" role="radiogroup" :aria-label="modifierLabel(m)">
                     <button
                       v-if="m.group.minSelect === 0"
                       type="button"
                       role="radio"
                       :aria-checked="!selected[m.group.id]"
                       :class="{ active: !selected[m.group.id] }"
-                      @click="selected[m.group.id] = ''"
+                      @click="choose(m.group.id, '')"
                     >
                       Ninguna
                     </button>
@@ -118,7 +118,7 @@
                       role="radio"
                       :aria-checked="selected[m.group.id] === o.id"
                       :class="{ active: selected[m.group.id] === o.id }"
-                      @click="selected[m.group.id] = o.id"
+                      @click="choose(m.group.id, o.id)"
                     >
                       {{ o.name }}<span v-if="o.priceDeltaCents" class="chip-delta"> +{{ formatPrice(o.priceDeltaCents) }}</span>
                     </button>
@@ -149,7 +149,15 @@ import { ChevronLeft, ChevronRight, Heart, X } from "lucide-vue-next";
 import { useAuth } from "~/composables/useAuth";
 import { useFavorites } from "~/composables/useFavorites";
 import { cartLineKey, useCart } from "~/composables/useCart";
-import { ROAST_LABELS, cartOption, defaultCartOptions, missingModifiers } from "~/composables/useMenu";
+import {
+  ROAST_LABELS,
+  activeModifiers,
+  cartOption,
+  defaultCartOptions,
+  missingModifiers,
+  modifierLabel,
+  syncComboOptions,
+} from "~/composables/useMenu";
 import { useCustomerOrdering } from "~/composables/useSiteSettings";
 import type { LightboxProduct } from "~/composables/useLightbox";
 import { gql } from "graphql-tag";
@@ -256,12 +264,21 @@ watch(
   },
   { immediate: true }
 );
-const chosenOptions = computed(() =>
-  singleChoice.value.flatMap((m) => {
-    const option = selected.value[m.group.id] ? cartOption(m, selected.value[m.group.id]) : null;
+function optionsOf(choice: Record<string, string>) {
+  return singleChoice.value.flatMap((m) => {
+    const option = choice[m.group.id] ? cartOption(m, choice[m.group.id]) : null;
     return option ? [option] : [];
-  })
-);
+  });
+}
+const chosenOptions = computed(() => optionsOf(selected.value));
+// En un combo, las personalizaciones de una parte a elegir solo salen si esta elegida.
+const shownChoice = computed(() => activeModifiers(singleChoice.value, chosenOptions.value));
+function choose(groupId: string, optionId: string) {
+  const before = chosenOptions.value;
+  const after = optionsOf({ ...selected.value, [groupId]: optionId });
+  const synced = syncComboOptions(props.product?.modifiers, before, after);
+  selected.value = Object.fromEntries(synced.map((o) => [o.groupId, o.id]));
+}
 const missing = computed(() => missingModifiers(props.product?.modifiers, chosenOptions.value));
 const unitPriceCents = computed(
   () => (target.value?.priceCents ?? 0) + chosenOptions.value.reduce((sum, o) => sum + o.priceDeltaCents, 0)

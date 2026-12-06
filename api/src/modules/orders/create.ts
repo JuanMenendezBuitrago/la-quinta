@@ -1,4 +1,5 @@
 import { MenuItem, MenuItemDoc, ModifierGroup, ModifierGroupDoc } from "../menu/model";
+import { comboComponents, EffectiveModifier, effectiveModifiers } from "../menu/combo";
 import { generateOrderCode, isDuplicateCodeError, Order, OrderDoc, OrderLineDoc, OrderLineOptionDoc, OrderStatus, OrderStatusChangeDoc } from "./model";
 
 const MAX_CODE_ATTEMPTS = 5;
@@ -15,10 +16,13 @@ export interface OrderLineRequest {
 /**
  * Personalizaciones de una linea: en cada grupo del producto, las opciones pedidas o, si no se
  * pidio ninguna, la de por defecto. Comprueba los limites del grupo, que las opciones esten
- * disponibles y que no se cuele ninguna que no sea de este producto.
+ * disponibles y que no se cuele ninguna que no sea de este producto. En un combo, `modifiers`
+ * incluye las de sus partes (effectiveModifiers): las de una parte a elegir solo cuentan si se
+ * eligio esa parte (sus grupos a elegir van primero, asi que ya estan resueltos).
  */
 function resolveOptions(
   item: MenuItemDoc,
+  modifiers: EffectiveModifier[],
   groups: ModifierGroupDoc[],
   optionIds: string[]
 ): OrderLineOptionDoc[] {
@@ -26,28 +30,32 @@ function resolveOptions(
   if (pending.size !== optionIds.length) throw new Error(`Hay una opcion repetida en "${item.name}"`);
 
   const chosen: OrderLineOptionDoc[] = [];
-  for (const modifier of item.modifiers ?? []) {
+  for (const modifier of modifiers) {
     const group = groups.find((g) => g._id.equals(modifier.groupId));
     if (!group) continue; // grupo borrado: el producto ya no lo ofrece
+    const showIf = modifier.showIfOptionIds ?? [];
+    if (showIf.length && !chosen.some((c) => showIf.some((id) => id.equals(c.optionId)))) continue;
+    const forWhat = modifier.comboPartName ? `"${modifier.comboPartName}" (del combo "${item.name}")` : `"${item.name}"`;
     let options = group.options.filter((o) => pending.has(o._id.toString()));
     options.forEach((o) => pending.delete(o._id.toString()));
     if (!options.length && modifier.defaultOptionId) {
       options = group.options.filter((o) => o._id.equals(modifier.defaultOptionId!));
     }
     for (const option of options) {
-      if (!option.available) throw new Error(`"${option.name}" no esta disponible ahora: elige otra opcion de ${group.name.toLowerCase()} para "${item.name}"`);
+      if (!option.available) throw new Error(`"${option.name}" no esta disponible ahora: elige otra opcion de ${group.name.toLowerCase()} para ${forWhat}`);
     }
-    if (options.length < group.minSelect) throw new Error(`Elige ${group.name.toLowerCase()} para "${item.name}"`);
-    if (options.length > group.maxSelect) throw new Error(`Demasiadas opciones de ${group.name.toLowerCase()} en "${item.name}"`);
+    if (options.length < group.minSelect) throw new Error(`Elige ${group.name.toLowerCase()} para ${forWhat}`);
+    if (options.length > group.maxSelect) throw new Error(`Demasiadas opciones de ${group.name.toLowerCase()} en ${forWhat}`);
     for (const option of options) {
       chosen.push({
         groupId: group._id,
-        groupName: group.name,
+        groupName: modifier.comboPartName ? `${group.name} (${modifier.comboPartName})` : group.name,
         optionId: option._id,
         name: option.name,
         priceDeltaCents: option.priceDeltaCents,
         isDefault: !!modifier.defaultOptionId && option._id.equals(modifier.defaultOptionId),
         defaultOptionId: modifier.defaultOptionId ?? null,
+        ...(modifier.comboPartIds?.length ? { comboPartIds: modifier.comboPartIds } : {}),
       });
     }
   }
@@ -83,21 +91,34 @@ export async function buildOrderLines(items: OrderLineRequest[], keep: OrderLine
     keep.map((l) => [lineKey(l.menuItemId.toString(), (l.options ?? []).map((o) => o.optionId.toString())), l])
   );
   const menuItems = await MenuItem.find({ _id: { $in: items.map((i) => i.menuItemId) } }).lean();
-  const groupIds = menuItems.flatMap((m) => (m.modifiers ?? []).map((x) => x.groupId));
+  // Con las personalizaciones de las partes de los combos.
+  const modifiersById = new Map(
+    await Promise.all(menuItems.map(async (m) => [m._id.toString(), await effectiveModifiers(m)] as const))
+  );
+  const groupIds = [...modifiersById.values()].flatMap((mods) => mods.map((x) => x.groupId));
   const groups = groupIds.length ? await ModifierGroup.find({ _id: { $in: groupIds } }).lean() : [];
 
-  const lines = items.map((line) => {
+  const lines = await Promise.all(items.map(async (line) => {
     const same = kept.get(lineKey(line.menuItemId, line.optionIds ?? []));
     if (same) {
-      return { menuItemId: same.menuItemId, name: same.name, priceCents: same.priceCents, quantity: line.quantity, options: same.options ?? [] };
+      return {
+        menuItemId: same.menuItemId,
+        name: same.name,
+        priceCents: same.priceCents,
+        quantity: line.quantity,
+        options: same.options ?? [],
+        components: same.components?.length ? same.components : undefined,
+      };
     }
     const item = menuItems.find((m) => m._id.toString() === line.menuItemId);
     if (!item) throw new Error(`Producto no encontrado: ${line.menuItemId}`);
     if (!item.available) throw new Error(`"${item.name}" no esta disponible ahora`);
-    const options = resolveOptions(item, groups, line.optionIds ?? []);
+    if (item.onlyInCombos) throw new Error(`"${item.name}" solo se vende dentro de un combo`);
+    const options = resolveOptions(item, modifiersById.get(line.menuItemId) ?? [], groups, line.optionIds ?? []);
     const priceCents = item.priceCents + options.reduce((sum, o) => sum + o.priceDeltaCents, 0);
-    return { menuItemId: item._id, name: item.name, priceCents, quantity: line.quantity, options };
-  });
+    const components = await comboComponents(item, options.map((o) => o.optionId.toString()), groups);
+    return { menuItemId: item._id, name: item.name, priceCents, quantity: line.quantity, options, components: components.length ? components : undefined };
+  }));
   const totalCents = lines.reduce((sum, l) => sum + l.priceCents * l.quantity, 0);
   return { lines, totalCents };
 }
