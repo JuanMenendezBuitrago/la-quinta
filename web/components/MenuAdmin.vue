@@ -98,11 +98,22 @@
     <p v-if="loading" class="muted">Cargando carta…</p>
     <p v-if="loadError" class="muted" style="color: var(--danger)">{{ loadError }}</p>
 
-    <!-- Nuevo producto: aqui arriba. Al editar uno, el formulario se abre justo debajo de el (en su hueco
-         #item-form-slot-<id>, que existe siempre, aunque vacio, para que Teleport lo encuentre). -->
-    <Teleport v-if="formOpen" defer :to="form.id ? `#item-form-slot-${form.id}` : 'body'" :disabled="!form.id">
-    <form class="card item-form" @submit.prevent="submitForm">
-      <h3>{{ form.id ? "Editar producto" : "Nuevo producto" }}</h3>
+    <!-- Crear o editar un producto: en un modal, encima de la carta -->
+    <dialog
+      id="item-dialog"
+      ref="itemDialog"
+      class="group-dialog item-dialog"
+      aria-labelledby="item-dialog-title"
+      @click.self="cancelForm"
+      @cancel="onItemDialogCancel"
+      @close="onItemDialogClose"
+    />
+    <Teleport v-if="formOpen" defer to="#item-dialog">
+    <form class="item-form group-form" @submit.prevent="submitForm">
+      <div class="dialog-head">
+        <h2 id="item-dialog-title">{{ form.id ? "Editar producto" : "Nuevo producto" }}</h2>
+        <button type="button" class="close" aria-label="Cerrar" :disabled="saving" @click="cancelForm">×</button>
+      </div>
 
       <label class="field">
         <span class="muted">Categoría</span>
@@ -126,7 +137,68 @@
       <label class="field">
         <span class="muted">Precio (COP)</span>
         <input v-model.number="form.priceCents" type="number" min="0" step="100" required />
+        <!-- Coste de materia prima (receta x precio de los insumos), para decidir el precio -->
+        <span v-if="editCost?.hasRecipe && editCost.costCents != null" class="muted price-cost">
+          <FoodCostChip :pct="foodCostPct(editCost.costCents, form.priceCents)" :incomplete="editCost.missing.length > 0" />
+          Coste {{ formatPrice(Math.round(editCost.costCents)) }} · margen {{ formatPrice(Math.round(form.priceCents - editCost.costCents)) }}
+          <template v-if="editCost.missing.length"> · incompleto (insumos sin precio)</template>
+        </span>
+        <span v-else-if="editCost && !editCost.hasRecipe" class="muted price-cost">Sin receta: no se puede calcular el coste (Inventario → Recetas).</span>
       </label>
+
+      <!-- Combo de precio cerrado: lo que lleva, fijo o para elegir uno al pedir -->
+      <div class="field combo-field">
+        <label class="field-inline">
+          <input v-model="form.isCombo" type="checkbox" role="switch" @change="onComboToggle" />
+          <span>Combo de precio cerrado</span>
+        </label>
+        <template v-if="form.isCombo">
+          <span class="muted">
+            Qué lleva. Cada parte es un producto fijo o, si añades varios, se elige uno al pedir (p. ej. «Café»: Americano o
+            Capuccino). Al servirlo se descuentan del inventario las recetas de lo que lleva.
+          </span>
+          <div v-for="(slot, i) in form.comboSlots" :key="i" class="combo-slot">
+            <div class="combo-slot-head">
+              <input v-model.number="slot.quantity" type="number" min="1" max="10" class="combo-qty" required aria-label="Cantidad" />
+              <span class="muted">×</span>
+              <input
+                v-if="slot.menuItemIds.length > 1"
+                v-model="slot.label"
+                type="text"
+                maxlength="40"
+                placeholder="Nombre de la elección (ej. Café)"
+                aria-label="Nombre de la elección"
+              />
+              <span v-else class="muted combo-fixed">{{ slot.menuItemIds.length ? "Fijo" : "Elige un producto" }}</span>
+              <button class="button secondary" type="button" @click="form.comboSlots.splice(i, 1)">Quitar</button>
+            </div>
+            <div class="combo-products">
+              <span v-for="id in slot.menuItemIds" :key="id" class="modifier-chip">
+                {{ productName(id) }}
+                <button type="button" class="chip-remove" :aria-label="`Quitar ${productName(id)}`" @click="slot.menuItemIds = slot.menuItemIds.filter((x) => x !== id)">×</button>
+              </span>
+              <select :aria-label="slot.menuItemIds.length ? 'Añadir otra opción para elegir' : 'Elegir producto'" @change="addToSlot(slot, $event)">
+                <option value="">{{ slot.menuItemIds.length ? "+ Otra opción a elegir…" : "Elige producto…" }}</option>
+                <optgroup v-for="category in categories" :key="category.id" :label="category.name">
+                  <option
+                    v-for="p in category.items.filter((x) => !x.isCombo && x.id !== form.id && !slot.menuItemIds.includes(x.id))"
+                    :key="p.id"
+                    :value="p.id"
+                  >
+                    {{ p.name }} ({{ formatPrice(p.priceCents) }}){{ p.onlyInCombos ? " · solo en combos" : "" }}{{ p.available ? "" : " · oculto" }}
+                  </option>
+                </optgroup>
+              </select>
+            </div>
+          </div>
+          <button class="button secondary" type="button" @click="form.comboSlots.push({ label: '', quantity: 1, menuItemIds: [] })">+ Añadir parte</button>
+          <span v-if="comboSeparatePrice" class="muted">
+            Por separado: {{ formatPrice(comboSeparatePrice) }}<template v-if="comboSeparatePrice > form.priceCents">
+              · el cliente ahorra {{ formatPrice(comboSeparatePrice - form.priceCents) }}</template>
+            (con la opción más barata de cada elección).
+          </span>
+        </template>
+      </div>
 
       <label class="field">
         <span class="muted">Imagen</span>
@@ -138,8 +210,29 @@
         <img v-if="form.imageUrl" :src="resolveImageUrl(form.imageUrl) ?? undefined" alt="" class="image-preview" />
       </label>
 
-      <div v-if="groups.length" class="field">
-        <span class="muted">Personalizaciones</span>
+      <!-- Combo: lo que se elige al pedirlo son las personalizaciones de sus partes (la Leche del
+           Capuccino), que se muestran aqui; las propias del combo quedan plegadas. -->
+      <div v-if="form.isCombo" class="field">
+        <span class="muted">Personalizaciones de las partes</span>
+        <p v-if="!comboPartModifiers.length" class="muted part-mods-empty">
+          Ninguna parte tiene personalizaciones. Se asignan en cada producto (p. ej. la Leche en el Capuccino).
+        </p>
+        <ul v-else class="part-mods">
+          <li v-for="part in comboPartModifiers" :key="part.id">
+            <strong>{{ part.name }}</strong>
+            <span v-if="part.choice" class="muted"> (si se elige)</span>:
+            <span v-for="(m, k) in part.modifiers" :key="m.group.id" :title="modifierTitle(m)"
+              >{{ k ? " · " : "" }}{{ m.group.name }} <span class="muted">({{ modifierDefaultLabel(m) }})</span></span
+            >
+          </li>
+        </ul>
+        <span class="muted">Al pedir el combo se eligen como en cada producto. Para cambiarlas, edita el producto.</span>
+      </div>
+
+      <component :is="form.isCombo ? 'details' : 'div'" v-if="groups.length" class="field" :open="form.isCombo ? form.modifiers.length > 0 : undefined">
+        <component :is="form.isCombo ? 'summary' : 'span'" class="muted">
+          {{ form.isCombo ? `Personalizaciones propias del combo (${form.modifiers.length})` : "Personalizaciones" }}
+        </component>
         <div v-for="group in groups" :key="group.id" class="modifier-row">
           <label class="field-inline">
             <input
@@ -163,12 +256,21 @@
           </select>
         </div>
         <span class="muted">La opción "normal" es la de la receta: se sirve si no piden otra y no suma suplemento aparte del suyo. En las opcionales suele ser "ninguna".</span>
-      </div>
+      </component>
 
       <label class="field-inline">
         <input v-model="form.available" type="checkbox" role="switch" />
-        <span class="muted">Disponible en la carta</span>
+        <span class="muted">Disponible (desmárcalo si se agota o para ocultarlo)</span>
       </label>
+      <template v-if="!form.isCombo">
+        <label class="field-inline">
+          <input v-model="form.onlyInCombos" type="checkbox" role="switch" />
+          <span class="muted">Solo en combos (no aparece suelto en la carta)</span>
+        </label>
+        <span v-if="form.onlyInCombos" class="muted">
+          No sale en la carta ni en «Tomar pedido», pero se puede poner en un combo y su receta se descuenta al servirlo.
+        </span>
+      </template>
 
       <p v-if="formError" class="muted" style="color: var(--danger)">{{ formError }}</p>
 
@@ -184,8 +286,7 @@
     </form>
     </Teleport>
 
-    <!-- Una categoria por grupo plegable, como en Recetas y Conteo; empiezan plegadas. El formulario
-         de edicion vive dentro (v-show): plegar el grupo no pierde lo escrito. -->
+    <!-- Una categoria por grupo plegable, como en Recetas y Conteo; empiezan plegadas. -->
     <p class="muted categories-hint">Arrastra <GripVertical :size="14" :stroke-width="2" aria-hidden="true" class="inline-icon" /> para cambiar el orden de las categorías.</p>
     <p v-if="reorderError" class="muted" style="color: var(--danger)">{{ reorderError }}</p>
     <!-- Crear o renombrar una categoria -->
@@ -244,10 +345,12 @@
         <div class="item-info">
           <strong>{{ item.name }}</strong>
           <span v-if="!item.available" class="muted"> · oculto</span>
+          <span v-if="item.onlyInCombos" class="muted only-combos"> · solo en combos</span>
           <p v-if="item.description" class="muted">{{ item.description }}</p>
           <p class="muted">{{ formatPrice(item.priceCents) }}</p>
-          <p v-if="item.modifiers.length" class="item-modifiers">
-            <span v-for="m in item.modifiers" :key="m.group.id" class="modifier-chip" :title="modifierTitle(m)">
+          <p v-if="item.isCombo" class="muted combo-summary">Combo: {{ comboSummary(item) }}</p>
+          <p v-if="normalModifiers(item).length" class="item-modifiers">
+            <span v-for="m in normalModifiers(item)" :key="m.group.id" class="modifier-chip" :title="modifierTitle(m)">
               {{ m.group.name }}<span class="muted">: {{ modifierDefaultLabel(m) }}</span>
             </span>
           </p>
@@ -270,7 +373,6 @@
           <button class="button secondary delete" type="button" @click="pendingDeleteId = item.id"><Trash2 :size="16" :stroke-width="1.8" aria-hidden="true" /> Borrar</button>
         </div>
       </div>
-      <div :id="`item-form-slot-${item.id}`" />
       </template>
       <EmptyState v-if="!category.items.length" compact :icon="PackageOpen" title="Sin productos en esta categoría" />
     </CollapsibleGroup>
@@ -279,6 +381,8 @@
 </template>
 
 <script setup lang="ts">
+import FoodCostChip from "~/components/FoodCostChip.vue";
+import { foodCostPct, PRODUCT_COSTS_QUERY, type ProductCost } from "~/composables/useInventory";
 import MobileTabs from "~/components/MobileTabs.vue";
 import EmptyState from "~/components/EmptyState.vue";
 import CollapsibleGroup from "~/components/CollapsibleGroup.vue";
@@ -307,7 +411,14 @@ interface MenuItemAdmin {
   priceCents: number;
   imageUrl: string | null;
   available: boolean;
-  modifiers: { defaultOptionId: string | null; group: { id: string; name: string; minSelect: number } }[];
+  modifiers: {
+    defaultOptionId: string | null;
+    comboPartName: string | null;
+    group: { id: string; name: string; minSelect: number; isCombo: boolean };
+  }[];
+  isCombo: boolean;
+  onlyInCombos: boolean;
+  comboItems: { label: string | null; quantity: number; products: { id: string; name: string }[] }[];
   /** Bolsa de cafe en grano: se edita desde su cafe, no aqui. */
   coffee: { id: string } | null;
 }
@@ -335,12 +446,24 @@ const ADMIN_MENU_QUERY = gql`
         coffee {
           id
         }
+        isCombo
+        onlyInCombos
+        comboItems {
+          label
+          quantity
+          products {
+            id
+            name
+          }
+        }
         modifiers {
           defaultOptionId
+          comboPartName
           group {
             id
             name
             minSelect
+            isCombo
           }
         }
       }
@@ -650,19 +773,70 @@ function modifierTitle(m: MenuItemAdmin["modifiers"][number]) {
 
 // Grupos obligatorios sin opcion normal (se borro la que tenia): al pedirlo hay que elegirla cada vez.
 function missingDefaults(item: MenuItemAdmin) {
-  return item.modifiers.filter((m) => m.group.minSelect > 0 && !m.defaultOptionId).map((m) => m.group.name);
+  return normalModifiers(item).filter((m) => m.group.minSelect > 0 && !m.defaultOptionId).map((m) => m.group.name);
 }
+
+// Combo en el formulario: las personalizaciones de cada producto que lleva (las que se eligen al pedirlo).
+const comboPartModifiers = computed(() => {
+  if (!form.isCombo) return [];
+  const items = categories.value.flatMap((c) => c.items);
+  return form.comboSlots.flatMap((slot, si) =>
+    slot.menuItemIds.flatMap((id) => {
+      const item = items.find((i) => i.id === id);
+      const modifiers = item ? normalModifiers(item) : [];
+      return item && modifiers.length ? [{ id: `${si}-${id}`, name: item.name, choice: slot.menuItemIds.length > 1, modifiers }] : [];
+    })
+  );
+});
+
+// Las elecciones de un combo van como personalizaciones, pero se editan en su parte del formulario.
+function normalModifiers(item: MenuItemAdmin) {
+  // Sin los grupos a elegir del combo ni los que hereda de sus partes (no son suyos)
+  return item.modifiers.filter((m) => !m.group.isCombo && !m.comboPartName);
+}
+
+function comboSummary(item: MenuItemAdmin) {
+  return item.comboItems
+    .map((s) => {
+      const what = s.products.length > 1 ? `${s.label ?? "A elegir"} (${s.products.map((p) => p.name).join(" / ")})` : s.products[0]?.name ?? "?";
+      return `${s.quantity > 1 ? `${s.quantity}× ` : ""}${what}`;
+    })
+    .join(" + ");
+}
+
+const allItems = computed(() => categories.value.flatMap((c) => c.items));
+function productName(id: string) {
+  return allItems.value.find((i) => i.id === id)?.name ?? "Producto borrado";
+}
+
+function addToSlot(slot: { menuItemIds: string[] }, event: Event) {
+  const select = event.target as HTMLSelectElement;
+  if (select.value) slot.menuItemIds.push(select.value);
+  select.value = "";
+}
+
+function onComboToggle() {
+  if (form.isCombo && !form.comboSlots.length) form.comboSlots.push({ label: "", quantity: 1, menuItemIds: [] });
+}
+
+// Lo que costaria por separado (en cada eleccion, la opcion mas barata): para ver el ahorro.
+const comboSeparatePrice = computed(() =>
+  form.comboSlots.reduce((sum, slot) => {
+    const prices = slot.menuItemIds.map((id) => allItems.value.find((i) => i.id === id)?.priceCents ?? 0);
+    return sum + (prices.length ? Math.min(...prices) * (Number(slot.quantity) || 1) : 0);
+  }, 0)
+);
 
 function productsWithoutDefault(group: ModifierGroupAdmin) {
   if (!group.minSelect) return [];
   return categories.value
     .flatMap((c) => c.items)
-    .filter((i) => i.modifiers.some((m) => m.group.id === group.id && !m.defaultOptionId))
+    .filter((i) => normalModifiers(i).some((m) => m.group.id === group.id && !m.defaultOptionId))
     .map((i) => i.name);
 }
 
 function productsUsing(groupId: string) {
-  const names = categories.value.flatMap((c) => c.items).filter((i) => i.modifiers.some((m) => m.group.id === groupId)).map((i) => i.name);
+  const names = categories.value.flatMap((c) => c.items).filter((i) => normalModifiers(i).some((m) => m.group.id === groupId)).map((i) => i.name);
   return names.length ? `En: ${names.join(", ")}` : "Sin productos asignados";
 }
 
@@ -680,6 +854,9 @@ function emptyForm() {
     imageUrl: "",
     available: true,
     modifiers: [] as { groupId: string; defaultOptionId: string }[],
+    isCombo: false,
+    onlyInCombos: false,
+    comboSlots: [] as { label: string; quantity: number | ""; menuItemIds: string[] }[],
   };
 }
 
@@ -732,15 +909,36 @@ function startEdit(item: MenuItemAdmin, categoryId: string) {
     priceCents: item.priceCents,
     imageUrl: item.imageUrl ?? "",
     available: item.available,
-    modifiers: item.modifiers.map((m) => ({ groupId: m.group.id, defaultOptionId: m.defaultOptionId ?? "" })),
+    modifiers: normalModifiers(item).map((m) => ({ groupId: m.group.id, defaultOptionId: m.defaultOptionId ?? "" })),
+    isCombo: item.isCombo,
+    onlyInCombos: item.onlyInCombos,
+    comboSlots: item.comboItems.map((s) => ({ label: s.label ?? "", quantity: s.quantity, menuItemIds: s.products.map((p) => p.id) })),
   });
   formError.value = "";
   formOpen.value = true;
 }
 
 function cancelForm() {
+  if (saving.value) return;
   formOpen.value = false;
   formError.value = "";
+}
+
+// Crear o editar un producto en un modal: se abre con el formulario (ya pintado dentro) y se cierra
+// con el. Esc o el fondo lo cierran tambien (no mientras guarda).
+const itemDialog = ref<HTMLDialogElement | null>(null);
+watch(formOpen, (open) => {
+  const dialog = itemDialog.value;
+  if (open && dialog && !dialog.open) dialog.showModal();
+  if (!open && dialog?.open) dialog.close();
+}, { flush: "post" });
+
+function onItemDialogCancel(event: Event) {
+  if (saving.value) event.preventDefault();
+}
+
+function onItemDialogClose() {
+  if (formOpen.value) cancelForm();
 }
 
 const { uploading, uploadError, uploadFromInput } = useImageUpload();
@@ -751,6 +949,11 @@ async function handleImageUpload(event: Event) {
 }
 
 async function submitForm() {
+  const comboSlots = form.isCombo ? form.comboSlots.filter((s) => s.menuItemIds.length) : [];
+  if (form.isCombo && !comboSlots.length) {
+    formError.value = "Añade al menos un producto al combo (o desmarca «Combo de precio cerrado»)";
+    return;
+  }
   saving.value = true;
   formError.value = "";
   try {
@@ -761,7 +964,9 @@ async function submitForm() {
       priceCents: form.priceCents,
       imageUrl: form.imageUrl.trim() || null,
       available: form.available,
+      onlyInCombos: !form.isCombo && form.onlyInCombos,
       modifiers: form.modifiers.map((m) => ({ groupId: m.groupId, defaultOptionId: m.defaultOptionId || null })),
+      comboItems: comboSlots.map((s) => ({ label: s.label.trim() || null, quantity: Number(s.quantity) || 1, menuItemIds: s.menuItemIds })),
     };
     if (form.id) {
       const { mutate } = useMutation(UPDATE_MENU_ITEM);
@@ -799,6 +1004,14 @@ async function confirmRemove(item: MenuItemAdmin) {
     pendingDeleteId.value = "";
   }
 }
+
+// Coste del producto que se edita (solo con el modal abierto sobre uno existente).
+// Al abrir el modal se vuelve a pedir (cache-and-network), por si cambiaron recetas o precios.
+const { result: costsResult } = useQuery<{ productCosts: ProductCost[] }>(PRODUCT_COSTS_QUERY, null, () => ({
+  enabled: formOpen.value && !!form.id,
+  fetchPolicy: "cache-and-network",
+}));
+const editCost = computed(() => (form.id ? costsResult.value?.productCosts.find((c) => c.menuItemId === form.id) ?? null : null));
 
 function formatPrice(priceCents: number) {
   return priceCents.toLocaleString("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
@@ -885,6 +1098,17 @@ function formatPrice(priceCents: number) {
 .item-info { flex: 1; min-width: 0; }
 .item-modifiers { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
 .modifier-chip { padding: 2px 8px; border: 1px solid var(--field-border); border-radius: 999px; font-size: 12.5px; }
+.combo-field { gap: 8px; }
+.combo-slot { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--border-strong); border-radius: 10px; }
+.combo-slot-head { display: flex; align-items: center; gap: 8px; }
+.combo-slot-head input[type="text"] { flex: 1; min-width: 0; }
+.combo-fixed { flex: 1; }
+.combo-qty { width: 64px; }
+.combo-products { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.combo-products select { flex: 1 1 200px; min-width: 0; }
+.chip-remove { border: none; background: none; color: inherit; padding: 0 0 0 4px; font: inherit; cursor: pointer; }
+.combo-summary { color: var(--accent); }
+.only-combos { color: var(--accent); }
 .item-actions { display: flex; gap: 8px; flex-shrink: 0; }
 /* Columna estrecha (movil): los botones de cada producto bajan a su propia fila, a mitades */
 .menu-admin .wide-main { container-type: inline-size; }
@@ -895,7 +1119,13 @@ function formatPrice(priceCents: number) {
 }
 .thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
 
-.item-form { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+.item-form { display: flex; flex-direction: column; gap: 10px; }
+.part-mods { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.part-mods-empty { margin: 0; font-size: 14px; }
+details.field > summary { cursor: pointer; }
+details.field[open] > summary { margin-bottom: 4px; }
+.price-cost { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; margin-top: 2px; }
+.item-dialog { width: min(640px, calc(100vw - 32px)); }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .image-preview { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; margin-top: 4px; }
 .field-inline { display: flex; align-items: center; gap: 8px; }

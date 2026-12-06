@@ -28,14 +28,43 @@
       <span class="muted">Avisar cuando queden (mínimo)</span>
       <QtyInput :key="modelValue.unit" :model-value="modelValue.minStock" :unit="modelValue.unit" aria-label="Stock mínimo" @update:model-value="set('minStock', $event)" />
     </label>
+    <!-- Precio de referencia, para el coste de las recetas: lo que cuesta un paquete y lo que trae -->
+    <label class="field">
+      <span class="muted">Precio de compra (COP, opcional)</span>
+      <input
+        :value="modelValue.packPriceCents ?? ''"
+        type="number"
+        min="0"
+        step="50"
+        inputmode="numeric"
+        placeholder="Ej. 45000"
+        @input="setPrice(($event.target as HTMLInputElement).value)"
+      />
+    </label>
+    <label class="field">
+      <span class="muted">Por (cantidad del paquete)</span>
+      <QtyInput
+        :key="`pack-${modelValue.unit}`"
+        :model-value="modelValue.packQty"
+        :unit="modelValue.unit"
+        large-unit
+        placeholder="Ej. 1 kg"
+        aria-label="Cantidad del paquete"
+        @update:model-value="set('packQty', $event)"
+      />
+    </label>
+    <p class="muted price-hint">
+      <template v-if="unitCost != null">= {{ formatUnitCost(unitCost, modelValue.unit) }}<template v-if="updatedText"> · actualizado {{ updatedText }}</template></template>
+      <template v-else>Pon el precio de un paquete y lo que trae (p. ej. 45.000 por 1 kg) para calcular el coste de las recetas.</template>
+    </p>
   </div>
 </template>
 
 <script setup lang="ts">
-import { UNIT_LABELS, type SupplyForm, type SupplyUnit } from "~/composables/useInventory";
+import { formatUnitCost, UNIT_LABELS, type SupplyForm, type SupplyUnit } from "~/composables/useInventory";
 import QtyInput from "~/components/QtyInput.vue";
 
-const props = defineProps<{ modelValue: SupplyForm; categories: string[] }>();
+const props = defineProps<{ modelValue: SupplyForm; categories: string[]; priceUpdatedAt?: string | null }>();
 const emit = defineEmits<{ (e: "update:modelValue", value: SupplyForm): void }>();
 
 // Copia sincrona del ultimo valor emitido: si cambian dos campos antes de que el padre vuelva a
@@ -46,6 +75,21 @@ watch(
   (value) => (latest = value)
 );
 
+const unitCost = computed(() => {
+  const { packPriceCents, packQty } = props.modelValue;
+  return packPriceCents != null && packQty ? packPriceCents / packQty : null;
+});
+const updatedText = computed(() => {
+  if (!props.priceUpdatedAt) return "";
+  const days = Math.floor((Date.now() - new Date(props.priceUpdatedAt).getTime()) / 86_400_000);
+  return days <= 0 ? "hoy" : days === 1 ? "ayer" : `hace ${days} días`;
+});
+
+function setPrice(text: string) {
+  const value = text.trim() === "" ? null : Math.round(Number(text));
+  set("packPriceCents", value != null && Number.isFinite(value) ? value : null);
+}
+
 function set<K extends keyof SupplyForm>(key: K, value: SupplyForm[K]) {
   latest = { ...latest, [key]: value };
   emit("update:modelValue", latest);
@@ -54,6 +98,7 @@ function set<K extends keyof SupplyForm>(key: K, value: SupplyForm[K]) {
 
 <style scoped>
 .supply-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.price-hint { grid-column: 1 / -1; margin: -4px 0 0; font-size: 13px; }
 @media (max-width: 520px) { .supply-fields { grid-template-columns: minmax(0, 1fr); } }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 input, select {

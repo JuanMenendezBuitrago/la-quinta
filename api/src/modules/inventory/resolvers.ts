@@ -2,12 +2,14 @@ import { Types } from "mongoose";
 import { EVENTS } from "../../config/pubsub";
 import { withFilter } from "graphql-subscriptions";
 import { GraphQLContext, requireStaff, wsSessionStillValid } from "../../graphql/context";
-import { MenuItem, ModifierGroup } from "../menu/model";
+import { MenuCategory, MenuItem, ModifierGroup } from "../menu/model";
 import { Order } from "../orders/model";
 import { StaffUser } from "../users/model";
 import {
   isDuplicateKeyError,
   OptionSupply,
+  Preparation,
+  PreparationDoc,
   Recipe,
   StockMovement,
   Supply,
@@ -15,6 +17,7 @@ import {
   supplyNameKey,
   SupplyUnit,
 } from "./model";
+import { buildCostIndex, comboCost, recipeCost, RecipeCost } from "./cost";
 import { applyMovement, assertEnoughStock, MAX_QTY, positiveQty, roundQty } from "./stock";
 
 const ANY_STAFF = ["barra", "gestion"] as const;
@@ -24,7 +27,11 @@ interface SupplyInput {
   unit: SupplyUnit;
   category?: string | null;
   minStock: number;
+  packPriceCents?: number | null;
+  packQty?: number | null;
 }
+
+const MAX_PACK_PRICE = 100_000_000;
 
 function checkId(id: string, what: string) {
   if (!Types.ObjectId.isValid(id)) throw new Error(`${what} no encontrado`);
@@ -49,6 +56,27 @@ function cleanSupply(input: SupplyInput) {
   return { name, nameKey: supplyNameKey(name), unit: input.unit, category, minStock: roundQty(input.minStock) };
 }
 
+/** Precio de referencia: undefined = no se toca; null = se quita; si no, los dos validados. */
+function cleanPrice(input: SupplyInput): { packPriceCents: number; packQty: number } | null | undefined {
+  if (input.packPriceCents === undefined && input.packQty === undefined) return undefined;
+  if (input.packPriceCents == null && input.packQty == null) return null;
+  if (input.packPriceCents == null || input.packQty == null) {
+    throw new Error("Para el precio indica lo que cuesta el paquete y cuanto trae");
+  }
+  if (!Number.isInteger(input.packPriceCents) || input.packPriceCents <= 0 || input.packPriceCents > MAX_PACK_PRICE) {
+    throw new Error("El precio del paquete no es valido");
+  }
+  if (!Number.isFinite(input.packQty) || input.packQty <= 0 || input.packQty > MAX_QTY) {
+    throw new Error("La cantidad del paquete no es valida");
+  }
+  return { packPriceCents: input.packPriceCents, packQty: roundQty(input.packQty) };
+}
+
+/** Los precios y costes solo los ve Gestion. */
+function gestionOnly<T>(ctx: GraphQLContext, value: T): T | null {
+  return ctx.staff?.role === "gestion" ? value : null;
+}
+
 async function findSupply(id: string) {
   checkId(id, "Insumo");
   const supply = await Supply.findById(id).lean();
@@ -65,6 +93,33 @@ async function findActiveSupply(id: string) {
 function duplicateNameError(err: unknown): never {
   if (isDuplicateKeyError(err)) throw new Error("Ya existe un insumo con ese nombre");
   throw err;
+}
+
+/** Formato corto para notas del ledger: 1500 g -> "1,5 kg". */
+function qtyText(qty: number, unit: SupplyUnit) {
+  const fmt = (n: number) => n.toLocaleString("es-CO", { maximumFractionDigits: 2 });
+  if (unit !== "ud" && Math.abs(qty) >= 1000) return `${fmt(qty / 1000)} ${unit === "g" ? "kg" : "L"}`;
+  return `${fmt(qty)} ${unit}`;
+}
+
+/**
+ * Si la elaboracion `supplyId` pasara a llevar `ingredientIds`, ¿alguno de ellos acaba usando
+ * `supplyId` (directa o indirectamente)? Devuelve la cadena del ciclo para el mensaje de error.
+ */
+async function findCycle(supplyId: string, ingredientIds: string[]) {
+  const all = await Preparation.find().select("supplyId lines.supplyId").lean();
+  const uses = new Map(all.map((p) => [p.supplyId.toString(), p.lines.map((l) => l.supplyId.toString())]));
+  uses.set(supplyId, ingredientIds);
+  const visit = (id: string, path: string[]): string[] | null => {
+    for (const next of uses.get(id) ?? []) {
+      if (next === supplyId) return [...path, next];
+      if (path.includes(next)) continue;
+      const found = visit(next, [...path, next]);
+      if (found) return found;
+    }
+    return null;
+  };
+  return visit(supplyId, [supplyId]);
 }
 
 export const inventoryResolvers = {
@@ -120,6 +175,71 @@ export const inventoryResolvers = {
       requireStaff(ctx, ["gestion"]);
       return OptionSupply.find().lean();
     },
+    preparations: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
+      requireStaff(ctx, [...ANY_STAFF]);
+      return Preparation.find().lean();
+    },
+    productCosts: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
+      requireStaff(ctx, ["gestion"]);
+      const [items, categories, recipes, supplies, preparations] = await Promise.all([
+        MenuItem.find().select("name categoryId priceCents available onlyInCombos comboItems").lean(),
+        MenuCategory.find().select("name order").lean(),
+        Recipe.find().lean(),
+        Supply.find().select("name packQty packPriceCents").lean(),
+        Preparation.find().lean(),
+      ]);
+      const index = buildCostIndex(supplies, preparations);
+      const recipeByItem = new Map(recipes.map((r) => [r.menuItemId.toString(), r]));
+      const costed = new Map(
+        items.map((item) => {
+          const recipe = recipeByItem.get(item._id.toString());
+          const cost: RecipeCost | null = recipe?.lines.length ? recipeCost(recipe.lines, index) : null;
+          return [item._id.toString(), { name: item.name, priceCents: item.priceCents, cost }];
+        })
+      );
+      const categoryById = new Map(categories.map((c) => [c._id.toString(), c]));
+      const round = (n: number) => Math.round(n * 100) / 100;
+
+      return items
+        .map((item) => {
+          const category = categoryById.get(item.categoryId.toString());
+          const base = {
+            menuItemId: item._id.toString(),
+            name: item.name,
+            categoryId: item.categoryId.toString(),
+            categoryName: category?.name ?? "",
+            categoryOrder: category?.order ?? 0,
+            priceCents: item.priceCents,
+            available: item.available,
+            onlyInCombos: !!item.onlyInCombos,
+            isCombo: !!item.comboItems?.length,
+          };
+          if (item.comboItems?.length) {
+            const combo = comboCost(item.comboItems, costed);
+            const hasRecipe = item.comboItems.some((s) => s.menuItemIds.some((id) => costed.get(id.toString())?.cost));
+            return {
+              ...base,
+              hasRecipe,
+              costCents: hasRecipe ? round(combo.max) : null,
+              costMinCents: hasRecipe ? round(combo.min) : null,
+              takeawayExtraCents: round(combo.takeaway),
+              separatePriceCents: combo.separate,
+              missing: combo.missing,
+            };
+          }
+          const cost = costed.get(item._id.toString())!.cost;
+          return {
+            ...base,
+            hasRecipe: !!cost,
+            costCents: cost ? round(cost.cents) : null,
+            costMinCents: cost ? round(cost.cents) : null,
+            takeawayExtraCents: round(cost?.takeawayCents ?? 0),
+            separatePriceCents: null,
+            missing: cost?.missing ?? [],
+          };
+        })
+        .sort((a, b) => a.categoryOrder - b.categoryOrder || a.name.localeCompare(b.name, "es"));
+    },
   },
 
   Mutation: {
@@ -130,10 +250,13 @@ export const inventoryResolvers = {
     ) => {
       const staff = requireStaff(ctx, ["gestion"]);
       const data = cleanSupply(args.input);
+      const price = cleanPrice(args.input);
       const initial = args.initialStock ?? 0;
       if (!Number.isFinite(initial) || initial < 0 || initial > MAX_QTY) throw new Error("El stock inicial no es valido");
 
-      const supply = await Supply.create(data).catch(duplicateNameError);
+      const supply = await Supply.create({ ...data, ...(price ? { ...price, priceUpdatedAt: new Date() } : {}) }).catch(
+        duplicateNameError
+      );
       if (initial > 0) {
         return applyMovement({
           supplyId: supply._id,
@@ -151,11 +274,18 @@ export const inventoryResolvers = {
       requireStaff(ctx, ["gestion"]);
       const current = await findSupply(args.id);
       const data = cleanSupply(args.input);
+      const price = cleanPrice(args.input);
       // Cambiar g por ml con movimientos ya registrados dejaria el historial y las recetas sin sentido.
       if (data.unit !== current.unit && (await StockMovement.exists({ supplyId: current._id }))) {
         throw new Error("No se puede cambiar la unidad de un insumo con movimientos: crea uno nuevo");
       }
-      const supply = await Supply.findByIdAndUpdate(args.id, { $set: data }, { new: true })
+      const update: Record<string, unknown> = { $set: { ...data } };
+      if (price === null) update.$unset = { packPriceCents: 1, packQty: 1, priceUpdatedAt: 1 };
+      else if (price) {
+        const changed = price.packPriceCents !== current.packPriceCents || price.packQty !== current.packQty;
+        Object.assign(update.$set as object, price, changed ? { priceUpdatedAt: new Date() } : {});
+      }
+      const supply = await Supply.findByIdAndUpdate(args.id, update, { new: true })
         .lean()
         .catch(duplicateNameError);
       if (!supply) throw new Error("Insumo no encontrado");
@@ -171,6 +301,11 @@ export const inventoryResolvers = {
           const items = await MenuItem.find({ _id: { $in: used.map((r) => r.menuItemId) } }).select("name").lean();
           throw new Error(`Esta en las recetas de: ${items.map((i) => i.name).join(", ")}. Quitalo de ellas antes.`);
         }
+        const preps = await Preparation.find({ "lines.supplyId": args.id }).select("supplyId").lean();
+        if (preps.length) {
+          const made = await Supply.find({ _id: { $in: preps.map((p) => p.supplyId) } }).select("name").lean();
+          throw new Error(`Es ingrediente de: ${made.map((m) => m.name).join(", ")}. Quitalo de ellas antes.`);
+        }
       }
       return Supply.findByIdAndUpdate(args.id, { $set: { active: args.active } }, { new: true }).lean();
     },
@@ -183,6 +318,12 @@ export const inventoryResolvers = {
       }
       if (await Recipe.exists({ "lines.supplyId": args.id })) {
         throw new Error("Esta en alguna receta: quitalo de ella antes");
+      }
+      if (await Preparation.exists({ "lines.supplyId": args.id })) {
+        throw new Error("Es ingrediente de alguna elaboracion: quitalo de ella antes");
+      }
+      if (await Preparation.exists({ supplyId: args.id })) {
+        throw new Error("Es una elaboracion: quitale la receta antes");
       }
       if (await OptionSupply.exists({ supplyId: args.id })) {
         throw new Error("Es el insumo de una opcion de la carta: quitalo de ella antes");
@@ -266,6 +407,82 @@ export const inventoryResolvers = {
         { $set: { lines, updatedAt: new Date() } },
         { new: true, upsert: true }
       ).lean();
+    },
+
+    setPreparation: async (
+      _: unknown,
+      args: { supplyId: string; yieldQty: number; lines: { supplyId: string; qty: number }[] },
+      ctx: GraphQLContext
+    ) => {
+      requireStaff(ctx, ["gestion"]);
+      const made = await findSupply(args.supplyId);
+      if (!args.lines.length) {
+        await Preparation.deleteOne({ supplyId: made._id });
+        return null;
+      }
+      if (!made.active) throw new Error(`«${made.name}» esta desactivado`);
+      if (args.lines.length > 30) throw new Error("Demasiados ingredientes en la elaboracion");
+      const yieldQty = positiveQty(args.yieldQty, "Lo que sale de una tanda");
+
+      const seen = new Set<string>();
+      const lines = [];
+      for (const line of args.lines) {
+        const supply = await findActiveSupply(line.supplyId);
+        if (supply._id.equals(made._id)) throw new Error(`«${made.name}» no puede ser ingrediente de si misma`);
+        if (seen.has(line.supplyId)) throw new Error(`«${supply.name}» esta repetido en la elaboracion`);
+        seen.add(line.supplyId);
+        lines.push({ supplyId: supply._id, qty: positiveQty(line.qty, `La cantidad de «${supply.name}»`) });
+      }
+
+      const cycle = await findCycle(made._id.toString(), [...seen]);
+      if (cycle) {
+        const names = await Supply.find({ _id: { $in: cycle } }).select("name").lean();
+        const nameOf = new Map(names.map((n) => [n._id.toString(), n.name]));
+        throw new Error(`Las elaboraciones quedarian en circulo: ${cycle.map((id) => nameOf.get(id)).join(" → ")}`);
+      }
+
+      return Preparation.findOneAndUpdate(
+        { supplyId: made._id },
+        { $set: { yieldQty, lines, updatedAt: new Date() } },
+        { new: true, upsert: true }
+      ).lean();
+    },
+
+    recordProduction: async (
+      _: unknown,
+      args: { supplyId: string; qty: number; note?: string | null },
+      ctx: GraphQLContext
+    ) => {
+      const staff = requireStaff(ctx, [...ANY_STAFF]);
+      const made = await findActiveSupply(args.supplyId);
+      const prep = await Preparation.findOne({ supplyId: made._id }).lean();
+      if (!prep) throw new Error(`«${made.name}» no tiene receta de elaboracion`);
+      const qty = positiveQty(args.qty);
+      const note = cleanNote(args.note, false);
+      const factor = qty / prep.yieldQty;
+
+      // Primero salen los ingredientes y luego entra lo producido. Si falta algun ingrediente en
+      // el stock, se descuenta lo que hubiera (como en el consumo automatico, ver applyMovement):
+      // en la cocina ya se ha preparado, y el registro no puede negarse a reflejarlo.
+      const result: SupplyDoc[] = [];
+      const ingredientNote = [`Produccion de ${qtyText(qty, made.unit)} de ${made.name}`, note].filter(Boolean).join(" · ");
+      for (const line of prep.lines) {
+        const delta = roundQty(line.qty * factor);
+        if (delta <= 0) continue;
+        result.push(
+          await applyMovement({
+            supplyId: line.supplyId,
+            delta: -delta,
+            reason: "produccion",
+            staffId: staff.id,
+            note: ingredientNote,
+          })
+        );
+      }
+      result.unshift(
+        await applyMovement({ supplyId: made._id, delta: qty, reason: "produccion", staffId: staff.id, note })
+      );
+      return result;
     },
 
     recordStockEntry: async (
@@ -360,11 +577,36 @@ export const inventoryResolvers = {
   Supply: {
     id: (doc: SupplyDoc) => doc._id.toString(),
     low: (doc: SupplyDoc) => doc.stock <= doc.minStock,
+    packPriceCents: (doc: SupplyDoc, _: unknown, ctx: GraphQLContext) => gestionOnly(ctx, doc.packPriceCents ?? null),
+    packQty: (doc: SupplyDoc, _: unknown, ctx: GraphQLContext) => gestionOnly(ctx, doc.packQty ?? null),
+    priceUpdatedAt: (doc: SupplyDoc, _: unknown, ctx: GraphQLContext) => gestionOnly(ctx, doc.priceUpdatedAt?.toISOString() ?? null),
+    unitCostCents: async (doc: SupplyDoc, _: unknown, ctx: GraphQLContext) => {
+      if (ctx.staff?.role !== "gestion") return null;
+      const own = doc.packQty && doc.packPriceCents != null ? doc.packPriceCents / doc.packQty : null;
+      // Una elaboracion se costea con sus ingredientes (indice completo: es poco y solo en Gestion).
+      const prep = await Preparation.findOne({ supplyId: doc._id }).lean();
+      if (!prep) return own;
+      const [supplies, preparations] = await Promise.all([
+        Supply.find().select("name packQty packPriceCents").lean(),
+        Preparation.find().lean(),
+      ]);
+      return buildCostIndex(supplies, preparations).get(doc._id.toString())?.cost ?? own;
+    },
   },
 
   OptionSupply: {
     optionId: (doc: { optionId: Types.ObjectId }) => doc.optionId.toString(),
     supply: (doc: { supplyId: Types.ObjectId }) => Supply.findById(doc.supplyId).lean(),
+  },
+  Preparation: {
+    supply: (doc: PreparationDoc) => Supply.findById(doc.supplyId).lean().exec(),
+    lines: async (doc: PreparationDoc) => {
+      const supplies = await Supply.find({ _id: { $in: doc.lines.map((l) => l.supplyId) } }).lean();
+      const byId = new Map(supplies.map((s) => [s._id.toString(), s]));
+      return doc.lines
+        .filter((l) => byId.has(l.supplyId.toString()))
+        .map((l) => ({ supply: byId.get(l.supplyId.toString()), qty: l.qty }));
+    },
   },
   Recipe: {
     menuItemId: (doc: { menuItemId: Types.ObjectId }) => doc.menuItemId.toString(),

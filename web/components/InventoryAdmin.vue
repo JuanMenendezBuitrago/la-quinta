@@ -19,6 +19,7 @@
     <InventoryShopping v-else-if="activeView === 'compra'" />
     <InventoryCount v-else-if="activeView === 'conteo'" />
     <InventoryRecipes v-else-if="activeView === 'recetas' && isGestion" />
+    <InventoryCosts v-else-if="activeView === 'costes' && isGestion" />
   </section>
 </template>
 
@@ -30,6 +31,7 @@ import InventoryStock from "~/components/InventoryStock.vue";
 import InventoryCount from "~/components/InventoryCount.vue";
 import InventoryShopping from "~/components/InventoryShopping.vue";
 import InventoryRecipes from "~/components/InventoryRecipes.vue";
+import InventoryCosts from "~/components/InventoryCosts.vue";
 
 // Barra registra lo que pasa en el dia a dia (entradas, mermas, ajustes, conteos); Gestion ademas
 // da de alta los insumos y define las recetas. La API aplica lo mismo en cada mutacion.
@@ -40,7 +42,12 @@ const views = computed<{ id: InventoryView; label: string }[]>(() => [
   { id: "stock", label: "Stock" },
   { id: "compra", label: "Lista de la compra" },
   { id: "conteo", label: "Conteo" },
-  ...(isGestion.value ? [{ id: "recetas" as const, label: "Recetas" }] : []),
+  ...(isGestion.value
+    ? [
+        { id: "recetas" as const, label: "Recetas" },
+        { id: "costes" as const, label: "Costes" },
+      ]
+    : []),
 ]);
 // Compartida con la barra inferior (su boton "Lista de la compra" abre esa vista).
 const activeView = useInventoryView();

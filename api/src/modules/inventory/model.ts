@@ -1,7 +1,7 @@
 import { Schema, model, Types } from "mongoose";
 
 export type SupplyUnit = "g" | "ml" | "ud";
-export type StockReason = "compra" | "consumo" | "merma" | "conteo" | "ajuste";
+export type StockReason = "compra" | "consumo" | "merma" | "conteo" | "ajuste" | "produccion";
 
 export interface SupplyDoc {
   _id: Types.ObjectId;
@@ -15,6 +15,11 @@ export interface SupplyDoc {
   // Cache del saldo: se actualiza con $inc al crear cada movimiento. La fuente de verdad es el
   // ledger (StockMovement); el script recalc-stock lo recalcula si alguna vez se desincroniza.
   stock: number;
+  // Precio de referencia para costear las recetas: lo que cuesta un paquete (COP) y cuanto trae
+  // (en la unidad base). Lo pone Gestion a mano; el coste por g/ml/ud es el cociente.
+  packQty?: number | null;
+  packPriceCents?: number | null;
+  priceUpdatedAt?: Date | null;
   createdAt: Date;
 }
 
@@ -26,6 +31,9 @@ const supplySchema = new Schema<SupplyDoc>({
   minStock: { type: Number, required: true, min: 0, default: 0 },
   active: { type: Boolean, required: true, default: true },
   stock: { type: Number, required: true, default: 0 },
+  packQty: { type: Number, min: 0 },
+  packPriceCents: { type: Number, min: 0 },
+  priceUpdatedAt: { type: Date },
   createdAt: { type: Date, default: () => new Date() },
 });
 
@@ -57,7 +65,7 @@ export interface StockMovementDoc {
 const stockMovementSchema = new Schema<StockMovementDoc>({
   supplyId: { type: Schema.Types.ObjectId, ref: "Supply", required: true },
   delta: { type: Number, required: true },
-  reason: { type: String, enum: ["compra", "consumo", "merma", "conteo", "ajuste"], required: true },
+  reason: { type: String, enum: ["compra", "consumo", "merma", "conteo", "ajuste", "produccion"], required: true },
   orderId: { type: Schema.Types.ObjectId, ref: "Order" },
   staffId: { type: Schema.Types.ObjectId, ref: "StaffUser" },
   note: { type: String, trim: true, maxlength: 200 },
@@ -109,6 +117,46 @@ const recipeSchema = new Schema<RecipeDoc>({
 });
 
 export const Recipe = model<RecipeDoc>("Recipe", recipeSchema);
+
+/**
+ * Elaboracion: insumo que se prepara en casa (guacamole, almibar, masa de waffle...) a partir de
+ * otros insumos. Sigue siendo un insumo normal con su stock (las recetas de la carta lo descuentan
+ * al vender), y esta receta dice que gasta una tanda: al registrar una produccion se restan sus
+ * ingredientes y se suma lo producido, todo con movimientos "produccion" en el ledger.
+ * Un ingrediente puede ser a su vez una elaboracion (sin ciclos): se gasta de su stock.
+ */
+export interface PreparationLineDoc {
+  supplyId: Types.ObjectId;
+  qty: number; // en la unidad base del ingrediente, por tanda
+}
+
+export interface PreparationDoc {
+  _id: Types.ObjectId;
+  supplyId: Types.ObjectId; // el insumo que se produce
+  yieldQty: number; // lo que sale de una tanda, en la unidad base del insumo producido
+  lines: PreparationLineDoc[];
+  updatedAt: Date;
+}
+
+const preparationSchema = new Schema<PreparationDoc>({
+  supplyId: { type: Schema.Types.ObjectId, ref: "Supply", required: true, unique: true },
+  yieldQty: { type: Number, required: true, min: 0 },
+  lines: {
+    type: [
+      new Schema<PreparationLineDoc>(
+        {
+          supplyId: { type: Schema.Types.ObjectId, ref: "Supply", required: true },
+          qty: { type: Number, required: true, min: 0 },
+        },
+        { _id: false }
+      ),
+    ],
+    default: [],
+  },
+  updatedAt: { type: Date, default: () => new Date() },
+});
+
+export const Preparation = model<PreparationDoc>("Preparation", preparationSchema);
 
 /**
  * Que insumo es cada opcion de la carta (Leche "Avena" = insumo "Leche de avena"). Vive aqui,

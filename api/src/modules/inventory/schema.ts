@@ -12,6 +12,7 @@ export const inventoryTypeDefs = /* GraphQL */ `
     merma
     conteo
     ajuste
+    produccion
   }
 
   """Materia prima o insumo del almacen."""
@@ -26,6 +27,40 @@ export const inventoryTypeDefs = /* GraphQL */ `
     """Stock igual o por debajo del minimo."""
     low: Boolean!
     active: Boolean!
+    """Solo Gestion: precio de referencia, lo que cuesta un paquete (COP)."""
+    packPriceCents: Int
+    """Solo Gestion: lo que trae ese paquete, en la unidad base."""
+    packQty: Float
+    """
+    Solo Gestion: coste por unidad base (COP por g, ml o ud). En una elaboracion, el de sus
+    ingredientes por tanda / lo que sale (o su propio precio si a algun ingrediente le falta).
+    """
+    unitCostCents: Float
+    priceUpdatedAt: String
+  }
+
+  """Coste de materia prima de un producto de la carta, con su receta y los precios de referencia."""
+  type ProductCost {
+    menuItemId: ID!
+    name: String!
+    categoryId: ID!
+    categoryName: String!
+    priceCents: Int!
+    available: Boolean!
+    onlyInCombos: Boolean!
+    isCombo: Boolean!
+    """Sin receta (o, en un combo, sin partes con receta) no hay coste."""
+    hasRecipe: Boolean!
+    """Coste para tomar aqui. En un combo con partes a elegir, con la opcion mas cara."""
+    costCents: Float
+    """Combo: con las opciones mas baratas. Igual que costCents en el resto."""
+    costMinCents: Float
+    """Lo que suman las lineas solo para llevar (vasos, tapas...)."""
+    takeawayExtraCents: Float!
+    """Combo: lo que costarian sus partes pedidas por separado (con la opcion mas cara)."""
+    separatePriceCents: Int
+    """Insumos sin precio (o recetas que faltan): el coste se queda corto hasta ponerlos."""
+    missing: [String!]!
   }
 
   type StockMovement {
@@ -52,6 +87,20 @@ export const inventoryTypeDefs = /* GraphQL */ `
     lines: [RecipeLine!]!
   }
 
+  type PreparationLine {
+    supply: Supply!
+    """Por tanda, en la unidad base del ingrediente."""
+    qty: Float!
+  }
+
+  """Elaboracion: insumo que se prepara en casa (guacamole...) con otros insumos."""
+  type Preparation {
+    supply: Supply!
+    """Lo que sale de una tanda, en la unidad base del insumo producido."""
+    yieldQty: Float!
+    lines: [PreparationLine!]!
+  }
+
   """Insumo que es una opcion de la carta (p. ej. Leche "Avena" = "Leche de avena")."""
   type OptionSupply {
     optionId: ID!
@@ -73,6 +122,9 @@ export const inventoryTypeDefs = /* GraphQL */ `
     unit: SupplyUnit!
     category: String
     minStock: Float!
+    """Precio de referencia: los dos o ninguno. Sin mandarlos, no se tocan; a null, se quitan."""
+    packPriceCents: Int
+    packQty: Float
   }
 
   input StockCountInput {
@@ -86,6 +138,11 @@ export const inventoryTypeDefs = /* GraphQL */ `
     onlyTakeaway: Boolean!
   }
 
+  input PreparationLineInput {
+    supplyId: ID!
+    qty: Float!
+  }
+
   extend type Query {
     """Barra y Gestion. Los inactivos solo si se piden."""
     supplies(includeInactive: Boolean): [Supply!]!
@@ -93,8 +150,12 @@ export const inventoryTypeDefs = /* GraphQL */ `
     supplyMovements(supplyId: ID!, limit: Int, offset: Int): [StockMovement!]!
     """Gestion: recetas de todos los productos que tienen una."""
     recipes: [Recipe!]!
+    """Barra y Gestion: elaboraciones (para producirlas) con su receta por tanda."""
+    preparations: [Preparation!]!
     """Gestion: que insumo es cada opcion de la carta (solo las que tienen uno asignado)."""
     optionSupplies: [OptionSupply!]!
+    """Gestion: coste de materia prima de cada producto de la carta."""
+    productCosts: [ProductCost!]!
   }
 
   extend type Mutation {
@@ -108,6 +169,8 @@ export const inventoryTypeDefs = /* GraphQL */ `
     adjustStock(supplyId: ID!, delta: Float!, note: String!): Supply!
     """Gestion: lines vacio borra la receta."""
     setRecipe(menuItemId: ID!, lines: [RecipeLineInput!]!): Recipe
+    """Gestion: receta de una tanda de una elaboracion. lines vacio la deja de ser."""
+    setPreparation(supplyId: ID!, yieldQty: Float!, lines: [PreparationLineInput!]!): Preparation
     """
     Gestion: el insumo que es una opcion de la carta. Al pedirla en lugar de la de por defecto,
     la receta cambia un insumo por otro en la misma cantidad; si no hay nada que cambiar, se
@@ -119,6 +182,11 @@ export const inventoryTypeDefs = /* GraphQL */ `
     recordStockEntry(supplyId: ID!, qty: Float!, note: String): Supply!
     """Barra y Gestion: producto tirado, roto, caducado..."""
     recordWaste(supplyId: ID!, qty: Float!, note: String!): Supply!
+    """
+    Barra y Gestion: se ha preparado qty (unidad base) de una elaboracion. Resta sus ingredientes
+    en proporcion a la tanda y suma lo producido. Devuelve todos los insumos afectados.
+    """
+    recordProduction(supplyId: ID!, qty: Float!, note: String): [Supply!]!
     """Barra y Gestion: conteo fisico de uno o varios insumos."""
     recordStockCount(counts: [StockCountInput!]!, note: String): [Supply!]!
   }

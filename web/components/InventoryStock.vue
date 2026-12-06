@@ -2,6 +2,10 @@
   <div class="stock-view">
     <div class="toolbar">
       <input v-model="search" class="search" type="search" autocomplete="off" placeholder="Buscar insumo" aria-label="Buscar insumo" />
+      <label v-if="isGestion && noPriceCount" class="field-inline no-price-filter">
+        <input v-model="onlyNoPrice" type="checkbox" role="switch" />
+        <span>Sin precio ({{ noPriceCount }})</span>
+      </label>
     </div>
     <!-- En la cabecera de la seccion, a la derecha (solo en cliente: Teleport fuera de #teleports no se renderiza en SSR) -->
     <ClientOnly>
@@ -42,10 +46,15 @@
             <span class="supply-qty">
               <strong>{{ formatQty(supply.stock, supply.unit) }}</strong>
               <span class="muted"> · mín. {{ formatQty(supply.minStock, supply.unit) }}</span>
+              <template v-if="isGestion && supply.active">
+                <span v-if="supply.unitCostCents != null" class="muted"> · {{ formatUnitCost(supply.unitCostCents, supply.unit) }}</span>
+                <span v-else class="no-price"> · sin precio</span>
+              </template>
             </span>
           </div>
           <div class="row-actions">
             <template v-if="supply.active">
+              <button v-if="prepFor(supply.id)" type="button" class="button secondary small" @click="toggle(supply, 'producir')">Producir</button>
               <button type="button" class="button secondary small" @click="toggle(supply, 'entrada')">Entrada</button>
               <button type="button" class="button secondary small" @click="toggle(supply, 'merma')">Merma</button>
               <button type="button" class="button secondary small" @click="toggle(supply, 'ajuste')">Ajuste</button>
@@ -70,9 +79,38 @@
             </div>
           </form>
 
+          <!-- Producir una elaboracion: resta los ingredientes en proporcion a la tanda -->
+          <form v-else-if="openId === supply.id && mode === 'producir' && prepFor(supply.id)" class="panel" @submit.prevent="saveProduction(supply)">
+            <div class="produce-row">
+              <QtyInput :key="qtyKey" v-model="qty" :unit="supply.unit" large-unit aria-label="Cantidad producida" placeholder="Cantidad producida" />
+              <button
+                v-for="n in [1, 2]"
+                :key="n"
+                type="button"
+                class="button secondary small"
+                :title="`${n} tanda${n > 1 ? 's' : ''}: ${formatQty(prepFor(supply.id)!.yieldQty * n, supply.unit)}`"
+                @click="setBatches(supply, n)"
+              >
+                ×{{ n }}
+              </button>
+            </div>
+            <ul v-if="productionPreview.length" class="preview">
+              <li v-for="p in productionPreview" :key="p.supply.id" :class="{ short: p.short }">
+                −{{ formatQty(p.qty, p.supply.unit) }} {{ p.supply.name }}
+                <span class="muted">(hay {{ formatQty(Math.max(p.supply.stock, 0), p.supply.unit) }})</span>
+              </li>
+            </ul>
+            <input v-model="note" type="text" maxlength="200" placeholder="Nota (opcional)" aria-label="Nota" class="note-input" />
+            <p v-if="panelError" class="error">{{ panelError }}</p>
+            <div class="actions">
+              <button class="button" type="submit" :disabled="saving || !qty || qty <= 0">{{ saving ? "Guardando…" : "Guardar" }}</button>
+              <button class="button secondary cancel" type="button" @click="close"><X :size="16" :stroke-width="1.8" aria-hidden="true" /> Cancelar</button>
+            </div>
+          </form>
+
           <!-- Editar (gestion) -->
           <form v-else-if="openId === supply.id && mode === 'editar'" class="panel" @submit.prevent="saveEdit(supply)">
-            <SupplyFields v-model="form" :categories="categories" />
+            <SupplyFields v-model="form" :categories="categories" :price-updated-at="supply.priceUpdatedAt" />
             <p v-if="panelError" class="error">{{ panelError }}</p>
             <div class="actions">
               <button class="button" type="submit" :disabled="saving">{{ saving ? "Guardando…" : "Guardar" }}</button>
@@ -119,13 +157,17 @@ import {
   DELETE_SUPPLY,
   formatDelta,
   formatQty,
+  formatUnitCost,
   REASON_LABELS,
+  PREPARATIONS_QUERY,
   RECORD_ENTRY,
+  RECORD_PRODUCTION,
   RECORD_WASTE,
   SET_SUPPLY_ACTIVE,
   SUPPLIES_QUERY,
   SUPPLY_MOVEMENTS_QUERY,
   UPDATE_SUPPLY,
+  type Preparation,
   type StockMovement,
   type Supply,
   type SupplyForm,
@@ -151,7 +193,10 @@ function normalize(text: string) {
 const groups = computed(() => {
   const q = normalize(search.value.trim());
   const visible = supplies.value.filter(
-    (s) => (s.active || props.isGestion) && (!q || normalize(s.name).includes(q))
+    (s) =>
+      (s.active || props.isGestion) &&
+      (!q || normalize(s.name).includes(q)) &&
+      (!onlyNoPrice.value || (s.active && s.unitCostCents == null))
   );
   const low = visible.filter((s) => s.active && s.low);
   const byCategory = new Map<string, Supply[]>();
@@ -170,9 +215,20 @@ const groups = computed(() => {
 
 const search = ref("");
 const saving = ref(false);
+// Gestion: insumos activos sin precio de referencia (sin el, las recetas que los usan no se costean).
+const onlyNoPrice = useState("lq-supplies-no-price", () => false);
+const noPriceCount = computed(() => supplies.value.filter((s) => s.active && s.unitCostCents == null).length);
+
+// Elaboraciones (guacamole...): las que tienen receta por tanda se pueden "Producir".
+const { result: prepResult } = useQuery<{ preparations: Preparation[] }>(PREPARATIONS_QUERY, null, () => ({
+  fetchPolicy: "cache-and-network",
+}));
+function prepFor(supplyId: string) {
+  return prepResult.value?.preparations.find((p) => p.supply.id === supplyId) ?? null;
+}
 
 // --- Alta ---
-const emptyForm = (): SupplyForm => ({ name: "", unit: "g", category: "", minStock: 0 });
+const emptyForm = (): SupplyForm => ({ name: "", unit: "g", category: "", minStock: 0, packPriceCents: null, packQty: null });
 const creating = ref(false);
 const form = ref<SupplyForm>(emptyForm());
 const initialStock = ref<number | null>(null);
@@ -189,7 +245,18 @@ function startCreate() {
 
 function supplyInput() {
   if (form.value.minStock === null) throw new Error("Indica el stock mínimo (0 si no quieres aviso)");
-  return { name: form.value.name, unit: form.value.unit, category: form.value.category, minStock: form.value.minStock };
+  const { packPriceCents, packQty } = form.value;
+  if ((packPriceCents == null) !== (packQty == null)) {
+    throw new Error("Para el precio indica lo que cuesta el paquete y cuánto trae (o deja los dos vacíos)");
+  }
+  return {
+    name: form.value.name,
+    unit: form.value.unit,
+    category: form.value.category,
+    minStock: form.value.minStock,
+    packPriceCents,
+    packQty,
+  };
 }
 
 async function saveNew() {
@@ -207,7 +274,7 @@ async function saveNew() {
 }
 
 // --- Paneles por fila (uno abierto a la vez) ---
-type Mode = "entrada" | "merma" | "ajuste" | "editar" | "historial";
+type Mode = "entrada" | "merma" | "ajuste" | "producir" | "editar" | "historial";
 const openId = ref("");
 const mode = ref<Mode>("entrada");
 const qty = ref<number | null>(null);
@@ -230,7 +297,14 @@ function toggle(supply: Supply, m: Mode) {
   note.value = "";
   panelError.value = "";
   if (m === "editar") {
-    form.value = { name: supply.name, unit: supply.unit, category: supply.category, minStock: supply.minStock };
+    form.value = {
+      name: supply.name,
+      unit: supply.unit,
+      category: supply.category,
+      minStock: supply.minStock,
+      packPriceCents: supply.packPriceCents,
+      packQty: supply.packQty,
+    };
   }
   if (m === "historial") loadMovements(supply, false);
 }
@@ -261,6 +335,42 @@ async function saveMovement(supply: Supply) {
     close();
   } catch (err: any) {
     panelError.value = err?.message ?? "No se pudo guardar";
+  } finally {
+    saving.value = false;
+  }
+}
+
+// --- Produccion ---
+// Al pulsar ×1/×2 se rellena la cantidad: la clave fuerza a QtyInput a mostrar el valor nuevo.
+const qtyKey = ref(0);
+function setBatches(supply: Supply, n: number) {
+  const prep = prepFor(supply.id);
+  if (!prep) return;
+  qty.value = prep.yieldQty * n;
+  qtyKey.value++;
+}
+// Lo que se va a gastar de cada ingrediente (con el stock actual, para ver si falta algo).
+const productionPreview = computed(() => {
+  const prep = openId.value && mode.value === "producir" ? prepFor(openId.value) : null;
+  if (!prep || !qty.value || qty.value <= 0) return [];
+  const factor = qty.value / prep.yieldQty;
+  return prep.lines.map((l) => {
+    const current = supplies.value.find((s) => s.id === l.supply.id) ?? l.supply;
+    const used = Math.round(l.qty * factor * 100) / 100;
+    return { supply: current, qty: used, short: used > current.stock };
+  });
+});
+
+const { mutate: recordProduction } = useMutation(RECORD_PRODUCTION);
+async function saveProduction(supply: Supply) {
+  if (!qty.value || qty.value <= 0) return;
+  saving.value = true;
+  panelError.value = "";
+  try {
+    await recordProduction({ supplyId: supply.id, qty: qty.value, note: note.value.trim() || null });
+    close();
+  } catch (err: any) {
+    panelError.value = err?.message ?? "No se pudo registrar la producción";
   } finally {
     saving.value = false;
   }
@@ -323,7 +433,10 @@ async function loadMovements(supply: Supply, more: boolean) {
 </script>
 
 <style scoped>
-.toolbar { display: flex; gap: 8px; margin-bottom: 14px; }
+.toolbar { display: flex; gap: 8px 14px; margin-bottom: 14px; align-items: center; flex-wrap: wrap; }
+.toolbar .search { flex: 1 1 220px; width: auto; }
+.no-price { color: #e0b252; }
+.no-price-filter { display: flex; align-items: center; gap: 8px; font-size: 14px; white-space: nowrap; }
 .search, .field input {
   width: 100%;
   min-width: 0;
@@ -374,6 +487,18 @@ async function loadMovements(supply: Supply, more: boolean) {
 .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .button.small { padding: 6px 10px; font-size: 13px; min-height: 36px; }
 
+.produce-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.preview { list-style: none; padding: 0; margin: 0; font-size: 14px; display: flex; flex-direction: column; gap: 2px; }
+.preview li.short { color: var(--danger); }
+.note-input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--field-border);
+  font-size: 15px;
+  font-family: inherit;
+}
 .panel { flex-basis: 100%; display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 4px 0; }
 .movements { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .movements li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 10px; font-size: 14px; }

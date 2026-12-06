@@ -22,6 +22,8 @@
     <EmptyState v-else-if="categories.length && onlyMissing && !missingCount" :icon="ClipboardCheck" title="No hay ningún producto sin receta" />
     <EmptyState v-else-if="categories.length && !groups.length" :icon="SearchX" title="Ningún producto coincide" />
 
+    <InventoryPreparations v-if="supplies.length" :supplies="supplies" />
+
     <!-- Cada grupo empieza plegado -->
     <CollapsibleGroup
       v-for="group in groups"
@@ -54,6 +56,16 @@
               <span v-if="recipeFor(item.id)" class="muted summary">{{ summary(recipeFor(item.id)!) }}</span>
               <span v-else class="missing">Sin receta</span>
             </span>
+            <template v-if="recipeFor(item.id) && editingId !== item.id">
+              <FoodCostChip
+                v-if="savedCost(item.id)!.cents > 0"
+                :pct="foodCostPct(savedCost(item.id)!.cents, item.priceCents)"
+                :incomplete="savedCost(item.id)!.missing.length > 0"
+                class="head-cost"
+                :class="{ incomplete: savedCost(item.id)!.missing.length }"
+              />
+              <FoodCostChip v-else :pct="null" class="head-cost" />
+            </template>
           </button>
           <!-- Cerrar el editor sin guardar -->
           <button
@@ -90,9 +102,23 @@
                 aria-label="Cantidad por unidad"
               />
               <span v-else class="line-qty" />
+              <span class="line-cost muted">{{ lineCostText(line) }}</span>
               <button class="remove" type="button" :aria-label="`Quitar ingrediente ${index + 1}`" @click="draft.splice(index, 1)">×</button>
             </div>
             <button class="button secondary small add-line" type="button" @click="addLine">+ Ingrediente</button>
+
+            <!-- Coste con lo que hay en el editor (sin guardar): se ve al cambiar una cantidad -->
+            <p v-if="draftCost.cents > 0 || draftCost.missing.length" class="cost-summary">
+              <FoodCostChip :pct="foodCostPct(draftCost.cents, item.priceCents)" :incomplete="draftCost.missing.length > 0" />
+              <span>
+                Coste <strong>{{ formatCop(draftCost.cents) }}</strong>
+                <template v-if="item.priceCents > 0"> de {{ formatCop(item.priceCents) }} · margen {{ formatCop(item.priceCents - draftCost.cents) }}</template>
+                <template v-if="draftCost.takeawayCents > 0"> · para llevar +{{ formatCop(draftCost.takeawayCents) }}</template>
+              </span>
+            </p>
+            <p v-if="draftCost.missing.length" class="muted cost-missing">
+              Sin precio (el coste se queda corto): {{ draftCost.missing.join(", ") }}. Ponlo en «Stock» → Editar.
+            </p>
 
             <p v-if="error" class="error">{{ error }}</p>
             <div class="actions">
@@ -114,6 +140,8 @@
 import EmptyState from "~/components/EmptyState.vue";
 import { ClipboardCheck, ClipboardX, CupSoda, SearchX, X } from "lucide-vue-next";
 import {
+  foodCostPct,
+  formatCop,
   formatQty,
   RECIPE_MENU_QUERY,
   RECIPES_QUERY,
@@ -123,14 +151,16 @@ import {
   type Supply,
 } from "~/composables/useInventory";
 import QtyInput from "~/components/QtyInput.vue";
+import FoodCostChip from "~/components/FoodCostChip.vue";
 import CollapsibleGroup from "~/components/CollapsibleGroup.vue";
 import InventoryOptionSupplies from "~/components/InventoryOptionSupplies.vue";
+import InventoryPreparations from "~/components/InventoryPreparations.vue";
 import { fuzzyScore } from "~/composables/useFuzzySearch";
 
 interface RecipeMenuCategory {
   id: string;
   name: string;
-  items: { id: string; name: string; available: boolean }[];
+  items: { id: string; name: string; available: boolean; priceCents: number }[];
 }
 
 const { result: menuResult, loading } = useQuery<{ menu: RecipeMenuCategory[] }>(RECIPE_MENU_QUERY, null, () => ({
@@ -157,6 +187,40 @@ function summary(recipe: Recipe) {
   return recipe.lines
     .map((l) => `${formatQty(l.qty, l.supply.unit)} ${l.supply.name}${l.onlyTakeaway ? " (llevar)" : ""}`)
     .join(" · ");
+}
+
+// --- Coste (precio de referencia de cada insumo; en una elaboracion, el de sus ingredientes) ---
+interface CostLine {
+  supplyId: string;
+  qty: number | null;
+  onlyTakeaway: boolean;
+}
+function costOf(lines: CostLine[]) {
+  let cents = 0;
+  let takeawayCents = 0;
+  const missing: string[] = [];
+  for (const line of lines) {
+    const supply = supplyById(line.supplyId);
+    if (!supply || line.qty == null) continue;
+    if (supply.unitCostCents == null) {
+      if (!missing.includes(supply.name)) missing.push(supply.name);
+      continue;
+    }
+    if (line.onlyTakeaway) takeawayCents += supply.unitCostCents * line.qty;
+    else cents += supply.unitCostCents * line.qty;
+  }
+  return { cents, takeawayCents, missing };
+}
+function savedCost(menuItemId: string) {
+  const recipe = recipeFor(menuItemId);
+  if (!recipe) return null;
+  return costOf(recipe.lines.map((l) => ({ supplyId: l.supply.id, qty: l.qty, onlyTakeaway: l.onlyTakeaway })));
+}
+function lineCostText(line: CostLine) {
+  const supply = supplyById(line.supplyId);
+  if (!supply || line.qty == null) return "";
+  if (supply.unitCostCents == null) return "sin precio";
+  return formatCop(supply.unitCostCents * line.qty);
 }
 
 const search = ref("");
@@ -229,6 +293,8 @@ function startEdit(menuItemId: string) {
 function addLine() {
   draft.value.push({ key: nextKey++, supplyId: "", qty: null, onlyTakeaway: false });
 }
+
+const draftCost = computed(() => costOf(draft.value));
 
 const canSave = computed(() => draft.value.every((l) => l.supplyId && l.qty !== null && l.qty > 0));
 
@@ -316,7 +382,7 @@ async function save(menuItemId: string, removeRecipe = false) {
 .editor { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
 .line {
   display: grid;
-  grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1.4fr) minmax(0, 1fr) 72px auto;
   gap: 8px;
   align-items: center;
 }
@@ -325,7 +391,13 @@ async function save(menuItemId: string, removeRecipe = false) {
   .line { grid-template-columns: auto minmax(0, 1fr) auto; }
   .line select { grid-column: 2 / -1; }
   .line .line-qty { grid-column: 1 / 3; }
+  .line .line-cost { grid-column: 1 / -1; order: 5; text-align: left; padding-left: 44px; margin-top: -4px; }
 }
+.line-cost { font-size: 13px; text-align: right; white-space: nowrap; }
+.head-cost { margin-left: auto; }
+.head-cost.incomplete { opacity: 0.7; }
+.cost-summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 0; font-size: 14.5px; }
+.cost-missing { margin: 0; font-size: 13px; }
 .line select {
   width: 100%;
   min-width: 0;

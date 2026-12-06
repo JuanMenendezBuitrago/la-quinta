@@ -3,7 +3,7 @@ import { logSubscriptionError } from "./useSubscriptionErrorLog";
 import type { Ref } from "vue";
 
 export type SupplyUnit = "g" | "ml" | "ud";
-export type StockReason = "compra" | "consumo" | "merma" | "conteo" | "ajuste";
+export type StockReason = "compra" | "consumo" | "merma" | "conteo" | "ajuste" | "produccion";
 
 export interface Supply {
   id: string;
@@ -14,6 +14,12 @@ export interface Supply {
   stock: number;
   low: boolean;
   active: boolean;
+  /** Solo Gestion (null para Barra o sin precio): precio de referencia del paquete y lo que trae. */
+  packPriceCents: number | null;
+  packQty: number | null;
+  /** COP por unidad base (g, ml, ud); en una elaboracion, el de sus ingredientes. */
+  unitCostCents: number | null;
+  priceUpdatedAt: string | null;
 }
 
 export interface StockMovement {
@@ -38,12 +44,27 @@ export interface Recipe {
   lines: RecipeLine[];
 }
 
+export interface PreparationLine {
+  supply: Supply;
+  qty: number;
+}
+
+/** Elaboracion (guacamole...): receta de una tanda que da yieldQty del insumo. */
+export interface Preparation {
+  supply: Supply;
+  yieldQty: number;
+  lines: PreparationLine[];
+}
+
 /** Datos editables de un insumo (alta y edicion). minStock null mientras no sea un numero. */
 export interface SupplyForm {
   name: string;
   unit: SupplyUnit;
   category: string;
   minStock: number | null;
+  /** Precio de referencia: los dos o ninguno (null). */
+  packPriceCents: number | null;
+  packQty: number | null;
 }
 
 export interface SupplyAlert {
@@ -54,7 +75,7 @@ export interface SupplyAlert {
   unit: SupplyUnit;
 }
 
-const SUPPLY_FIELDS = `id name unit category minStock stock low active`;
+const SUPPLY_FIELDS = `id name unit category minStock stock low active packPriceCents packQty unitCostCents priceUpdatedAt`;
 
 // Siempre con los inactivos (y se filtran en la web): asi todas las pantallas comparten la misma
 // entrada de la cache de Apollo, y lo que devuelve cada mutacion (Supply con id) la actualiza sola.
@@ -87,7 +108,7 @@ export const RECIPE_MENU_QUERY = gql`
     menu {
       id
       name
-      items(includeUnavailable: true) { id name available }
+      items(includeUnavailable: true) { id name available priceCents }
     }
   }
 `;
@@ -136,6 +157,26 @@ export const SET_RECIPE = gql`
   }
 `;
 
+export const PREPARATIONS_QUERY = gql`
+  query Preparations {
+    preparations {
+      supply { ${SUPPLY_FIELDS} }
+      yieldQty
+      lines { supply { ${SUPPLY_FIELDS} } qty }
+    }
+  }
+`;
+export const SET_PREPARATION = gql`
+  mutation SetPreparation($supplyId: ID!, $yieldQty: Float!, $lines: [PreparationLineInput!]!) {
+    setPreparation(supplyId: $supplyId, yieldQty: $yieldQty, lines: $lines) { yieldQty }
+  }
+`;
+export const RECORD_PRODUCTION = gql`
+  mutation RecordProduction($supplyId: ID!, $qty: Float!, $note: String) {
+    recordProduction(supplyId: $supplyId, qty: $qty, note: $note) { ${SUPPLY_FIELDS} }
+  }
+`;
+
 const INVENTORY_ALERTS = gql`
   subscription InventoryAlerts {
     inventoryAlerts { supplyId name stock minStock unit }
@@ -150,6 +191,7 @@ export const REASON_LABELS: Record<StockReason, string> = {
   merma: "Merma",
   conteo: "Conteo",
   ajuste: "Ajuste",
+  produccion: "Producción",
 };
 
 /** Unidades en que se puede teclear una cantidad: 5 kg es mas facil que 5000 g. */
@@ -230,7 +272,60 @@ export const SET_OPTION_SUPPLY = gql`
  * Vista abierta del inventario (stock, compra, conteo, recetas). Compartida para que la barra
  * inferior pueda abrir la lista de la compra directamente y marcarla como actual.
  */
-export type InventoryView = "stock" | "compra" | "conteo" | "recetas";
+export type InventoryView = "stock" | "compra" | "conteo" | "recetas" | "costes";
 export function useInventoryView() {
   return useState<InventoryView>("lq-inventory-view", () => "stock");
+}
+
+// --- Costes (solo Gestion) ---
+
+/** Coste de materia prima de un producto (ver productCosts en la API). */
+export interface ProductCost {
+  menuItemId: string;
+  name: string;
+  categoryId: string;
+  categoryName: string;
+  priceCents: number;
+  available: boolean;
+  onlyInCombos: boolean;
+  isCombo: boolean;
+  hasRecipe: boolean;
+  costCents: number | null;
+  costMinCents: number | null;
+  takeawayExtraCents: number;
+  separatePriceCents: number | null;
+  missing: string[];
+}
+
+export const PRODUCT_COSTS_QUERY = gql`
+  query ProductCosts {
+    productCosts {
+      menuItemId name categoryId categoryName priceCents available onlyInCombos isCombo hasRecipe
+      costCents costMinCents takeawayExtraCents separatePriceCents missing
+    }
+  }
+`;
+
+/** Food cost (coste / precio): hasta 30 % bien, hasta 40 % vigilar, mas, caro de hacer. */
+export const FOOD_COST_OK = 30;
+export const FOOD_COST_WARN = 40;
+
+export function foodCostPct(costCents: number | null | undefined, priceCents: number) {
+  if (costCents == null || priceCents <= 0) return null;
+  return (costCents / priceCents) * 100;
+}
+
+export function foodCostLevel(pct: number | null) {
+  if (pct == null) return "none";
+  return pct <= FOOD_COST_OK ? "ok" : pct <= FOOD_COST_WARN ? "warn" : "high";
+}
+
+export function formatCop(value: number) {
+  return Math.round(value).toLocaleString("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
+}
+
+/** Coste por unidad base: "45 $/g" (con decimales si es menos de 10, p. ej. 4,36 $/ml). */
+export function formatUnitCost(value: number, unit: SupplyUnit) {
+  const digits = value < 10 ? 2 : value < 100 ? 1 : 0;
+  return `${value.toLocaleString("es-CO", { maximumFractionDigits: digits })} $/${unit}`;
 }
