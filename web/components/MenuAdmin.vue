@@ -115,36 +115,52 @@
         <button type="button" class="close" aria-label="Cerrar" :disabled="saving" @click="cancelForm">×</button>
       </div>
 
-      <label class="field">
-        <span class="muted">Categoría</span>
-        <select v-model="form.categoryId" required>
-          <option v-for="category in categories" :key="category.id" :value="category.id">
-            {{ category.name }}
-          </option>
-        </select>
-      </label>
+      <!-- Imagen a la izquierda de los datos principales (en movil, encima) -->
+      <div class="item-top">
+        <div class="item-image">
+          <img v-if="form.imageUrl" :src="resolveImageUrl(form.imageUrl) ?? undefined" alt="" class="image-preview" />
+          <div v-else class="image-placeholder" aria-hidden="true"><ImageOff :size="28" :stroke-width="1.5" /></div>
+          <label class="button secondary upload-button" :class="{ disabled: uploading }">
+            <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="visually-hidden" :disabled="uploading" @change="handleImageUpload" />
+            {{ uploading ? "Subiendo…" : form.imageUrl ? "Cambiar foto" : "Subir foto" }}
+          </label>
+          <!-- text, no url: al subir un archivo queda una ruta relativa (/uploads/…), que type="url" rechaza -->
+          <input v-model="form.imageUrl" type="text" inputmode="url" placeholder="o pega una URL" aria-label="URL de la imagen" class="image-url" />
+          <span v-if="uploadError" class="muted" style="color: var(--danger)">{{ uploadError }}</span>
+        </div>
+        <div class="item-fields">
+        <label class="field">
+          <span class="muted">Categoría</span>
+          <select v-model="form.categoryId" required>
+            <option v-for="category in categories" :key="category.id" :value="category.id">
+              {{ category.name }}
+            </option>
+          </select>
+        </label>
 
-      <label class="field">
-        <span class="muted">Nombre</span>
-        <input v-model="form.name" type="text" required maxlength="120" />
-      </label>
+        <label class="field">
+          <span class="muted">Nombre</span>
+          <input v-model="form.name" type="text" required maxlength="120" />
+        </label>
 
-      <label class="field">
-        <span class="muted">Descripción</span>
-        <textarea v-model="form.description" rows="2" maxlength="400"></textarea>
-      </label>
+        <label class="field">
+          <span class="muted">Descripción</span>
+          <textarea v-model="form.description" rows="2" maxlength="400"></textarea>
+        </label>
 
-      <label class="field">
-        <span class="muted">Precio (COP)</span>
-        <input v-model.number="form.priceCents" type="number" min="0" step="100" required />
-        <!-- Coste de materia prima (receta x precio de los insumos), para decidir el precio -->
-        <span v-if="editCost?.hasRecipe && editCost.costCents != null" class="muted price-cost">
-          <FoodCostChip :pct="foodCostPct(editCost.costCents, form.priceCents)" :incomplete="editCost.missing.length > 0" />
-          Coste {{ formatPrice(Math.round(editCost.costCents)) }} · margen {{ formatPrice(Math.round(form.priceCents - editCost.costCents)) }}
-          <template v-if="editCost.missing.length"> · incompleto (insumos sin precio)</template>
-        </span>
-        <span v-else-if="editCost && !editCost.hasRecipe" class="muted price-cost">Sin receta: no se puede calcular el coste (Inventario → Recetas).</span>
-      </label>
+        <label class="field">
+          <span class="muted">Precio (COP)</span>
+          <input v-model.number="form.priceCents" type="number" min="0" step="100" required />
+          <!-- Coste de materia prima (receta x precio de los insumos), para decidir el precio -->
+          <span v-if="editCost?.hasRecipe && editCost.costCents != null" class="muted price-cost">
+            <FoodCostChip :pct="foodCostPct(editCost.costCents, form.priceCents)" :incomplete="editCost.missing.length > 0" />
+            Coste {{ formatPrice(Math.round(editCost.costCents)) }} · margen {{ formatPrice(Math.round(form.priceCents - editCost.costCents)) }}
+            <template v-if="editCost.missing.length"> · incompleto (insumos sin precio)</template>
+          </span>
+          <span v-else-if="editCost && !editCost.hasRecipe" class="muted price-cost">Sin receta: no se puede calcular el coste (Inventario → Recetas).</span>
+        </label>
+        </div>
+      </div>
 
       <!-- Combo de precio cerrado: lo que lleva, fijo o para elegir uno al pedir -->
       <div class="field combo-field">
@@ -200,16 +216,6 @@
         </template>
       </div>
 
-      <label class="field">
-        <span class="muted">Imagen</span>
-        <!-- text, no url: al subir un archivo queda una ruta relativa (/uploads/…), que type="url" rechaza -->
-        <input v-model="form.imageUrl" type="text" inputmode="url" placeholder="https://… (o sube un archivo)" />
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" :disabled="uploading" @change="handleImageUpload" />
-        <span v-if="uploading" class="muted">Subiendo imagen…</span>
-        <span v-if="uploadError" class="muted" style="color: var(--danger)">{{ uploadError }}</span>
-        <img v-if="form.imageUrl" :src="resolveImageUrl(form.imageUrl) ?? undefined" alt="" class="image-preview" />
-      </label>
-
       <!-- Combo: lo que se elige al pedirlo son las personalizaciones de sus partes (la Leche del
            Capuccino), que se muestran aqui; las propias del combo quedan plegadas. -->
       <div v-if="form.isCombo" class="field">
@@ -229,10 +235,11 @@
         <span class="muted">Al pedir el combo se eligen como en cada producto. Para cambiarlas, edita el producto.</span>
       </div>
 
-      <component :is="form.isCombo ? 'details' : 'div'" v-if="groups.length" class="field" :open="form.isCombo ? form.modifiers.length > 0 : undefined">
-        <component :is="form.isCombo ? 'summary' : 'span'" class="muted">
-          {{ form.isCombo ? `Personalizaciones propias del combo (${form.modifiers.length})` : "Personalizaciones" }}
-        </component>
+      <!-- Plegadas por defecto: la lista de grupos es larga y casi siempre se deja igual -->
+      <details v-if="groups.length" class="field modifiers-details">
+        <summary class="muted">
+          {{ form.isCombo ? "Personalizaciones propias del combo" : "Personalizaciones" }} ({{ form.modifiers.length }})
+        </summary>
         <div v-for="group in groups" :key="group.id" class="modifier-row">
           <label class="field-inline">
             <input
@@ -256,7 +263,7 @@
           </select>
         </div>
         <span class="muted">La opción "normal" es la de la receta: se sirve si no piden otra y no suma suplemento aparte del suyo. En las opcionales suele ser "ninguna".</span>
-      </component>
+      </details>
 
       <label class="field-inline">
         <input v-model="form.available" type="checkbox" role="switch" />
@@ -386,7 +393,7 @@ import { foodCostPct, PRODUCT_COSTS_QUERY, type ProductCost } from "~/composable
 import MobileTabs from "~/components/MobileTabs.vue";
 import EmptyState from "~/components/EmptyState.vue";
 import CollapsibleGroup from "~/components/CollapsibleGroup.vue";
-import { GripVertical, PackageOpen, Pencil, SlidersHorizontal, Trash2, X } from "lucide-vue-next";
+import { GripVertical, ImageOff, PackageOpen, Pencil, SlidersHorizontal, Trash2, X } from "lucide-vue-next";
 import { gql } from "graphql-tag";
 
 interface ModifierOptionAdmin {
@@ -1122,12 +1129,27 @@ function formatPrice(priceCents: number) {
 .item-form { display: flex; flex-direction: column; gap: 10px; }
 .part-mods { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .part-mods-empty { margin: 0; font-size: 14px; }
-details.field > summary { cursor: pointer; }
-details.field[open] > summary { margin-bottom: 4px; }
 .price-cost { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; margin-top: 2px; }
 .item-dialog { width: min(640px, calc(100vw - 32px)); }
 .field { display: flex; flex-direction: column; gap: 4px; }
-.image-preview { width: 96px; height: 96px; object-fit: cover; border-radius: 8px; margin-top: 4px; }
+.item-top { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; align-items: start; }
+.item-image { display: flex; flex-direction: column; gap: 8px; }
+.item-fields { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.image-preview, .image-placeholder { width: 150px; height: 150px; border-radius: 10px; }
+.image-preview { object-fit: cover; }
+.image-placeholder { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--field-border); color: var(--text-muted); }
+.upload-button { position: relative; justify-content: center; text-align: center; cursor: pointer; padding: 8px 10px; font-size: 14px; }
+.upload-button.disabled { opacity: 0.6; pointer-events: none; }
+.image-url { width: 100%; min-width: 0; padding: 6px 8px; font-size: 13px; border-radius: 8px; border: 1px solid var(--field-border); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.modifiers-details > summary { cursor: pointer; }
+.modifiers-details[open] > summary { margin-bottom: 6px; }
+/* Movil: la imagen encima, pequeña, con sus botones al lado */
+@media (max-width: 520px) {
+  .item-top { grid-template-columns: minmax(0, 1fr); }
+  .item-image { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; }
+  .item-image > .image-preview, .item-image > .image-placeholder { width: 96px; height: 96px; grid-row: span 3; }
+}
 .field-inline { display: flex; align-items: center; gap: 8px; }
 .form-actions { display: flex; gap: 8px; margin-top: 4px; }
 

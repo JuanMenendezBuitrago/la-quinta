@@ -178,6 +178,7 @@ import {
   formatCop,
   formatQty,
   formatUnitCost,
+  preparationCost,
   REASON_LABELS,
   PREPARATIONS_QUERY,
   RECORD_ENTRY,
@@ -204,7 +205,11 @@ const { result, loading, refetch } = useQuery<{ supplies: Supply[] }>(SUPPLIES_Q
   fetchPolicy: "cache-and-network",
 }));
 const supplies = computed(() => result.value?.supplies ?? []);
-const categories = computed(() => [...new Set(supplies.value.map((s) => s.category).filter(Boolean))].sort());
+// Sugerencias de categoria: las que ya se usan mas estas, aunque aun no tengan ningun insumo.
+const SUGGESTED_CATEGORIES = ["Condimentos y aliños", "Elaboraciones"];
+const categories = computed(() =>
+  [...new Set([...supplies.value.map((s) => s.category).filter(Boolean), ...SUGGESTED_CATEGORIES])].sort((a, b) => a.localeCompare(b, "es"))
+);
 
 function normalize(text: string) {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -251,15 +256,7 @@ function prepFor(supplyId: string) {
 // Coste de una elaboracion con su receta por tanda (con los precios actuales de los ingredientes).
 function prepCost(supply: Supply) {
   const prep = prepFor(supply.id);
-  if (!prep) return null;
-  const lines = prep.lines.map((l) => {
-    const current = supplies.value.find((s) => s.id === l.supply.id) ?? l.supply;
-    const unitCost = current.unitCostCents;
-    return { name: current.name, unit: current.unit, qty: l.qty, cost: unitCost == null ? null : unitCost * l.qty };
-  });
-  const complete = lines.every((l) => l.cost != null);
-  const total = lines.reduce((sum, l) => sum + (l.cost ?? 0), 0);
-  return { lines, total, yieldQty: prep.yieldQty, unitCost: complete && prep.yieldQty > 0 ? total / prep.yieldQty : null };
+  return prep ? preparationCost(prep, supplies.value) : null;
 }
 
 // «Editar receta»: a Recetas, con esta elaboracion abierta (ver InventoryPreparations).

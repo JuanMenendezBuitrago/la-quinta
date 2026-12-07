@@ -34,6 +34,32 @@
     <p v-else-if="error" class="error">No se pudieron calcular los costes.</p>
     <EmptyState v-else-if="costs.length && !groups.length" :icon="SearchX" title="Ningún producto coincide" />
 
+    <!-- Elaboraciones (guacamole...): no se venden, pero su coste entra en los productos que las llevan -->
+    <section v-if="prepRows.length && !search.trim()" class="group">
+      <h3>Elaboraciones</h3>
+      <ul class="cost-list">
+        <li v-for="r in prepRows" :key="r.id" class="cost-row prep-row">
+          <div class="cost-main">
+            <span class="cost-name">{{ r.name }}</span>
+            <span class="cost-figures">
+              <template v-if="r.cost.unitCost != null">
+                <strong>{{ formatUnitCost(r.cost.unitCost, r.unit) }}</strong>
+                <span class="muted">· {{ formatCop(r.cost.total) }} por tanda de {{ formatQty(r.cost.yieldQty, r.unit) }}</span>
+              </template>
+              <span v-else class="incomplete">Sin calcular, falta precio: {{ r.cost.missing.join(", ") }}</span>
+            </span>
+            <!-- De mas a menos caro: lo que mas pesa en el coste -->
+            <span class="muted small">
+              <template v-for="(l, k) in r.sortedLines" :key="l.id">{{ k ? " · " : "" }}{{ l.name }}
+                <template v-if="l.cost != null">{{ formatCop(l.cost) }}<template v-if="r.cost.total > 0 && r.cost.unitCost != null"> ({{ Math.round((l.cost / r.cost.total) * 100) }} %)</template></template>
+                <span v-else class="incomplete">sin precio</span></template>
+            </span>
+          </div>
+        </li>
+      </ul>
+      <p class="muted small prep-hint">El coste por tanda se reparte entre lo que sale de ella. Se editan en Recetas → Elaboraciones.</p>
+    </section>
+
     <section v-for="group in groups" :key="group.id" class="group">
       <h3 v-if="group.name">{{ group.name }}</h3>
       <ul class="cost-list">
@@ -77,9 +103,14 @@ import {
   FOOD_COST_WARN,
   foodCostPct,
   formatCop,
+  formatQty,
+  formatUnitCost,
+  preparationCost,
+  PREPARATIONS_QUERY,
   PRODUCT_COSTS_QUERY,
   SUPPLIES_QUERY,
   useInventoryView,
+  type Preparation,
   type ProductCost,
   type Supply,
 } from "~/composables/useInventory";
@@ -92,6 +123,25 @@ const { result: suppliesResult } = useQuery<{ supplies: Supply[] }>(SUPPLIES_QUE
   fetchPolicy: "cache-and-network",
 }));
 const costs = computed(() => result.value?.productCosts ?? []);
+
+const { result: prepResult } = useQuery<{ preparations: Preparation[] }>(PREPARATIONS_QUERY, null, () => ({
+  fetchPolicy: "cache-and-network",
+}));
+const prepRows = computed(() => {
+  const supplies = suppliesResult.value?.supplies ?? [];
+  return [...(prepResult.value?.preparations ?? [])]
+    .sort((a, b) => a.supply.name.localeCompare(b.supply.name, "es"))
+    .map((p) => {
+      const cost = preparationCost(p, supplies);
+      return {
+        id: p.supply.id,
+        name: p.supply.name,
+        unit: p.supply.unit,
+        cost,
+        sortedLines: [...cost.lines].sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1)),
+      };
+    });
+});
 
 const withRecipeCount = computed(() => costs.value.filter((c) => c.hasRecipe).length);
 const completeCount = computed(() => costs.value.filter((c) => c.hasRecipe && !c.missing.length).length);
@@ -171,4 +221,5 @@ const groups = computed(() => {
 .incomplete { color: #e0b252; }
 .inline-icon { vertical-align: -2px; color: var(--accent); }
 .error { color: var(--danger); }
+.prep-hint { margin: 6px 0 0; }
 </style>

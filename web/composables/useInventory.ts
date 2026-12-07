@@ -331,3 +331,19 @@ export function formatUnitCost(value: number, unit: SupplyUnit) {
   const digits = value < 10 ? 2 : value < 100 ? 1 : 0;
   return `${value.toLocaleString("es-CO", { maximumFractionDigits: digits })} $/${unit}`;
 }
+
+/**
+ * Coste de una elaboracion con su receta por tanda y los precios actuales de sus ingredientes
+ * (`supplies`, para no depender de los que vinieran dentro de la elaboracion). unitCost null si a
+ * algun ingrediente le falta el precio.
+ */
+export function preparationCost(prep: Preparation, supplies: Supply[]) {
+  const lines = prep.lines.map((l) => {
+    const current = supplies.find((s) => s.id === l.supply.id) ?? l.supply;
+    const unitCost = current.unitCostCents;
+    return { id: current.id, name: current.name, unit: current.unit, qty: l.qty, cost: unitCost == null ? null : unitCost * l.qty };
+  });
+  const missing = lines.filter((l) => l.cost == null).map((l) => l.name);
+  const total = lines.reduce((sum, l) => sum + (l.cost ?? 0), 0);
+  return { lines, total, missing, yieldQty: prep.yieldQty, unitCost: !missing.length && prep.yieldQty > 0 ? total / prep.yieldQty : null };
+}
