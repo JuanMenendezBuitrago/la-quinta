@@ -55,7 +55,8 @@
           <div class="row-actions">
             <template v-if="supply.active">
               <button v-if="prepFor(supply.id)" type="button" class="button secondary small" @click="toggle(supply, 'producir')">Producir</button>
-              <button type="button" class="button secondary small" @click="toggle(supply, 'entrada')">Entrada</button>
+              <!-- Una elaboracion no se compra: se produce -->
+              <button v-if="!prepFor(supply.id)" type="button" class="button secondary small" @click="toggle(supply, 'entrada')">Entrada</button>
               <button type="button" class="button secondary small" @click="toggle(supply, 'merma')">Merma</button>
               <button type="button" class="button secondary small" @click="toggle(supply, 'ajuste')">Ajuste</button>
             </template>
@@ -110,7 +111,25 @@
 
           <!-- Editar (gestion) -->
           <form v-else-if="openId === supply.id && mode === 'editar'" class="panel" @submit.prevent="saveEdit(supply)">
-            <SupplyFields v-model="form" :categories="categories" :price-updated-at="supply.priceUpdatedAt" />
+            <SupplyFields v-model="form" :categories="categories" :price-updated-at="supply.priceUpdatedAt" :hide-price="!!prepFor(supply.id)" />
+            <!-- Elaboracion: no se compra, su coste sale de su receta por tanda -->
+            <div v-if="prepCost(supply)" class="prep-cost">
+              <p>
+                <template v-if="prepCost(supply)!.unitCost != null">
+                  Coste: <strong>{{ formatUnitCost(prepCost(supply)!.unitCost!, supply.unit) }}</strong>, calculado con su receta
+                  ({{ formatCop(prepCost(supply)!.total) }} por tanda de {{ formatQty(prepCost(supply)!.yieldQty, supply.unit) }}).
+                </template>
+                <template v-else>Coste: <strong>sin calcular</strong>, a algún ingrediente le falta el precio.</template>
+              </p>
+              <ul class="muted prep-cost-lines">
+                <li v-for="l in prepCost(supply)!.lines" :key="l.name">
+                  {{ formatQty(l.qty, l.unit) }} {{ l.name }} ·
+                  <span v-if="l.cost != null">{{ formatCop(l.cost) }}</span>
+                  <button v-else type="button" class="link-button no-price" @click="showNoPrice">sin precio</button>
+                </li>
+              </ul>
+              <button type="button" class="link-button" @click="editRecipe(supply.id)">Editar receta</button>
+            </div>
             <p v-if="panelError" class="error">{{ panelError }}</p>
             <div class="actions">
               <button class="button" type="submit" :disabled="saving">{{ saving ? "Guardando…" : "Guardar" }}</button>
@@ -156,6 +175,7 @@ import {
   CREATE_SUPPLY,
   DELETE_SUPPLY,
   formatDelta,
+  formatCop,
   formatQty,
   formatUnitCost,
   REASON_LABELS,
@@ -167,6 +187,7 @@ import {
   SUPPLIES_QUERY,
   SUPPLY_MOVEMENTS_QUERY,
   UPDATE_SUPPLY,
+  useInventoryView,
   type Preparation,
   type StockMovement,
   type Supply,
@@ -225,6 +246,33 @@ const { result: prepResult } = useQuery<{ preparations: Preparation[] }>(PREPARA
 }));
 function prepFor(supplyId: string) {
   return prepResult.value?.preparations.find((p) => p.supply.id === supplyId) ?? null;
+}
+
+// Coste de una elaboracion con su receta por tanda (con los precios actuales de los ingredientes).
+function prepCost(supply: Supply) {
+  const prep = prepFor(supply.id);
+  if (!prep) return null;
+  const lines = prep.lines.map((l) => {
+    const current = supplies.value.find((s) => s.id === l.supply.id) ?? l.supply;
+    const unitCost = current.unitCostCents;
+    return { name: current.name, unit: current.unit, qty: l.qty, cost: unitCost == null ? null : unitCost * l.qty };
+  });
+  const complete = lines.every((l) => l.cost != null);
+  const total = lines.reduce((sum, l) => sum + (l.cost ?? 0), 0);
+  return { lines, total, yieldQty: prep.yieldQty, unitCost: complete && prep.yieldQty > 0 ? total / prep.yieldQty : null };
+}
+
+// «Editar receta»: a Recetas, con esta elaboracion abierta (ver InventoryPreparations).
+const activeView = useInventoryView();
+const editPreparation = useState("lq-edit-preparation", () => "");
+function editRecipe(supplyId: string) {
+  editPreparation.value = supplyId;
+  activeView.value = "recetas";
+}
+function showNoPrice() {
+  close();
+  onlyNoPrice.value = true;
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
 // --- Alta ---
@@ -434,6 +482,11 @@ async function loadMovements(supply: Supply, more: boolean) {
 
 <style scoped>
 .toolbar { display: flex; gap: 8px 14px; margin-bottom: 14px; align-items: center; flex-wrap: wrap; }
+.prep-cost { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 10px; font-size: 14px; }
+.prep-cost p { margin: 0; }
+.prep-cost-lines { margin: 0; padding-left: 18px; font-size: 13.5px; }
+.link-button { align-self: flex-start; border: none; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.link-button.no-price { color: #e0b252; }
 .toolbar .search { flex: 1 1 220px; width: auto; }
 .no-price { color: #e0b252; }
 .no-price-filter { display: flex; align-items: center; gap: 8px; font-size: 14px; white-space: nowrap; }

@@ -28,7 +28,9 @@
       <span class="muted">Avisar cuando queden (mínimo)</span>
       <QtyInput :key="modelValue.unit" :model-value="modelValue.minStock" :unit="modelValue.unit" aria-label="Stock mínimo" @update:model-value="set('minStock', $event)" />
     </label>
-    <!-- Precio de referencia, para el coste de las recetas: lo que cuesta un paquete y lo que trae -->
+    <!-- Precio de referencia, para el coste de las recetas: lo que cuesta un paquete y lo que trae.
+         En una elaboracion no: su coste sale de sus ingredientes (el padre lo muestra). -->
+    <template v-if="!hidePrice">
     <label class="field">
       <span class="muted">Precio de compra (COP, opcional)</span>
       <input
@@ -57,6 +59,7 @@
       <template v-if="unitCost != null">= {{ formatUnitCost(unitCost, modelValue.unit) }}<template v-if="updatedText"> · actualizado {{ updatedText }}</template></template>
       <template v-else>Pon el precio de un paquete y lo que trae (p. ej. 45.000 por 1 kg) para calcular el coste de las recetas.</template>
     </p>
+    </template>
   </div>
 </template>
 
@@ -64,7 +67,7 @@
 import { formatUnitCost, UNIT_LABELS, type SupplyForm, type SupplyUnit } from "~/composables/useInventory";
 import QtyInput from "~/components/QtyInput.vue";
 
-const props = defineProps<{ modelValue: SupplyForm; categories: string[]; priceUpdatedAt?: string | null }>();
+const props = defineProps<{ modelValue: SupplyForm; categories: string[]; priceUpdatedAt?: string | null; hidePrice?: boolean }>();
 const emit = defineEmits<{ (e: "update:modelValue", value: SupplyForm): void }>();
 
 // Copia sincrona del ultimo valor emitido: si cambian dos campos antes de que el padre vuelva a

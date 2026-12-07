@@ -135,6 +135,21 @@ function startEdit(supplyId: string) {
   draft.value = (prep?.lines ?? []).map((l) => ({ key: nextKey++, supplyId: l.supply.id, qty: l.qty }));
   if (!draft.value.length) addLine();
 }
+// «Editar receta» desde Stock: abre esta elaboracion (en cuanto esten cargadas) y la muestra.
+const requested = useState("lq-edit-preparation", () => "");
+watch(
+  [requested, preparations],
+  async ([id]) => {
+    if (!id || !prepFor(id)) return;
+    requested.value = "";
+    open.value = true;
+    startEdit(id);
+    await nextTick();
+    document.querySelector(".prep-row.editing")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  },
+  { immediate: true }
+);
+
 function startNew(supplyId: string) {
   if (!supplyId) return;
   newId.value = supplyId;
