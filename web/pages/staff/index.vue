@@ -812,7 +812,7 @@ async function doCancel(order: any) {
 const activeTab = useStaffSection();
 // Secciones con diseño ancho de dos columnas en pantallas apaisadas (.wide-layout en assets/main.css):
 // su titulo se alinea con las columnas.
-const WIDE_SECTIONS: string[] = ["caja", "tomar", "opiniones", "personal", "portada", "cafe", "novedades", "clientes", "carta", "pie", "historial", "horarios", "competencia"];
+const WIDE_SECTIONS: string[] = ["caja", "tomar", "opiniones", "personal", "portada", "cafe", "novedades", "clientes", "carta", "pie", "historial", "horarios", "competencia", "fotos", "mis-fotos"];
 const sectionLabel = computed(() => STAFF_SECTIONS.find((s) => s.id === activeTab.value)?.label ?? "");
 const selectTab = goToSection;
 

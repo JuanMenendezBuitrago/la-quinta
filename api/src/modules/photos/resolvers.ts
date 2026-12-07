@@ -162,9 +162,10 @@ export const photosResolvers = {
 
     withdrawStaffProductPhoto: async (_: unknown, args: { id: string }, ctx: GraphQLContext) => {
       const staff = requireStaff(ctx);
-      // Solo las pendientes: una aprobada ya la ha decidido gestion (y puede ser la principal).
-      const photo = await CustomerPhoto.findOneAndDelete({ _id: id(args.id), staffId: staff.id, status: "PENDIENTE" });
-      if (!photo) throw new Error("Foto no encontrada o ya revisada");
+      // Solo el autor, este como este (como withdrawProductPhoto). Si se uso como foto principal, la
+      // del producto es una copia y se queda (ver setAsMain).
+      const photo = await CustomerPhoto.findOneAndDelete({ _id: id(args.id), staffId: staff.id });
+      if (!photo) throw new Error("Foto no encontrada");
       await removePhotoFile(photo.url, UPLOAD_DIR);
       return true;
     },
@@ -182,11 +183,10 @@ export const photosResolvers = {
       if (!args.approve) {
         if (photo.status === "RECHAZADA") throw new Error("La foto ya estaba rechazada");
         const reason = args.reason?.trim().slice(0, PHOTO_REJECT_REASON_MAX) || undefined;
-        const url = photo.url;
-        photo.set({ status: "RECHAZADA", rejectReason: reason, url: undefined, reviewedByStaffId: staff.id, reviewedAt: now });
+        // Deja de publicarse, pero el archivo se queda: solo quien la envio puede borrarla (sigue en
+        // sus fotos enviadas, con el motivo). El sello, si ya se dio, se queda: se gano al aprobarla.
+        photo.set({ status: "RECHAZADA", rejectReason: reason, reviewedByStaffId: staff.id, reviewedAt: now });
         await photo.save();
-        // El sello, si ya se dio, se queda: se gano al aprobarla.
-        await removePhotoFile(url, UPLOAD_DIR);
       } else {
         if (photo.status === "RECHAZADA" || !photo.url) throw new Error("Una foto rechazada ya no se puede aprobar");
         const wasPending = photo.status === "PENDIENTE";

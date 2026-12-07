@@ -17,7 +17,7 @@ export const photosTypeDefs = /* GraphQL */ `
   """Foto enviada por el cliente autenticado (o por la persona del personal en el panel), con su estado."""
   type MyProductPhoto {
     id: ID!
-    """Null si se rechazo (el archivo se borra)."""
+    """Null en las rechazadas antes de que el archivo se conservara (antes se borraba al rechazar)."""
     url: String
     menuItemName: String!
     orderCode: String
@@ -71,13 +71,13 @@ export const photosTypeDefs = /* GraphQL */ `
   extend type Mutation {
     """Cliente: retira una foto suya (se borra, este como este)."""
     withdrawProductPhoto(id: ID!): Boolean!
-    """Personal: retira una foto suya que aun no se ha revisado (se borra)."""
+    """Personal: borra una foto suya, este como este (solo el autor puede borrarla)."""
     withdrawStaffProductPhoto(id: ID!): Boolean!
     """
     Gestion: aprueba (approve true) o rechaza una foto. Al aprobar da un sello al cliente (uno por
     producto y pedido; las del personal, no); con setAsMain, ademas la pone como foto principal del producto. Al
-    rechazar (reason opcional) se borra el archivo. Una aprobada se puede rechazar despues para
-    retirarla de la carta.
+    rechazar (reason opcional) deja de publicarse, pero el archivo se conserva: solo quien la envio
+    puede borrarla. Una aprobada se puede rechazar despues para retirarla de la carta.
     """
     moderateProductPhoto(id: ID!, approve: Boolean!, reason: String, setAsMain: Boolean): StaffProductPhoto!
   }

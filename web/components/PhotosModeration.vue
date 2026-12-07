@@ -19,7 +19,7 @@
     <p class="muted intro">
       Al aprobar una foto sale en la ficha del producto con el nombre e inicial del cliente («Foto de Ana T.»), y el cliente
       suma un sello (uno por producto y pedido). Las del personal salen como «Foto de La Quinta» y no dan sellos: son las que
-      sustituyen a las fotos hechas con IA, así que lo normal es usarlas como principal. Rechazarla la borra. No publiques fotos en las que se reconozca a otras personas.
+      sustituyen a las fotos hechas con IA, así que lo normal es usarlas como principal. Rechazarla o retirarla la quita de la carta, pero no la borra: quien la envió la sigue viendo en sus fotos enviadas, con el motivo, y solo esa persona puede borrarla. No publiques fotos en las que se reconozca a otras personas.
       «Usar como principal» reemplaza la imagen del producto en la carta; si después se cambia en Carta, vale la última.
     </p>
 
@@ -190,6 +190,14 @@ async function moderate(p: StaffPhoto, approve: boolean, setAsMain = false) {
 
 <style scoped>
 .photos-moderation { display: flex; flex-direction: column; gap: 14px; }
+/* Tan ancha como Pedidos y la cabecera (.wide-head), aunque sea de una sola columna (como CompetitorsAdmin.vue) */
+@media (min-width: 1000px) and (orientation: landscape) {
+  .photos-moderation {
+    --wide-width: min(1160px, calc(100vw - 40px));
+    width: var(--wide-width);
+    margin-left: calc((100% - var(--wide-width)) / 2);
+  }
+}
 .filters { display: flex; gap: 8px; flex-wrap: wrap; }
 /* Como los filtros de Opiniones (ReviewsAdmin.vue) */
 .chip {
@@ -206,9 +214,10 @@ async function moderate(p: StaffPhoto, approve: boolean, setAsMain = false) {
 .intro, .notice { margin: 0; }
 .notice { color: var(--accent); }
 .notice.error { color: var(--danger); }
-.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
-.photo-card { display: flex; flex-direction: column; gap: 10px; }
-.photo-link img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: var(--surface-alt); }
+/* Mosaico tipo masonry: columnas de ~240px y cada foto con su proporcion real, sin recortar. */
+.photo-grid { columns: 240px; column-gap: 14px; }
+.photo-card { display: flex; flex-direction: column; gap: 10px; break-inside: avoid; margin-bottom: 14px; }
+.photo-link img { display: block; width: 100%; height: auto; min-height: 100px; border-radius: 8px; background: var(--surface-alt); }
 .photo-info { display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
 .tag { align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--on-accent-soft); font-size: 12px; font-weight: 600; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }

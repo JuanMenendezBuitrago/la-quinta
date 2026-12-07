@@ -6,7 +6,7 @@ import { Schema, model, Types } from "mongoose";
  * Foto que un cliente hace de un producto de un pedido suyo entregado, o que sube alguien del
  * personal (staffId, sin cliente ni pedido) para ir sustituyendo las fotos generadas con IA. Entra
  * pendiente; gestion la aprueba (sale en la ficha del producto, y puede ser su foto principal) o la
- * rechaza (el archivo se borra y queda solo el registro, que cuenta para los limites).
+ * rechaza (deja de publicarse; el archivo se conserva hasta que quien la envio la borre).
  */
 export type PhotoStatus = "PENDIENTE" | "APROBADA" | "RECHAZADA";
 export const PHOTO_STATUSES: PhotoStatus[] = ["PENDIENTE", "APROBADA", "RECHAZADA"];
@@ -19,7 +19,7 @@ export interface CustomerPhotoDoc {
   staffId?: Types.ObjectId;
   menuItemId: Types.ObjectId;
   menuItemName: string; // snapshot, como en las lineas del pedido
-  url?: string; // sin valor una vez rechazada (el archivo se borra)
+  url?: string; // sin valor en las rechazadas antiguas (antes se borraba el archivo al rechazar)
   status: PhotoStatus;
   rejectReason?: string;
   // Autorizacion del cliente para publicarla con su nombre e inicial (Ley 1581).

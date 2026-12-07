@@ -8,6 +8,45 @@
       (bien iluminado, sin personas) y súbela aquí: gestión la revisa antes de ponerla en la carta.
     </p>
 
+    <h2 class="sent-title">Fotos que has enviado</h2>
+    <p v-if="!sent.length" class="muted">Todavía no has enviado ninguna.</p>
+    <div class="sent-grid">
+      <article v-for="photo in sent" :key="photo.id" class="card sent-card">
+        <img v-if="photo.url" :src="resolveImageUrl(photo.url) ?? undefined" :alt="`Foto de ${photo.menuItemName}`" loading="lazy" />
+        <span v-else class="sent-removed muted">Foto borrada</span>
+        <div class="sent-info">
+          <strong>{{ photo.menuItemName }}</strong>
+          <span class="muted small">{{ formatDateTime(photo.createdAt) }}</span>
+          <span class="status" :class="`status--${photo.status}`">
+            {{ STATUS_LABELS[photo.status] }}{{ photo.rejectReason ? `: ${photo.rejectReason}` : "" }}
+          </span>
+        </div>
+        <!-- Solo quien la envio puede borrarla. Las ya revisadas, con confirmacion en la tarjeta
+             (sin confirm() del navegador): una aprobada desaparece de la ficha del producto. -->
+        <div v-if="confirmingId === photo.id" class="confirm-box">
+          <span class="small">
+            {{ photo.status === "APROBADA" ? "Se quitará de la ficha del producto. ¿Borrarla?" : "¿Borrarla?" }}
+          </span>
+          <div class="confirm-actions">
+            <button class="button danger-solid" type="button" :disabled="withdrawingId === photo.id" @click="withdraw(photo)">
+              {{ withdrawingId === photo.id ? "Borrando…" : "Borrar" }}
+            </button>
+            <button class="button secondary" type="button" :disabled="withdrawingId === photo.id" @click="confirmingId = ''">Volver</button>
+          </div>
+        </div>
+        <button
+          v-else
+          class="button secondary cancel"
+          type="button"
+          :disabled="withdrawingId === photo.id"
+          @click="photo.status === 'PENDIENTE' ? withdraw(photo) : (confirmingId = photo.id)"
+        >
+          {{ withdrawingId === photo.id ? "Retirando…" : photo.status === "PENDIENTE" ? "Retirar" : "Borrar" }}
+        </button>
+      </article>
+    </div>
+
+    <h2 class="list-title">Productos de la carta</h2>
     <div class="toolbar">
       <input v-model="search" type="search" class="search" placeholder="Buscar producto…" aria-label="Buscar producto" />
       <label class="toggle-row">
@@ -24,64 +63,45 @@
       :title="onlyMissing && !search.trim() ? 'Todos los productos tienen ya foto real' : 'Ningún producto coincide con la búsqueda'"
     />
 
-    <section v-for="group in shownGroups" :key="group.category" class="category-group">
-      <h2 class="category-title">
-        {{ group.category }}
-        <span class="muted category-count">{{ group.products.length }}</span>
-      </h2>
-      <ul class="product-list">
-        <li v-for="p in group.products" :key="p.id" class="card product-row">
-          <img v-if="p.imageUrl" :src="resolveImageUrl(p.imageUrl) ?? undefined" alt="" class="thumb" loading="lazy" />
-          <span v-else class="thumb thumb--empty"><ImageOff :size="20" :stroke-width="1.6" aria-hidden="true" /></span>
-          <div class="product-info">
-            <strong>{{ p.name }}</strong>
-            <span class="badges">
-              <span v-if="p.hasRealPhoto" class="badge badge--ok">Foto real</span>
-              <span v-else-if="p.imageUrl" class="badge">Foto de IA</span>
-              <span v-else class="badge">Sin foto</span>
-              <span v-if="pendingByItem.get(p.name)" class="badge badge--pending">
-                {{ pendingByItem.get(p.name) }} tuya{{ pendingByItem.get(p.name) === 1 ? "" : "s" }} sin revisar
+    <!-- Una categoria por grupo, plegadas al entrar: se abren al tocarlas o al buscar -->
+    <div v-if="shownGroups.length" class="category-groups">
+      <CollapsibleGroup
+        v-for="group in shownGroups"
+        :key="group.category"
+        :title="group.category"
+        :open="openGroups.has(group.category)"
+        @update:open="toggleGroup(group.category)"
+      >
+        <template #meta>{{ group.products.length }}</template>
+        <ul class="product-list">
+          <li v-for="p in group.products" :key="p.id" class="card product-row">
+            <img v-if="p.imageUrl" :src="resolveImageUrl(p.imageUrl) ?? undefined" alt="" class="thumb" loading="lazy" />
+            <span v-else class="thumb thumb--empty"><ImageOff :size="20" :stroke-width="1.6" aria-hidden="true" /></span>
+            <div class="product-info">
+              <strong>{{ p.name }}</strong>
+              <span class="badges">
+                <span v-if="p.hasRealPhoto" class="badge badge--ok">Foto real</span>
+                <span v-else-if="p.imageUrl" class="badge">Foto de IA</span>
+                <span v-else class="badge">Sin foto</span>
+                <span v-if="pendingByItem.get(p.name)" class="badge badge--pending">
+                  {{ pendingByItem.get(p.name) }} tuya{{ pendingByItem.get(p.name) === 1 ? "" : "s" }} sin revisar
+                </span>
               </span>
-            </span>
-          </div>
-          <label class="button secondary upload" :class="{ busy: uploadingId === p.id }">
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              :disabled="!!uploadingId"
-              @change="upload(p, $event)"
-            />
-            <Camera :size="16" :stroke-width="1.8" aria-hidden="true" />
-            {{ uploadingId === p.id ? "Subiendo…" : "Subir foto" }}
-          </label>
-        </li>
-      </ul>
-    </section>
-
-    <h2 class="sent-title">Fotos que has enviado</h2>
-    <p v-if="!sent.length" class="muted">Todavía no has enviado ninguna.</p>
-    <div class="sent-grid">
-      <article v-for="photo in sent" :key="photo.id" class="card sent-card">
-        <img v-if="photo.url" :src="resolveImageUrl(photo.url) ?? undefined" :alt="`Foto de ${photo.menuItemName}`" loading="lazy" />
-        <span v-else class="sent-removed muted">Foto borrada</span>
-        <div class="sent-info">
-          <strong>{{ photo.menuItemName }}</strong>
-          <span class="muted small">{{ formatDateTime(photo.createdAt) }}</span>
-          <span class="status" :class="`status--${photo.status}`">
-            {{ STATUS_LABELS[photo.status] }}{{ photo.rejectReason ? `: ${photo.rejectReason}` : "" }}
-          </span>
-        </div>
-        <button
-          v-if="photo.status === 'PENDIENTE'"
-          class="button secondary cancel"
-          type="button"
-          :disabled="withdrawingId === photo.id"
-          @click="withdraw(photo)"
-        >
-          {{ withdrawingId === photo.id ? "Retirando…" : "Retirar" }}
-        </button>
-      </article>
+            </div>
+            <label class="button secondary upload" :class="{ busy: uploadingId === p.id }">
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                :disabled="!!uploadingId"
+                @change="upload(p, $event)"
+              />
+              <Camera :size="16" :stroke-width="1.8" aria-hidden="true" />
+              {{ uploadingId === p.id ? "Subiendo…" : "Subir foto" }}
+            </label>
+          </li>
+        </ul>
+      </CollapsibleGroup>
     </div>
   </section>
 </template>
@@ -89,6 +109,7 @@
 <script setup lang="ts">
 import { gql } from "graphql-tag";
 import { Camera, CheckCircle2, ImageOff, SearchX } from "lucide-vue-next";
+import CollapsibleGroup from "~/components/CollapsibleGroup.vue";
 import EmptyState from "~/components/EmptyState.vue";
 import { MENU_QUERY, type MenuCategory } from "~/composables/useMenu";
 import { shrinkImage } from "~/composables/useImageResize";
@@ -162,6 +183,20 @@ const shownGroups = computed(() => {
   return groups;
 });
 
+// Categorias desplegadas: ninguna al entrar. Al buscar se abren las que tienen resultados (si no, no se verian).
+const openGroups = ref(new Set<string>());
+function toggleGroup(category: string) {
+  const next = new Set(openGroups.value);
+  if (!next.delete(category)) next.add(category);
+  openGroups.value = next;
+}
+watch(
+  () => search.value.trim(),
+  (q) => {
+    if (q) openGroups.value = new Set([...openGroups.value, ...shownGroups.value.map((g) => g.category)]);
+  }
+);
+
 const sent = computed(() => photosResult.value?.myStaffProductPhotos ?? []);
 // Por nombre (la foto guarda el nombre del producto al enviarla): basta para avisar de que ya hay una.
 const pendingByItem = computed(() => {
@@ -172,6 +207,7 @@ const pendingByItem = computed(() => {
 
 const uploadingId = ref("");
 const withdrawingId = ref("");
+const confirmingId = ref("");
 const notice = ref("");
 const noticeIsError = ref(false);
 
@@ -220,7 +256,8 @@ async function withdraw(photo: SentPhoto) {
   try {
     const { mutate } = useMutation(WITHDRAW);
     await mutate({ id: photo.id });
-    say(`Foto de ${photo.menuItemName} retirada.`);
+    say(`Foto de ${photo.menuItemName} ${photo.status === "PENDIENTE" ? "retirada" : "borrada"}.`);
+    confirmingId.value = "";
     await refetchPhotos();
   } catch (err: any) {
     say(err?.message ?? "No se pudo retirar la foto", true);
@@ -235,6 +272,14 @@ onMounted(() => refetchMenu());
 
 <style scoped>
 .staff-photos { display: flex; flex-direction: column; gap: 14px; }
+/* Tan ancha como Pedidos y la cabecera (.wide-head), aunque sea de una sola columna (como CompetitorsAdmin.vue) */
+@media (min-width: 1000px) and (orientation: landscape) {
+  .staff-photos {
+    --wide-width: min(1160px, calc(100vw - 40px));
+    width: var(--wide-width);
+    margin-left: calc((100% - var(--wide-width)) / 2);
+  }
+}
 .intro, .notice { margin: 0; }
 .notice { color: var(--accent); }
 .notice.error { color: var(--danger); }
@@ -243,10 +288,9 @@ onMounted(() => refetchMenu());
 .toggle-row { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
 .small { font-size: 13px; }
 
-.category-group { display: flex; flex-direction: column; gap: 8px; }
-.category-title { margin: 8px 0 0; text-transform: uppercase; display: flex; align-items: baseline; gap: 8px; }
-.category-count { font-size: 13px; font-weight: 400; }
-.product-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.category-groups { display: flex; flex-direction: column; }
+/* Rejilla de tarjetas: una columna en movil, varias en pantallas anchas */
+.product-list { list-style: none; margin: 0; padding: 10px 0 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
 .product-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
 .thumb { width: 56px; height: 56px; flex-shrink: 0; border-radius: 8px; object-fit: cover; background: var(--surface-alt); }
 .thumb--empty { display: flex; align-items: center; justify-content: center; color: var(--text-muted); }
@@ -261,13 +305,18 @@ onMounted(() => refetchMenu());
 .upload:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .upload.busy { opacity: 0.6; pointer-events: none; }
 
-.sent-title { margin: 18px 0 0; text-transform: uppercase; }
-.sent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
-.sent-card { display: flex; flex-direction: column; gap: 8px; }
-.sent-card img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; background: var(--surface-alt); }
+.sent-title { margin: 0; text-transform: uppercase; }
+.list-title { margin: 18px 0 0; text-transform: uppercase; }
+/* Mosaico tipo masonry: columnas de ~180px y cada foto con su proporcion real, sin recortar. */
+.sent-grid { columns: 180px; column-gap: 12px; }
+.sent-card { display: flex; flex-direction: column; gap: 8px; break-inside: avoid; margin-bottom: 12px; }
+.sent-card img { display: block; width: 100%; height: auto; min-height: 80px; border-radius: 8px; background: var(--surface-alt); }
 .sent-removed { display: flex; align-items: center; justify-content: center; aspect-ratio: 1 / 1; border-radius: 8px; background: var(--surface-alt); }
 .sent-info { display: flex; flex-direction: column; gap: 2px; font-size: 14px; overflow-wrap: anywhere; }
 .status { font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .status--APROBADA { color: var(--accent); }
 .status--RECHAZADA { color: var(--danger); }
+.confirm-box { display: flex; flex-direction: column; gap: 6px; }
+.confirm-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.danger-solid { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
 </style>
