@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import fs from "fs/promises";
 import path from "path";
 import { Schema, model, Types } from "mongoose";
@@ -76,6 +77,22 @@ customerPhotoSchema.index({ menuItemId: 1, status: 1, createdAt: -1 });
 customerPhotoSchema.index({ status: 1, createdAt: -1 });
 
 export const CustomerPhoto = model<CustomerPhotoDoc>("CustomerPhoto", customerPhotoSchema);
+
+/**
+ * Cambia el nombre del archivo de una foto por otro UUID y devuelve su nueva URL (undefined si el
+ * archivo ya no estaba). Al rechazar o retirar una foto de la carta, la URL que fue publica deja de
+ * funcionar (cachés, enlaces compartidos...), pero el archivo se conserva para quien la envio.
+ */
+export async function renamePhotoFile(url: string | null | undefined, uploadDir: string) {
+  if (!url?.startsWith(PHOTO_UPLOAD_PREFIX)) return undefined;
+  const newUrl = `${PHOTO_UPLOAD_PREFIX}${crypto.randomUUID()}${path.extname(url)}`;
+  try {
+    await fs.rename(path.join(uploadDir, "photos", path.basename(url)), path.join(uploadDir, "photos", path.basename(newUrl)));
+    return newUrl;
+  } catch {
+    return undefined; // ya no existia
+  }
+}
 
 /** Borra del disco el archivo de una foto de cliente. Nunca lanza (como removeAvatarFile). */
 export async function removePhotoFile(url: string | null | undefined, uploadDir: string) {

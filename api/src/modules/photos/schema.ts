@@ -23,6 +23,8 @@ export const photosTypeDefs = /* GraphQL */ `
     orderCode: String
     status: ProductPhotoStatus!
     rejectReason: String
+    """Si el producto tiene ahora como imagen principal la copia de esta foto (borrarla no la cambia)."""
+    usedAsMain: Boolean!
     createdAt: String!
   }
 

@@ -15,6 +15,7 @@ import {
   PHOTO_REJECT_REASON_MAX,
   PhotoStatus,
   removePhotoFile,
+  renamePhotoFile,
   STAFF_PHOTO_AUTHOR_LABEL,
 } from "./model";
 
@@ -44,6 +45,11 @@ async function loadRefs(photos: CustomerPhotoDoc[]) {
   };
 }
 
+/** Es la principal solo si el producto sigue teniendo su copia (gana el ultimo cambio de imagen). */
+function isUsedAsMain(p: CustomerPhotoDoc, refs: Awaited<ReturnType<typeof loadRefs>>) {
+  return !!p.mainCopyUrl && refs.itemImage.get(p.menuItemId.toString()) === p.mainCopyUrl;
+}
+
 function toStaffPhoto(p: CustomerPhotoDoc, refs: Awaited<ReturnType<typeof loadRefs>>) {
   const user = p.customerId ? refs.user.get(p.customerId.toString()) : undefined;
   return {
@@ -58,8 +64,7 @@ function toStaffPhoto(p: CustomerPhotoDoc, refs: Awaited<ReturnType<typeof loadR
     status: p.status,
     rejectReason: p.rejectReason ?? null,
     stampAwarded: !!p.stampAwarded,
-    // Es la principal solo si el producto sigue teniendo su copia (gana el ultimo cambio de imagen).
-    usedAsMain: !!p.mainCopyUrl && refs.itemImage.get(p.menuItemId.toString()) === p.mainCopyUrl,
+    usedAsMain: isUsedAsMain(p, refs),
     reviewedByName: p.reviewedByStaffId ? refs.staffName.get(p.reviewedByStaffId.toString()) ?? null : null,
     reviewedAt: p.reviewedAt ? new Date(p.reviewedAt).toISOString() : null,
     createdAt: new Date(p.createdAt).toISOString(),
@@ -104,6 +109,7 @@ export const photosResolvers = {
         orderCode: p.orderId ? refs.orderCode.get(p.orderId.toString()) ?? null : null,
         status: p.status,
         rejectReason: p.rejectReason ?? null,
+        usedAsMain: isUsedAsMain(p, refs),
         createdAt: new Date(p.createdAt).toISOString(),
       }));
     },
@@ -111,6 +117,7 @@ export const photosResolvers = {
     myStaffProductPhotos: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
       const staff = requireStaff(ctx);
       const photos = await CustomerPhoto.find({ staffId: staff.id }).sort({ createdAt: -1 }).limit(100).lean();
+      const refs = await loadRefs(photos);
       return photos.map((p) => ({
         id: p._id.toString(),
         url: p.url ?? null,
@@ -118,6 +125,7 @@ export const photosResolvers = {
         orderCode: null,
         status: p.status,
         rejectReason: p.rejectReason ?? null,
+        usedAsMain: isUsedAsMain(p, refs),
         createdAt: new Date(p.createdAt).toISOString(),
       }));
     },
@@ -184,9 +192,21 @@ export const photosResolvers = {
         if (photo.status === "RECHAZADA") throw new Error("La foto ya estaba rechazada");
         const reason = args.reason?.trim().slice(0, PHOTO_REJECT_REASON_MAX) || undefined;
         // Deja de publicarse, pero el archivo se queda: solo quien la envio puede borrarla (sigue en
-        // sus fotos enviadas, con el motivo). El sello, si ya se dio, se queda: se gano al aprobarla.
-        photo.set({ status: "RECHAZADA", rejectReason: reason, reviewedByStaffId: staff.id, reviewedAt: now });
-        await photo.save();
+        // sus fotos enviadas, con el motivo). Se renombra para que la URL que pudo ser publica (si
+        // estaba aprobada) deje de servirla. El sello, si ya se dio, se queda: se gano al aprobarla.
+        const oldUrl = photo.url;
+        const newUrl = await renamePhotoFile(oldUrl, UPLOAD_DIR);
+        photo.set({ status: "RECHAZADA", rejectReason: reason, url: newUrl, reviewedByStaffId: staff.id, reviewedAt: now });
+        try {
+          await photo.save();
+        } catch (err) {
+          // Sin guardar, el registro sigue apuntando al nombre antiguo: se deja el archivo como estaba.
+          if (oldUrl && newUrl) {
+            const dir = path.join(UPLOAD_DIR, "photos");
+            await fs.rename(path.join(dir, path.basename(newUrl)), path.join(dir, path.basename(oldUrl))).catch(() => {});
+          }
+          throw err;
+        }
       } else {
         if (photo.status === "RECHAZADA" || !photo.url) throw new Error("Una foto rechazada ya no se puede aprobar");
         const wasPending = photo.status === "PENDIENTE";

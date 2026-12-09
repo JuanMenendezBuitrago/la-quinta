@@ -12,7 +12,7 @@
     <p v-else class="muted">Foto de <strong>{{ products[0]?.name }}</strong></p>
 
     <label class="photo-pick">
-      <input type="file" accept="image/*" capture="environment" @change="onFile" />
+      <input type="file" accept="image/*" @change="onFile" />
       <img v-if="previewUrl" :src="previewUrl" alt="Vista previa de la foto" class="photo-preview" />
       <span v-else class="photo-placeholder">
         <Camera :size="22" :stroke-width="1.8" aria-hidden="true" />

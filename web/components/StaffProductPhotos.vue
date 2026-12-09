@@ -22,11 +22,9 @@
           </span>
         </div>
         <!-- Solo quien la envio puede borrarla. Las ya revisadas, con confirmacion en la tarjeta
-             (sin confirm() del navegador): una aprobada desaparece de la ficha del producto. -->
+             (sin confirm() del navegador). Si es la principal del producto, esa es una copia y se queda. -->
         <div v-if="confirmingId === photo.id" class="confirm-box">
-          <span class="small">
-            {{ photo.status === "APROBADA" ? "Se quitará de la ficha del producto. ¿Borrarla?" : "¿Borrarla?" }}
-          </span>
+          <span class="small">{{ confirmText(photo) }}</span>
           <div class="confirm-actions">
             <button class="button danger-solid" type="button" :disabled="withdrawingId === photo.id" @click="withdraw(photo)">
               {{ withdrawingId === photo.id ? "Borrando…" : "Borrar" }}
@@ -92,7 +90,6 @@
               <input
                 type="file"
                 accept="image/*"
-                capture="environment"
                 :disabled="!!uploadingId"
                 @change="upload(p, $event)"
               />
@@ -122,6 +119,7 @@ interface SentPhoto {
   menuItemName: string;
   status: PhotoStatus;
   rejectReason: string | null;
+  usedAsMain: boolean;
   createdAt: string;
 }
 
@@ -133,7 +131,7 @@ const STATUS_LABELS: Record<PhotoStatus, string> = {
 
 const MY_PHOTOS = gql`
   query MyStaffProductPhotos {
-    myStaffProductPhotos { id url menuItemName status rejectReason createdAt }
+    myStaffProductPhotos { id url menuItemName status rejectReason usedAsMain createdAt }
   }
 `;
 const WITHDRAW = gql`
@@ -208,6 +206,12 @@ const pendingByItem = computed(() => {
 const uploadingId = ref("");
 const withdrawingId = ref("");
 const confirmingId = ref("");
+
+function confirmText(photo: SentPhoto) {
+  if (photo.usedAsMain) return "Es la foto principal del producto y lo seguirá siendo (es una copia). ¿Borrar la tuya?";
+  if (photo.status === "APROBADA") return "Dejará de salir en la ficha del producto. ¿Borrarla?";
+  return "¿Borrarla?";
+}
 const notice = ref("");
 const noticeIsError = ref(false);
 
