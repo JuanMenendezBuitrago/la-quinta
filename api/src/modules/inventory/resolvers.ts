@@ -122,6 +122,17 @@ async function findCycle(supplyId: string, ingredientIds: string[]) {
   return visit(supplyId, [supplyId]);
 }
 
+const INITIAL_STOCK_NOTE = "Stock inicial";
+
+/**
+ * El conteo de stock inicial que apunta createSupply: con esa nota y del mismo momento en que se
+ * creo el insumo (su _id lleva la fecha), para no confundirlo con un conteo a mano con esa nota.
+ */
+function isInitialStock(m: { reason: string; note?: string; createdAt: Date }, supplyId: Types.ObjectId) {
+  const gap = new Date(m.createdAt).getTime() - supplyId.getTimestamp().getTime();
+  return m.reason === "conteo" && m.note === INITIAL_STOCK_NOTE && gap >= -1000 && gap < 60_000;
+}
+
 export const inventoryResolvers = {
   Query: {
     supplies: async (_: unknown, args: { includeInactive?: boolean | null }, ctx: GraphQLContext) => {
@@ -281,7 +292,7 @@ export const inventoryResolvers = {
           reason: "conteo",
           countedQty: roundQty(initial),
           staffId: staff.id,
-          note: "Stock inicial",
+          note: INITIAL_STOCK_NOTE,
         });
       }
       return supply.toObject();
@@ -329,8 +340,12 @@ export const inventoryResolvers = {
 
     deleteSupply: async (_: unknown, args: { id: string }, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);
-      await findSupply(args.id);
-      if (await StockMovement.exists({ supplyId: args.id })) {
+      const supply = await findSupply(args.id);
+      // Con movimientos no se borra (se perderia el historial), salvo que el unico sea el stock
+      // inicial que se apunto al crearlo: asi se puede borrar un insumo creado por error.
+      const movements = await StockMovement.find({ supplyId: args.id }).select("reason note createdAt").limit(2).lean();
+      const onlyInitial = movements.length === 1 && isInitialStock(movements[0], supply._id);
+      if (movements.length && !onlyInitial) {
         throw new Error("Tiene movimientos registrados: desactivalo en lugar de borrarlo");
       }
       if (await Recipe.exists({ "lines.supplyId": args.id })) {
@@ -345,6 +360,7 @@ export const inventoryResolvers = {
       if (await OptionSupply.exists({ supplyId: args.id })) {
         throw new Error("Es el insumo de una opcion de la carta: quitalo de ella antes");
       }
+      if (onlyInitial) await StockMovement.deleteOne({ _id: movements[0]._id });
       await Supply.deleteOne({ _id: args.id });
       return true;
     },
