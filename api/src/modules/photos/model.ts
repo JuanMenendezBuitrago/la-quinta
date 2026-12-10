@@ -10,6 +10,8 @@ import { Schema, model, Types } from "mongoose";
  * rechaza (deja de publicarse; el archivo se conserva hasta que quien la envio la borre).
  */
 export type PhotoStatus = "PENDIENTE" | "APROBADA" | "RECHAZADA";
+// Foto o video (los videos solo los sube el personal; ver photos/video.ts).
+export type MediaType = "FOTO" | "VIDEO";
 export const PHOTO_STATUSES: PhotoStatus[] = ["PENDIENTE", "APROBADA", "RECHAZADA"];
 
 export interface CustomerPhotoDoc {
@@ -20,7 +22,12 @@ export interface CustomerPhotoDoc {
   staffId?: Types.ObjectId;
   menuItemId: Types.ObjectId;
   menuItemName: string; // snapshot, como en las lineas del pedido
-  url?: string; // sin valor en las rechazadas antiguas (antes se borraba el archivo al rechazar)
+  url?: string; // sin valor en las rechazadas antiguas (antes se borraba el archivo al rechazar) y en los videos aun procesandose
+  mediaType: MediaType;
+  // Videos: fotograma para las miniaturas (jpg en la misma carpeta) y si aun se esta convirtiendo.
+  // Mientras se procesa no sale en la moderacion.
+  posterUrl?: string;
+  processing?: boolean;
   status: PhotoStatus;
   rejectReason?: string;
   // Autorizacion del cliente para publicarla con su nombre e inicial (Ley 1581).
@@ -28,6 +35,9 @@ export interface CustomerPhotoDoc {
   consentVersion: string;
   reviewedByStaffId?: Types.ObjectId;
   reviewedAt?: Date;
+  // Primera aprobacion: no cambia aunque despues se retire de la carta (cuenta para el bonus del
+  // personal, ver payroll/bonuses.ts). Las aprobadas antes de existir el campo usan reviewedAt.
+  approvedAt?: Date;
   // Si esta foto dio el sello de "foto aprobada" (uno por producto y pedido).
   stampAwarded: boolean;
   // Copia en /uploads/ hecha al elegirla como foto principal del producto (ver moderateProductPhoto).
@@ -61,12 +71,16 @@ const customerPhotoSchema = new Schema<CustomerPhotoDoc>({
   menuItemId: { type: Schema.Types.ObjectId, ref: "MenuItem", required: true },
   menuItemName: { type: String, required: true },
   url: { type: String },
+  mediaType: { type: String, enum: ["FOTO", "VIDEO"], default: "FOTO" },
+  posterUrl: { type: String },
+  processing: { type: Boolean },
   status: { type: String, enum: PHOTO_STATUSES, default: "PENDIENTE" },
   rejectReason: { type: String, trim: true, maxlength: PHOTO_REJECT_REASON_MAX },
   consentAt: { type: Date, required: true },
   consentVersion: { type: String, required: true },
   reviewedByStaffId: { type: Schema.Types.ObjectId, ref: "StaffUser" },
   reviewedAt: { type: Date },
+  approvedAt: { type: Date },
   stampAwarded: { type: Boolean, default: false },
   mainCopyUrl: { type: String },
   createdAt: { type: Date, default: () => new Date() },

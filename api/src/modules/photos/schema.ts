@@ -5,10 +5,21 @@ export const photosTypeDefs = /* GraphQL */ `
     RECHAZADA
   }
 
+  enum ProductMediaType {
+    FOTO
+    """Solo del personal. url: MP4 (H.264); posterUrl: un fotograma para las miniaturas."""
+    VIDEO
+  }
+
   """Foto de un cliente aprobada, para la ficha del producto en la carta."""
   type ProductPhoto {
     id: ID!
     url: String!
+    mediaType: ProductMediaType!
+    """Videos: fotograma (jpg) para las miniaturas."""
+    posterUrl: String
+    """Video que aun se esta convirtiendo (sin url todavia)."""
+    processing: Boolean!
     """Nombre e inicial del apellido ("Ana T."); null si el cliente suprimio su cuenta."""
     authorLabel: String
     createdAt: String!
@@ -19,6 +30,11 @@ export const photosTypeDefs = /* GraphQL */ `
     id: ID!
     """Null en las rechazadas antes de que el archivo se conservara (antes se borraba al rechazar)."""
     url: String
+    mediaType: ProductMediaType!
+    """Videos: fotograma (jpg) para las miniaturas."""
+    posterUrl: String
+    """Video que aun se esta convirtiendo (sin url todavia)."""
+    processing: Boolean!
     menuItemName: String!
     orderCode: String
     status: ProductPhotoStatus!
@@ -32,6 +48,11 @@ export const photosTypeDefs = /* GraphQL */ `
   type StaffProductPhoto {
     id: ID!
     url: String
+    mediaType: ProductMediaType!
+    """Videos: fotograma (jpg) para las miniaturas."""
+    posterUrl: String
+    """Video que aun se esta convirtiendo (sin url todavia)."""
+    processing: Boolean!
     menuItemId: ID!
     menuItemName: String!
     orderCode: String

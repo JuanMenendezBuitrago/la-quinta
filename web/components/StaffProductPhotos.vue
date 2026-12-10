@@ -4,16 +4,27 @@
        pendientes y gestion decide en «Fotos de productos» si las publica o las usa como principal. -->
   <section class="staff-photos">
     <p class="muted intro">
-      Las fotos de la carta están hechas con IA y queremos ir cambiándolas por fotos reales. Haz una foto del producto
-      (bien iluminado, sin personas) y súbela aquí: gestión la revisa antes de ponerla en la carta.
+      Las fotos de la carta están hechas con IA y queremos ir cambiándolas por fotos reales. Haz una foto o un vídeo corto
+      del producto (bien iluminado, sin personas; vídeos de hasta {{ MAX_VIDEO_SECONDS }} segundos) y súbelo aquí: gestión lo revisa
+      antes de ponerlo en la carta.
     </p>
 
-    <h2 class="sent-title">Fotos que has enviado</h2>
+    <h2 class="sent-title">Fotos y vídeos que has enviado</h2>
     <p v-if="!sent.length" class="muted">Todavía no has enviado ninguna.</p>
     <div class="sent-grid">
       <article v-for="photo in sent" :key="photo.id" class="card sent-card">
-        <img v-if="photo.url" :src="resolveImageUrl(photo.url) ?? undefined" :alt="`Foto de ${photo.menuItemName}`" loading="lazy" />
-        <span v-else class="sent-removed muted">Foto borrada</span>
+        <span v-if="photo.processing" class="sent-removed muted"><Loader2 :size="18" class="spin" aria-hidden="true" /> Procesando vídeo…</span>
+        <video
+          v-else-if="photo.url && photo.mediaType === 'VIDEO'"
+          :src="resolveImageUrl(photo.url) ?? undefined"
+          :poster="resolveImageUrl(photo.posterUrl) ?? undefined"
+          controls
+          playsinline
+          preload="none"
+          :aria-label="`Vídeo de ${photo.menuItemName}`"
+        />
+        <img v-else-if="photo.url" :src="resolveImageUrl(photo.url) ?? undefined" :alt="`Foto de ${photo.menuItemName}`" loading="lazy" />
+        <span v-else class="sent-removed muted">{{ photo.mediaType === "VIDEO" ? "Vídeo no disponible" : "Foto borrada" }}</span>
         <div class="sent-info">
           <strong>{{ photo.menuItemName }}</strong>
           <span class="muted small">{{ formatDateTime(photo.createdAt) }}</span>
@@ -89,12 +100,12 @@
             <label class="button secondary upload" :class="{ busy: uploadingId === p.id }">
               <input
                 type="file"
-                accept="image/*"
+                accept="image/*,video/*"
                 :disabled="!!uploadingId"
                 @change="upload(p, $event)"
               />
               <Camera :size="16" :stroke-width="1.8" aria-hidden="true" />
-              {{ uploadingId === p.id ? "Subiendo…" : "Subir foto" }}
+              {{ uploadingId === p.id ? (progress != null ? `Subiendo ${progress} %` : "Subiendo…") : "Foto o vídeo" }}
             </label>
           </li>
         </ul>
@@ -105,7 +116,7 @@
 
 <script setup lang="ts">
 import { gql } from "graphql-tag";
-import { Camera, CheckCircle2, ImageOff, SearchX } from "lucide-vue-next";
+import { Camera, CheckCircle2, ImageOff, Loader2, SearchX } from "lucide-vue-next";
 import CollapsibleGroup from "~/components/CollapsibleGroup.vue";
 import EmptyState from "~/components/EmptyState.vue";
 import { MENU_QUERY, type MenuCategory } from "~/composables/useMenu";
@@ -113,9 +124,16 @@ import { shrinkImage } from "~/composables/useImageResize";
 import { useImageUrl } from "~/composables/useImageUrl";
 
 type PhotoStatus = "PENDIENTE" | "APROBADA" | "RECHAZADA";
+/** Los mismos limites que la API (photos/video.ts). */
+const MAX_VIDEO_SECONDS = 60;
+const MAX_VIDEO_MB = 200;
+
 interface SentPhoto {
   id: string;
   url: string | null;
+  mediaType: "FOTO" | "VIDEO";
+  posterUrl: string | null;
+  processing: boolean;
   menuItemName: string;
   status: PhotoStatus;
   rejectReason: string | null;
@@ -131,7 +149,7 @@ const STATUS_LABELS: Record<PhotoStatus, string> = {
 
 const MY_PHOTOS = gql`
   query MyStaffProductPhotos {
-    myStaffProductPhotos { id url menuItemName status rejectReason usedAsMain createdAt }
+    myStaffProductPhotos { id url mediaType posterUrl processing menuItemName status rejectReason usedAsMain createdAt }
   }
 `;
 const WITHDRAW = gql`
@@ -207,8 +225,26 @@ const uploadingId = ref("");
 const withdrawingId = ref("");
 const confirmingId = ref("");
 
+// Mientras haya videos convirtiendose, se mira cada pocos segundos si ya estan.
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+watch(
+  () => sent.value.some((p) => p.processing),
+  (processing) => {
+    if (processing && !pollTimer) pollTimer = setInterval(() => refetchPhotos(), 5000);
+    if (!processing && pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  },
+  { immediate: true }
+);
+onBeforeUnmount(() => {
+  if (pollTimer) clearInterval(pollTimer);
+});
+
 function confirmText(photo: SentPhoto) {
   if (photo.usedAsMain) return "Es la foto principal del producto y lo seguirá siendo (es una copia). ¿Borrar la tuya?";
+  if (photo.mediaType === "VIDEO") return photo.status === "APROBADA" ? "Dejará de salir en la ficha del producto. ¿Borrar el vídeo?" : "¿Borrar el vídeo?";
   if (photo.status === "APROBADA") return "Dejará de salir en la ficha del producto. ¿Borrarla?";
   return "¿Borrarla?";
 }
@@ -220,6 +256,60 @@ function say(message: string, isError = false) {
   noticeIsError.value = isError;
 }
 
+const progress = ref<number | null>(null);
+const uploadsBase = () => String(config.public.graphqlHttp).replace(/\/graphql\/?$/, "");
+
+/** Duracion de un video del dispositivo (null si el navegador no la sabe leer: lo comprueba la API). */
+function videoDuration(file: File) {
+  return new Promise<number | null>((resolve) => {
+    const el = document.createElement("video");
+    const url = URL.createObjectURL(file);
+    const done = (value: number | null) => {
+      URL.revokeObjectURL(url);
+      resolve(value);
+    };
+    el.preload = "metadata";
+    el.onloadedmetadata = () => done(Number.isFinite(el.duration) ? el.duration : null);
+    el.onerror = () => done(null);
+    el.src = url;
+  });
+}
+
+/** Sube el video con XMLHttpRequest para ir mostrando el porcentaje (fetch no lo da). */
+function sendVideo(product: { id: string }, file: File) {
+  return new Promise<void>((resolve, reject) => {
+    const body = new FormData();
+    body.append("menuItemId", product.id);
+    body.append("file", file, file.name || "video.mp4");
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${uploadsBase()}/uploads/staff-video`);
+    if (token.value) xhr.setRequestHeader("Authorization", `Bearer ${token.value}`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) progress.value = Math.min(99, Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () => {
+      let data: any = {};
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new Error(data.error ?? (xhr.status === 413 ? `El vídeo es demasiado grande (máximo ${MAX_VIDEO_MB} MB)` : "No se pudo subir el vídeo")));
+    };
+    xhr.onerror = () => reject(new Error("Se cortó la conexión al subir el vídeo"));
+    xhr.send(body);
+  });
+}
+
+async function uploadVideo(product: { id: string; name: string }, file: File) {
+  if (file.size > MAX_VIDEO_MB * 1024 * 1024) throw new Error(`El vídeo es demasiado grande (máximo ${MAX_VIDEO_MB} MB)`);
+  const duration = await videoDuration(file);
+  if (duration != null && duration > MAX_VIDEO_SECONDS + 1) throw new Error(`El vídeo dura demasiado (máximo ${MAX_VIDEO_SECONDS} segundos): recórtalo y vuelve a subirlo`);
+  progress.value = 0;
+  await sendVideo(product, file);
+  say(`Vídeo de ${product.name} enviado: se está procesando y después gestión lo revisará.`);
+  await refetchPhotos();
+}
+
 async function upload(product: { id: string; name: string }, event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -228,6 +318,7 @@ async function upload(product: { id: string; name: string }, event: Event) {
   uploadingId.value = product.id;
   say("");
   try {
+    if (file.type.startsWith("video/")) return await uploadVideo(product, file);
     let photo: Blob;
     try {
       photo = await shrinkImage(file);
@@ -237,8 +328,7 @@ async function upload(product: { id: string; name: string }, event: Event) {
     const body = new FormData();
     body.append("menuItemId", product.id);
     body.append("file", photo, "foto.jpg");
-    const uploadsBase = String(config.public.graphqlHttp).replace(/\/graphql\/?$/, "");
-    const res = await fetch(`${uploadsBase}/uploads/staff-photo`, {
+    const res = await fetch(`${uploadsBase()}/uploads/staff-photo`, {
       method: "POST",
       headers: token.value ? { Authorization: `Bearer ${token.value}` } : {},
       body,
@@ -251,6 +341,7 @@ async function upload(product: { id: string; name: string }, event: Event) {
     say(err?.message ?? "No se pudo subir la foto", true);
   } finally {
     uploadingId.value = "";
+    progress.value = null;
   }
 }
 
@@ -260,7 +351,9 @@ async function withdraw(photo: SentPhoto) {
   try {
     const { mutate } = useMutation(WITHDRAW);
     await mutate({ id: photo.id });
-    say(`Foto de ${photo.menuItemName} ${photo.status === "PENDIENTE" ? "retirada" : "borrada"}.`);
+    const what = photo.mediaType === "VIDEO" ? "Vídeo" : "Foto";
+    const done = photo.status === "PENDIENTE" ? "retirad" : "borrad";
+    say(`${what} de ${photo.menuItemName} ${done}${photo.mediaType === "VIDEO" ? "o" : "a"}.`);
     confirmingId.value = "";
     await refetchPhotos();
   } catch (err: any) {
@@ -314,8 +407,11 @@ onMounted(() => refetchMenu());
 /* Mosaico tipo masonry: columnas de ~180px y cada foto con su proporcion real, sin recortar. */
 .sent-grid { columns: 180px; column-gap: 12px; }
 .sent-card { display: flex; flex-direction: column; gap: 8px; break-inside: avoid; margin-bottom: 12px; }
+.sent-card video { display: block; width: 100%; height: auto; border-radius: 8px; background: #000; }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .sent-card img { display: block; width: 100%; height: auto; min-height: 80px; border-radius: 8px; background: var(--surface-alt); }
-.sent-removed { display: flex; align-items: center; justify-content: center; aspect-ratio: 1 / 1; border-radius: 8px; background: var(--surface-alt); }
+.sent-removed { display: flex; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 8px; aspect-ratio: 1 / 1; border-radius: 8px; background: var(--surface-alt); }
 .sent-info { display: flex; flex-direction: column; gap: 2px; font-size: 14px; overflow-wrap: anywhere; }
 .status { font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .status--APROBADA { color: var(--accent); }

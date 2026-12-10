@@ -185,6 +185,71 @@
             </div>
           </template>
 
+          <!-- Pluses del sueldo: el sueldo de cada mes es lo de las horas (tarifa de cada cuenta en
+               «Personal») mas estos tres pluses de cantidad fija, cada uno con su tope -->
+          <template v-else-if="activeSection === 'sueldos'">
+            <p v-if="staff?.shared" class="muted">Para ver y cambiar los pluses del sueldo entra con tu propia cuenta, no con una compartida.</p>
+            <p v-else-if="!payroll" class="muted">{{ payrollError ? "No se pudo cargar la configuración de los sueldos." : "Cargando…" }}</p>
+            <template v-else>
+              <fieldset class="field">
+                <legend class="field-label">Plus de habilidades</legend>
+                <span class="muted">Se gana entero solo si tiene marcadas todas las habilidades de la lista (en «Personal»); con una que falte, nada.</span>
+                <div class="bonus-row">
+                  <label class="money"><span aria-hidden="true">$</span><input v-model="payForm.skillsBonusCents" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Plus de habilidades" /></label>
+                </div>
+                <ul class="skills-list">
+                  <li v-for="(skill, i) in payForm.skills" :key="skill.key">
+                    <input v-model="skill.name" type="text" maxlength="80" required :aria-label="`Habilidad ${i + 1}`" />
+                    <button class="icon-button" type="button" :title="`Quitar «${skill.name}»`" :aria-label="`Quitar «${skill.name}»`" @click="payForm.skills.splice(i, 1)">
+                      <Trash2 :size="16" :stroke-width="1.8" aria-hidden="true" />
+                    </button>
+                  </li>
+                </ul>
+                <button class="button secondary add-skill" type="button" @click="addSkill">
+                  <Plus :size="16" :stroke-width="1.8" aria-hidden="true" /> Añadir habilidad
+                </button>
+                <span class="muted">Al añadir una, quien ya tenía todas deja de cobrar este plus hasta que se la marques.</span>
+              </fieldset>
+
+              <fieldset class="field">
+                <legend class="field-label">Plus de antigüedad</legend>
+                <span class="muted">Suma una cantidad por cada mes cumplido desde la fecha de ingreso, hasta el tope.</span>
+                <div class="bonus-row">
+                  <label class="money"><span aria-hidden="true">$</span><input v-model="payForm.seniorityBonusPerMonthCents" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Por mes" /></label>
+                  <span class="muted">por mes</span>
+                  <label class="money"><span aria-hidden="true">$</span><input v-model="payForm.seniorityBonusCapCents" type="number" min="0" step="1" inputmode="numeric" placeholder="Sin tope" aria-label="Tope" /></label>
+                  <span class="muted">tope</span>
+                </div>
+              </fieldset>
+
+              <fieldset class="field">
+                <legend class="field-label">Plus de objetivos</legend>
+                <span class="muted">Suma una cantidad por cada periodo de caja (de un cierre al siguiente) en el que tuvo turno y las ventas cobradas, sin propinas, llegaron al objetivo. Un periodo de varios días cuenta una vez.</span>
+                <div class="bonus-row">
+                  <label class="money"><span aria-hidden="true">$</span><input v-model="payForm.dailyGoalCents" type="number" min="1" step="1" inputmode="numeric" required aria-label="Objetivo de ventas" /></label>
+                  <span class="muted">objetivo</span>
+                </div>
+                <div class="bonus-row">
+                  <label class="money"><span aria-hidden="true">$</span><input v-model="payForm.goalBonusPerPeriodCents" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Por periodo" /></label>
+                  <span class="muted">por periodo</span>
+                  <label class="money"><span aria-hidden="true">$</span><input v-model="payForm.goalBonusCapCents" type="number" min="0" step="1" inputmode="numeric" placeholder="Sin tope" aria-label="Tope" /></label>
+                  <span class="muted">tope</span>
+                </div>
+              </fieldset>
+
+              <fieldset class="field">
+                <legend class="field-label">Bonus por fotos y vídeos</legend>
+                <span class="muted">Por cada foto o vídeo de un producto que suba alguien del personal y gestión apruebe, en el mes en que se aprueba (aunque después se retire de la carta).</span>
+                <div class="bonus-row">
+                  <label class="money"><span aria-hidden="true">$</span><input v-model="payForm.mediaBonusPerItemCents" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Por foto o vídeo" /></label>
+                  <span class="muted">por foto o vídeo</span>
+                  <label class="money"><span aria-hidden="true">$</span><input v-model="payForm.mediaBonusCapCents" type="number" min="0" step="1" inputmode="numeric" placeholder="Sin tope" aria-label="Tope" /></label>
+                  <span class="muted">tope</span>
+                </div>
+              </fieldset>
+            </template>
+          </template>
+
           <template v-else-if="activeSection === 'panel'">
             <div class="field">
               <label class="toggle-row">
@@ -207,7 +272,9 @@
 </template>
 
 <script setup lang="ts">
-import { BookOpen, ClipboardList, Contact, MapPin, PanelsTopLeft, Printer, ShieldCheck, Stamp, Trash2 } from "lucide-vue-next";
+import { BookOpen, ClipboardList, Contact, MapPin, PanelsTopLeft, Plus, Printer, ShieldCheck, Stamp, Trash2, Wallet } from "lucide-vue-next";
+import { gql } from "graphql-tag";
+import { useStaffAuth } from "~/composables/useAuth";
 import MobileTabs from "~/components/MobileTabs.vue";
 import {
   SITE_SETTINGS_QUERY,
@@ -224,6 +291,7 @@ const SECTIONS = [
   { id: "local", label: "Local", icon: MapPin, description: "Dirección y horario: salen en el pie de página y limitan las horas de recogida." },
   { id: "contacto", label: "Contacto", icon: Contact, description: "Teléfono, email y redes sociales del pie de página." },
   { id: "privacidad", label: "Privacidad", icon: ShieldCheck, description: "Responsable del tratamiento de datos: aparece en la política de privacidad, y la ley exige identificarlo." },
+  { id: "sueldos", label: "Sueldos", icon: Wallet, description: "Pluses que se suman al sueldo por horas: habilidades, antigüedad, objetivos y fotos o vídeos de la carta." },
   { id: "panel", label: "Panel", icon: PanelsTopLeft, description: "Opciones del panel del personal." },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
@@ -338,6 +406,98 @@ watch(
   { immediate: true }
 );
 
+// ---------- Pluses del sueldo (consulta aparte, solo gestion con su propia cuenta) ----------
+interface PayrollSettings {
+  skills: { id: string; name: string }[];
+  skillsBonusCents: number;
+  seniorityBonusPerMonthCents: number;
+  seniorityBonusCapCents: number | null;
+  dailyGoalCents: number;
+  goalBonusPerPeriodCents: number;
+  goalBonusCapCents: number | null;
+  mediaBonusPerItemCents: number;
+  mediaBonusCapCents: number | null;
+}
+const PAYROLL_FIELDS = `
+  skills { id name }
+  skillsBonusCents
+  seniorityBonusPerMonthCents
+  seniorityBonusCapCents
+  dailyGoalCents
+  goalBonusPerPeriodCents
+  goalBonusCapCents
+  mediaBonusPerItemCents
+  mediaBonusCapCents
+`;
+const PAYROLL_SETTINGS_QUERY = gql`query PayrollSettings { payrollSettings { ${PAYROLL_FIELDS} } }`;
+const UPDATE_PAYROLL_SETTINGS = gql`
+  mutation UpdatePayrollSettings($input: PayrollSettingsInput!) { updatePayrollSettings(input: $input) { ${PAYROLL_FIELDS} } }
+`;
+
+const { staff } = useStaffAuth();
+const { result: payrollResult, error: payrollError, refetch: refetchPayroll } = useQuery<{ payrollSettings: PayrollSettings }>(
+  PAYROLL_SETTINGS_QUERY,
+  null,
+  () => ({ enabled: !!staff.value && !staff.value.shared })
+);
+const payroll = computed(() => payrollResult.value?.payrollSettings ?? null);
+
+let skillKey = 0;
+const payForm = reactive({
+  skills: [] as { key: number; id: string | null; name: string }[],
+  skillsBonusCents: "" as number | "",
+  seniorityBonusPerMonthCents: "" as number | "",
+  seniorityBonusCapCents: "" as number | "",
+  dailyGoalCents: "" as number | "",
+  goalBonusPerPeriodCents: "" as number | "",
+  goalBonusCapCents: "" as number | "",
+  mediaBonusPerItemCents: "" as number | "",
+  mediaBonusCapCents: "" as number | "",
+});
+watch(
+  payroll,
+  (val) => {
+    if (!val) return;
+    Object.assign(payForm, {
+      skills: val.skills.map((s) => ({ key: ++skillKey, id: s.id, name: s.name })),
+      skillsBonusCents: val.skillsBonusCents || "",
+      seniorityBonusPerMonthCents: val.seniorityBonusPerMonthCents || "",
+      seniorityBonusCapCents: val.seniorityBonusCapCents ?? "",
+      dailyGoalCents: val.dailyGoalCents,
+      goalBonusPerPeriodCents: val.goalBonusPerPeriodCents || "",
+      goalBonusCapCents: val.goalBonusCapCents ?? "",
+      mediaBonusPerItemCents: val.mediaBonusPerItemCents || "",
+      mediaBonusCapCents: val.mediaBonusCapCents ?? "",
+    });
+  },
+  { immediate: true }
+);
+
+function addSkill() {
+  payForm.skills.push({ key: ++skillKey, id: null, name: "" });
+}
+
+/** Lo que se envia de los pluses. Lanza un error legible si algo no vale. */
+function payrollInput() {
+  const money = (value: number | "", label: string, empty: number | null) => {
+    if (value === "" || value == null) return empty;
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 0) throw new Error(`${label}: escribe un importe en pesos, sin decimales`);
+    return n;
+  };
+  return {
+    skills: payForm.skills.map((s) => ({ id: s.id, name: s.name.trim() })),
+    skillsBonusCents: money(payForm.skillsBonusCents, "Plus de habilidades", 0),
+    seniorityBonusPerMonthCents: money(payForm.seniorityBonusPerMonthCents, "Plus de antigüedad", 0),
+    seniorityBonusCapCents: money(payForm.seniorityBonusCapCents, "Tope de antigüedad", null),
+    dailyGoalCents: money(payForm.dailyGoalCents, "Objetivo de ventas", null),
+    goalBonusPerPeriodCents: money(payForm.goalBonusPerPeriodCents, "Plus de objetivos", 0),
+    goalBonusCapCents: money(payForm.goalBonusCapCents, "Tope de objetivos", null),
+    mediaBonusPerItemCents: money(payForm.mediaBonusPerItemCents, "Bonus por foto o vídeo", 0),
+    mediaBonusCapCents: money(payForm.mediaBonusCapCents, "Tope de fotos y vídeos", null),
+  };
+}
+
 const saving = ref(false);
 const formError = ref("");
 const saved = ref(false);
@@ -348,6 +508,8 @@ async function submit() {
   formError.value = "";
   saved.value = false;
   try {
+    // Los pluses primero: si algo no vale, no se guarda nada a medias.
+    const payrollPayload = payroll.value ? payrollInput() : null;
     const { mutate } = useMutation(UPDATE_SITE_SETTINGS);
     await mutate({
       input: {
@@ -378,7 +540,9 @@ async function submit() {
         stampsAmountCents: Math.round(Number(form.stampsAmountCents) || 0),
       },
     });
+    if (payrollPayload) await useMutation(UPDATE_PAYROLL_SETTINGS).mutate({ input: payrollPayload });
     await refetch();
+    if (payrollPayload) await refetchPayroll();
     saved.value = true;
     if (savedTimeout) clearTimeout(savedTimeout);
     savedTimeout = setTimeout(() => (saved.value = false), 2000);
@@ -472,6 +636,18 @@ fieldset.field legend { padding: 0; margin-bottom: 6px; }
 .social-label { font-size: 13px; font-weight: 600; color: var(--text); }
 
 .form-actions { display: flex; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px solid var(--border); }
+
+/* Pluses: importe y tope en la misma fila, para no alargar la seccion en la tablet */
+.bonus-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.money { position: relative; display: block; width: 11rem; }
+.money > span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+.money input[type="number"] { padding-left: 26px; }
+.skills-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 10px; }
+.skills-list li { display: flex; align-items: center; gap: 4px; }
+.skills-list input { padding: 8px 10px; }
+.icon-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; border: none; border-radius: 8px; background: none; color: var(--text-muted); cursor: pointer; }
+.icon-button:hover { background: var(--surface-alt); color: var(--danger); }
+.add-skill { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
 .saved { color: var(--accent-strong); }
 
 textarea, input[type="text"], input[type="url"], input[type="tel"], input[type="email"], input[type="time"], input[type="number"] {

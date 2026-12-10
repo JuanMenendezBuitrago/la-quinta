@@ -21,6 +21,7 @@ import {
   PHOTOS_PER_ORDER_ITEM,
   removePhotoFile,
 } from "../photos/model";
+import { enqueueVideo, MAX_VIDEO_SECONDS, probeVideo, VIDEO_MAX_FILE_SIZE, VIDEO_MIME_TYPES } from "../photos/video";
 
 export const UPLOAD_DIR = path.join(__dirname, "../../../uploads");
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -28,8 +29,12 @@ const AVATAR_DIR = path.join(UPLOAD_DIR, "avatars");
 fs.mkdirSync(AVATAR_DIR, { recursive: true });
 const RECEIPT_DIR = path.join(UPLOAD_DIR, "receipts");
 fs.mkdirSync(RECEIPT_DIR, { recursive: true });
-const PHOTO_DIR = path.join(UPLOAD_DIR, "photos");
+export const PHOTO_DIR = path.join(UPLOAD_DIR, "photos");
 fs.mkdirSync(PHOTO_DIR, { recursive: true });
+// Videos tal cual llegan, mientras se convierten (ver photos/video.ts). No se sirven: el nombre no
+// se publica y se borran al acabar.
+const VIDEO_RAW_DIR = path.join(PHOTO_DIR, "raw");
+fs.mkdirSync(VIDEO_RAW_DIR, { recursive: true });
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
@@ -360,6 +365,78 @@ uploadsRouter.post("/staff-photo", async (req, res) => {
       res.json({ id: photo._id.toString(), url, status: photo.status });
     } catch {
       await reject(500, "No se pudo guardar la foto");
+    }
+  });
+});
+
+/**
+ * Video de un producto hecho por alguien del personal (como /staff-photo). Se guarda tal cual y se
+ * convierte aparte (ver photos/video.ts): la respuesta llega antes de que este listo, con
+ * processing: true. Hasta entonces no sale en la moderacion. Campo: menuItemId.
+ */
+const videoUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, VIDEO_RAW_DIR),
+    filename: (_req, _file, cb) => cb(null, crypto.randomUUID()),
+  }),
+  limits: { fileSize: VIDEO_MAX_FILE_SIZE, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (!VIDEO_MIME_TYPES.includes(file.mimetype)) {
+      cb(new Error("Formato de vídeo no soportado (usa MP4, MOV o WEBM)"));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+uploadsRouter.post("/staff-video", async (req, res) => {
+  const { staff } = await sessionOf(req);
+  if (!staff) {
+    res.status(401).json({ error: "No autorizado" });
+    return;
+  }
+
+  videoUpload.single("file")(req, res, async (err: unknown) => {
+    if (err) {
+      const tooBig = err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE";
+      res.status(400).json({
+        error: tooBig ? `El vídeo es demasiado grande (máximo ${VIDEO_MAX_FILE_SIZE / 1024 / 1024} MB)` : err instanceof Error ? err.message : "No se pudo subir el vídeo",
+      });
+      return;
+    }
+    if (!req.file) {
+      res.status(400).json({ error: "No se envio ningun archivo" });
+      return;
+    }
+    const raw = req.file.path;
+    const reject = async (status: number, error: string) => {
+      await fs.promises.unlink(raw).catch(() => {});
+      res.status(status).json({ error });
+    };
+    try {
+      const menuItemId = req.body?.menuItemId;
+      if (typeof menuItemId !== "string" || !Types.ObjectId.isValid(menuItemId)) return reject(400, "Producto no valido");
+      const item = await MenuItem.findById(menuItemId).select("name").lean();
+      if (!item) return reject(404, "Ese producto ya no está en la carta");
+      if ((await CustomerPhoto.countDocuments({ staffId: staff.id, status: "PENDIENTE" })) >= MAX_PENDING_STAFF_PHOTOS) {
+        return reject(400, `Tienes ${MAX_PENDING_STAFF_PHOTOS} fotos y vídeos sin revisar: espera a que gestión los revise`);
+      }
+      const info = await probeVideo(raw);
+      if (!info) return reject(400, "No se pudo leer el vídeo: prueba con otro");
+      if (info.duration > MAX_VIDEO_SECONDS + 1) return reject(400, `El vídeo dura demasiado (máximo ${MAX_VIDEO_SECONDS} segundos)`);
+      const photo = await CustomerPhoto.create({
+        staffId: staff.id,
+        menuItemId,
+        menuItemName: item.name,
+        mediaType: "VIDEO",
+        processing: true,
+        consentAt: new Date(),
+        consentVersion: "personal",
+      });
+      enqueueVideo(photo._id.toString(), raw, PHOTO_DIR);
+      res.json({ id: photo._id.toString(), status: photo.status, processing: true });
+    } catch {
+      await reject(500, "No se pudo guardar el vídeo");
     }
   });
 });

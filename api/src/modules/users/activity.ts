@@ -30,13 +30,13 @@ async function chargedBy(id: Types.ObjectId, range: { $gte: Date; $lt: Date }) {
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_RANGE_DAYS = 366;
 
-function isValidDate(value: string) {
+export function isValidDate(value: string) {
   if (!DATE_PATTERN.test(value)) return false;
   const d = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 }
 
-function addDays(date: string, days: number) {
+export function addDays(date: string, days: number) {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
@@ -48,13 +48,13 @@ function mondayOf(date: string) {
   return addDays(date, -weekday);
 }
 
-function minutesOf(hhmm: string) {
+export function minutesOf(hhmm: string) {
   const [h, m] = hhmm.split(":").map(Number);
   return h * 60 + m;
 }
 
 /** "YYYY-MM-DD" y "HH:mm" de ahora en la tienda. */
-function storeNow(now: Date) {
+export function storeNow(now: Date) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: env.storeTimeZone,
     year: "numeric",
@@ -72,7 +72,7 @@ function storeNow(now: Date) {
  * Instante en que empieza ese dia en la tienda. Sin horario de verano en el local: el desfase del
  * mediodia vale para todo el dia.
  */
-function storeDayStart(date: string) {
+export function storeDayStart(date: string) {
   const noonUtc = new Date(`${date}T12:00:00Z`);
   const local = storeNow(noonUtc);
   const offsetMin = minutesOf(local.time) - 12 * 60 + (local.date === date ? 0 : local.date > date ? 1440 : -1440);

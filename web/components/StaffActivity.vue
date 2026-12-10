@@ -68,9 +68,9 @@
         <div class="tile tile--pay">
           <span class="tile-label"><Wallet :size="15" :stroke-width="1.8" aria-hidden="true" /> A pagar</span>
           <template v-if="a.payCents != null">
-            <strong class="tile-value tabular-nums">{{ formatPrice(a.payCents) }}</strong>
+            <strong class="tile-value tabular-nums">{{ formatPrice(a.payCents + (b?.totalCents ?? 0)) }}</strong>
             <span class="muted tabular-nums">
-              {{ formatPrice(a.normalPayCents ?? 0) }} normales<template v-if="a.overtimeMinutes"> + {{ formatPrice(a.overtimePayCents ?? 0) }} extra</template>
+              {{ formatPrice(a.normalPayCents ?? 0) }} normales<template v-if="a.overtimeMinutes"> + {{ formatPrice(a.overtimePayCents ?? 0) }} extra</template><template v-if="b?.totalCents"> + {{ formatPrice(b.totalCents) }} pluses</template>
             </span>
           </template>
           <template v-else>
@@ -84,6 +84,43 @@
           <span class="muted">{{ plural(a.upcomingShiftsCount, "turno programado", "turnos programados") }}</span>
         </div>
       </div>
+
+      <!-- Pluses del mes (solo por meses: se ganan mes a mes). La configuracion, en Configuracion > Sueldos -->
+      <section v-if="!shared && mode === 'mes' && b" class="block" :class="{ stale: loading || bonusesLoading }">
+        <h4>Pluses <span class="h4-total tabular-nums">{{ formatPrice(b.totalCents) }}</span></h4>
+        <p v-if="!b.employed" class="muted note">Este mes no trabajaba aquí (antes de su ingreso o con la cuenta ya desactivada): no gana habilidades ni antigüedad.</p>
+        <p v-else-if="!b.worked" class="muted note">Sin turnos hechos este mes: no gana el plus de objetivos.</p>
+        <ul class="stats bonus-list">
+          <li>
+            <span>Habilidades <span class="muted">· {{ b.skills.have }} de {{ b.skills.total }}</span></span>
+            <span class="muted bonus-detail" :title="b.skills.missing.length ? `Faltan: ${b.skills.missing.join(', ')}` : undefined">
+              {{ b.skills.missing.length ? `Faltan: ${b.skills.missing.join(", ")}` : "Todas" }}
+            </span>
+            <strong class="tabular-nums">{{ formatPrice(b.skills.amountCents) }}</strong>
+          </li>
+          <li>
+            <span>Antigüedad <span class="muted">· {{ plural(b.seniority.months, "mes", "meses") }}</span></span>
+            <span class="muted bonus-detail">
+              {{ b.seniority.hireDateSet ? "desde" : "desde el alta," }} {{ formatDate(b.seniority.hireDate) }}<template v-if="b.seniority.capped"> · tope</template>
+            </span>
+            <strong class="tabular-nums">{{ formatPrice(b.seniority.amountCents) }}</strong>
+          </li>
+          <li>
+            <span>Objetivos <span class="muted">· {{ b.goal.periodsEarned }} de {{ b.goal.periods.length }}</span></span>
+            <span class="muted bonus-detail">
+              cierres ≥ {{ formatPrice(b.goal.goalCents) }} con turno<template v-if="b.goal.capped"> · tope</template>
+            </span>
+            <strong class="tabular-nums">{{ formatPrice(b.goal.amountCents) }}</strong>
+          </li>
+          <li>
+            <span>Fotos y vídeos <span class="muted">· {{ b.media.photos + b.media.videos }}</span></span>
+            <span class="muted bonus-detail">
+              {{ plural(b.media.photos, "foto", "fotos") }} y {{ plural(b.media.videos, "vídeo", "vídeos") }} aprobados<template v-if="b.media.capped"> · tope</template>
+            </span>
+            <strong class="tabular-nums">{{ formatPrice(b.media.amountCents) }}</strong>
+          </li>
+        </ul>
+      </section>
 
       <section class="block" :class="{ stale: loading }">
         <h4>En el local</h4>
@@ -180,6 +217,32 @@ const STAFF_ACTIVITY_QUERY = gql`
   }
 `;
 
+interface StaffBonuses {
+  month: string;
+  worked: boolean;
+  employed: boolean;
+  skills: { total: number; have: number; missing: string[]; earned: boolean; amountCents: number };
+  seniority: { hireDate: string; hireDateSet: boolean; months: number; amountCents: number; capped: boolean };
+  media: { photos: number; videos: number; amountCents: number; capped: boolean };
+  goal: { goalCents: number; periodsEarned: number; periods: { periodEnd: string; salesCents: number; reached: boolean; worked: boolean }[]; amountCents: number; capped: boolean };
+  totalCents: number;
+}
+
+const STAFF_BONUSES_QUERY = gql`
+  query StaffBonuses($staffId: ID!, $month: String!) {
+    staffBonuses(staffId: $staffId, month: $month) {
+      month
+      worked
+      employed
+      skills { total have missing earned amountCents }
+      seniority { hireDate hireDateSet months amountCents capped }
+      goal { goalCents periodsEarned periods { periodEnd salesCents reached worked } amountCents capped }
+      media { photos videos amountCents capped }
+      totalCents
+    }
+  }
+`;
+
 // Mes en el calendario de la tienda ("YYYY-MM")
 const { toStoreInput } = useStoreTime();
 const currentMonth = toStoreInput(new Date()).slice(0, 7);
@@ -257,7 +320,18 @@ watch(result, (r) => { if (r?.staffActivity) last.value = r.staffActivity; }, { 
 watch(() => props.staffId, () => { last.value = null; });
 const a = computed(() => last.value);
 
-defineExpose({ refetch });
+// Pluses: solo en la vista por meses (se ganan mes a mes) y no en una cuenta compartida.
+const { result: bonusesResult, loading: bonusesLoading, refetch: refetchBonuses } = useQuery<{ staffBonuses: StaffBonuses }>(
+  STAFF_BONUSES_QUERY,
+  () => ({ staffId: props.staffId, month: month.value }),
+  () => ({ fetchPolicy: "network-only", enabled: mode.value === "mes" && !props.shared })
+);
+const lastBonuses = ref<StaffBonuses | null>(null);
+watch(bonusesResult, (r) => { if (r?.staffBonuses) lastBonuses.value = r.staffBonuses; }, { immediate: true });
+watch(() => props.staffId, () => { lastBonuses.value = null; });
+const b = computed(() => (mode.value === "mes" && !props.shared ? lastBonuses.value : null));
+
+defineExpose({ refetch: () => Promise.all([refetch(), refetchBonuses()]) });
 
 function formatHours(min: number) {
   const h = Math.floor(min / 60);
@@ -270,6 +344,9 @@ function formatWeekly(hours: number) {
 }
 function formatPrice(cents: number) {
   return cents.toLocaleString("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
+}
+function formatDate(date: string) {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("es-ES", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 }
 function formatDay(date: string) {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("es-ES", { timeZone: "UTC", weekday: "short", day: "numeric" });
@@ -352,6 +429,9 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 .stats li:last-child { border-bottom: none; }
 .stats li > :last-child { text-align: right; font-size: 13.5px; }
 .note { margin: 8px 0 0; font-size: 13px; }
+.h4-total { float: right; color: var(--text); letter-spacing: 0; }
+.stats.bonus-list li { grid-template-columns: auto minmax(0, 1fr) auto; }
+.bonus-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 
 .shifts li {
   display: grid;

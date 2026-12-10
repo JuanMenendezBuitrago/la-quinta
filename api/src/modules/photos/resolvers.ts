@@ -55,6 +55,7 @@ function toStaffPhoto(p: CustomerPhotoDoc, refs: Awaited<ReturnType<typeof loadR
   return {
     id: p._id.toString(),
     url: p.url ?? null,
+    ...media(p),
     menuItemId: p.menuItemId.toString(),
     menuItemName: p.menuItemName,
     orderCode: p.orderId ? refs.orderCode.get(p.orderId.toString()) ?? null : null,
@@ -70,6 +71,14 @@ function toStaffPhoto(p: CustomerPhotoDoc, refs: Awaited<ReturnType<typeof loadR
     createdAt: new Date(p.createdAt).toISOString(),
   };
 }
+
+/** Tipo y miniatura (los videos tienen su fotograma; las fotos, la propia foto). */
+function media(p: CustomerPhotoDoc) {
+  return { mediaType: p.mediaType ?? "FOTO", posterUrl: p.posterUrl ?? null, processing: !!p.processing };
+}
+
+// Los videos que aun se estan convirtiendo no se moderan todavia.
+const READY = { processing: { $ne: true } };
 
 const id = (value: string) => {
   if (!Types.ObjectId.isValid(value)) throw new Error("Identificador no valido");
@@ -90,6 +99,7 @@ export const photosResolvers = {
         return {
           id: p._id.toString(),
           url: p.url,
+          ...media(p),
           // Del personal: a nombre del local. Cuenta de cliente suprimida: la foto sigue publicada
           // (lo autorizo), pero ya sin su nombre.
           authorLabel: p.staffId ? STAFF_PHOTO_AUTHOR_LABEL : user && !user.deletedAt ? authorLabel(user.name) : null,
@@ -105,6 +115,7 @@ export const photosResolvers = {
       return photos.map((p) => ({
         id: p._id.toString(),
         url: p.url ?? null,
+        ...media(p),
         menuItemName: p.menuItemName,
         orderCode: p.orderId ? refs.orderCode.get(p.orderId.toString()) ?? null : null,
         status: p.status,
@@ -121,6 +132,7 @@ export const photosResolvers = {
       return photos.map((p) => ({
         id: p._id.toString(),
         url: p.url ?? null,
+        ...media(p),
         menuItemName: p.menuItemName,
         orderCode: null,
         status: p.status,
@@ -138,7 +150,7 @@ export const photosResolvers = {
       requireStaff(ctx, ["gestion"]);
       const limit = Math.min(Math.max(args.limit ?? 24, 1), 60);
       const offset = Math.max(args.offset ?? 0, 0);
-      const filter = { status: args.status };
+      const filter = { status: args.status, ...READY };
       // Pendientes en orden de llegada (la cola de moderacion); el resto, lo ultimo primero.
       const [total, photos] = await Promise.all([
         CustomerPhoto.countDocuments(filter),
@@ -154,7 +166,7 @@ export const photosResolvers = {
 
     pendingProductPhotosCount: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);
-      return CustomerPhoto.countDocuments({ status: "PENDIENTE" });
+      return CustomerPhoto.countDocuments({ status: "PENDIENTE", ...READY });
     },
   },
 
@@ -174,7 +186,9 @@ export const photosResolvers = {
       // del producto es una copia y se queda (ver setAsMain).
       const photo = await CustomerPhoto.findOneAndDelete({ _id: id(args.id), staffId: staff.id });
       if (!photo) throw new Error("Foto no encontrada");
+      // Un video aun convirtiendose: la conversion ve que ya no esta y borra lo suyo (photos/video.ts).
       await removePhotoFile(photo.url, UPLOAD_DIR);
+      await removePhotoFile(photo.posterUrl, UPLOAD_DIR);
       return true;
     },
 
@@ -186,6 +200,7 @@ export const photosResolvers = {
       const staff = requireStaff(ctx, ["gestion"]);
       const photo = await CustomerPhoto.findById(id(args.id));
       if (!photo) throw new Error("Foto no encontrada");
+      if (photo.processing) throw new Error("El vídeo aún se está procesando");
       const now = new Date();
 
       if (!args.approve) {
@@ -196,7 +211,9 @@ export const photosResolvers = {
         // estaba aprobada) deje de servirla. El sello, si ya se dio, se queda: se gano al aprobarla.
         const oldUrl = photo.url;
         const newUrl = await renamePhotoFile(oldUrl, UPLOAD_DIR);
-        photo.set({ status: "RECHAZADA", rejectReason: reason, url: newUrl, reviewedByStaffId: staff.id, reviewedAt: now });
+        // El fotograma de un video tambien: su URL era publica como miniatura.
+        const newPoster = photo.posterUrl ? await renamePhotoFile(photo.posterUrl, UPLOAD_DIR) : undefined;
+        photo.set({ status: "RECHAZADA", rejectReason: reason, url: newUrl, posterUrl: newPoster, reviewedByStaffId: staff.id, reviewedAt: now });
         try {
           await photo.save();
         } catch (err) {
@@ -209,8 +226,10 @@ export const photosResolvers = {
         }
       } else {
         if (photo.status === "RECHAZADA" || !photo.url) throw new Error("Una foto rechazada ya no se puede aprobar");
+        if (args.setAsMain && photo.mediaType === "VIDEO") throw new Error("Un vídeo no puede ser la foto principal del producto");
         const wasPending = photo.status === "PENDIENTE";
         photo.set({ status: "APROBADA", rejectReason: undefined, reviewedByStaffId: staff.id, reviewedAt: now });
+        if (wasPending) photo.approvedAt = now;
 
         // Un sello por producto y pedido, aunque el cliente mandara varias fotos de ese producto.
         // Las del personal no dan sellos.

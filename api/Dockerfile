@@ -10,7 +10,8 @@ FROM node:20-alpine
 WORKDIR /app
 ENV NODE_ENV=production
 # su-exec: para arrancar como root solo lo justo (ver docker-entrypoint.sh) y luego ser "node"
-RUN apk add --no-cache su-exec
+# ffmpeg: convierte los videos de productos que sube el personal (ver modules/photos/video.ts)
+RUN apk add --no-cache su-exec ffmpeg
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/dist ./dist

@@ -22,7 +22,8 @@ import { backfillEmailKeys } from "./modules/users/emailKey";
 import { ensureCoffeeProcesses } from "./modules/coffee/model";
 import { fixNegativeStock } from "./modules/inventory/stock";
 import { backfillRealPhotos } from "./modules/menu/model";
-import { uploadsRouter, UPLOAD_DIR } from "./modules/uploads/router";
+import { PHOTO_DIR, uploadsRouter, UPLOAD_DIR } from "./modules/uploads/router";
+import { markInterruptedVideos } from "./modules/photos/video";
 
 async function main() {
   await connectMongo();
@@ -36,6 +37,7 @@ async function main() {
   await ensureCoffeeProcesses();
   await fixNegativeStock();
   await backfillRealPhotos();
+  await markInterruptedVideos(PHOTO_DIR);
   registerLoyaltyListeners();
   registerInventoryListeners();
   await registerSheetsListeners();

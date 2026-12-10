@@ -92,6 +92,13 @@ export interface StaffUserDoc {
   hourlyRateCents?: number;
   overtimeRateCents?: number;
   weeklyHours?: number;
+  // Pluses (ver modules/payroll): fecha de ingreso ("YYYY-MM-DD", hora de la tienda; sin ella, la de
+  // alta de la cuenta) para la antiguedad, y las habilidades que gestion le ha marcado (ids de
+  // PayrollSettings.skills; las que ya no estan en la lista se ignoran).
+  hireDate?: string;
+  skillIds: Types.ObjectId[];
+  // Cuando se desactivo la cuenta (las desactivadas antes de este campo no lo tienen).
+  deactivatedAt?: Date;
   createdAt: Date;
 }
 
@@ -109,6 +116,9 @@ const staffUserSchema = new Schema<StaffUserDoc>({
   hourlyRateCents: { type: Number, min: 0 },
   overtimeRateCents: { type: Number, min: 0 },
   weeklyHours: { type: Number, min: 1, max: 84 },
+  hireDate: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
+  skillIds: { type: [Schema.Types.ObjectId], default: [] },
+  deactivatedAt: { type: Date },
   createdAt: { type: Date, default: () => new Date() },
 });
 

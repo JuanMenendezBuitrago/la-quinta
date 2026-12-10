@@ -121,6 +121,9 @@ export const usersResolvers = {
         hourlyRateCents: doc.hourlyRateCents ?? null,
         overtimeRateCents: doc.overtimeRateCents ?? null,
         weeklyHours: doc.weeklyHours ?? DEFAULT_WEEKLY_HOURS,
+        // Pluses: los resuelve modules/payroll (StaffPay.hireDate / skillIds).
+        hireDate: doc.hireDate ?? null,
+        storedSkillIds: doc.skillIds ?? [],
       };
     },
     // Solo en la propia sesion (myStaffProfile): quien esta usando la cuenta compartida.
@@ -263,7 +266,14 @@ export const usersResolvers = {
       }
       if (typeof args.active === "boolean") update.active = args.active;
       if (typeof args.shared === "boolean") update.shared = args.shared;
-      const updated = await StaffUser.findByIdAndUpdate(args.id, update, { new: true });
+      // Cuando se desactiva (no en cada guardado de una ya desactivada): desde ese mes deja de sumar
+      // pluses (ver payroll/bonuses.ts). Al reactivarla se quita.
+      const unset: Record<string, 1> = {};
+      if (args.active === false) {
+        const current = await StaffUser.findById(args.id).select("active deactivatedAt").lean();
+        if (current && current.active !== false) update.deactivatedAt = new Date();
+      } else if (args.active === true) unset.deactivatedAt = 1;
+      const updated = await StaffUser.findByIdAndUpdate(args.id, { $set: update, $unset: unset }, { new: true });
       if (!updated) throw new Error("Usuario no encontrado");
       return updated;
     },

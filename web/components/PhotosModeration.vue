@@ -29,11 +29,21 @@
 
     <div class="photo-grid">
       <article v-for="p in photos" :key="p.id" class="card photo-card">
-        <a v-if="p.url" :href="resolveImageUrl(p.url) ?? ''" target="_blank" rel="noopener" class="photo-link" title="Ver a tamaño completo">
+        <video
+          v-if="p.url && p.mediaType === 'VIDEO'"
+          class="photo-video"
+          :src="resolveImageUrl(p.url) ?? ''"
+          :poster="resolveImageUrl(p.posterUrl) ?? undefined"
+          controls
+          playsinline
+          preload="none"
+          :aria-label="`Vídeo de ${p.menuItemName}`"
+        />
+        <a v-else-if="p.url" :href="resolveImageUrl(p.url) ?? ''" target="_blank" rel="noopener" class="photo-link" title="Ver a tamaño completo">
           <img :src="resolveImageUrl(p.url) ?? ''" :alt="`Foto de ${p.menuItemName}`" loading="lazy" />
         </a>
         <div class="photo-info">
-          <strong>{{ p.menuItemName }}</strong>
+          <strong>{{ p.menuItemName }}<span v-if="p.mediaType === 'VIDEO'" class="tag tag--video">Vídeo</span></strong>
           <span class="muted">{{ p.customerName }}{{ p.fromStaff ? " · personal" : "" }}{{ p.customerCode ? ` · ${p.customerCode}` : "" }}{{ p.orderCode ? ` · ${p.orderCode}` : "" }}</span>
           <span class="muted">{{ formatDateTime(p.createdAt) }}</span>
           <span v-if="p.usedAsMain" class="tag">Foto principal del producto</span>
@@ -53,9 +63,9 @@
         <div v-else class="actions">
           <template v-if="p.status === 'PENDIENTE'">
             <button class="button" type="button" :disabled="busyId === p.id" @click="moderate(p, true)">Aprobar</button>
-            <button class="button secondary" type="button" :disabled="busyId === p.id" @click="moderate(p, true, true)">Aprobar y usar como principal</button>
+            <button v-if="p.mediaType !== 'VIDEO'" class="button secondary" type="button" :disabled="busyId === p.id" @click="moderate(p, true, true)">Aprobar y usar como principal</button>
           </template>
-          <button v-else-if="p.status === 'APROBADA' && !p.usedAsMain" class="button secondary" type="button" :disabled="busyId === p.id" @click="moderate(p, true, true)">
+          <button v-else-if="p.status === 'APROBADA' && !p.usedAsMain && p.mediaType !== 'VIDEO'" class="button secondary" type="button" :disabled="busyId === p.id" @click="moderate(p, true, true)">
             Usar como principal
           </button>
           <button v-if="p.status !== 'RECHAZADA'" class="button secondary cancel" type="button" :disabled="busyId === p.id" @click="startReject(p)">
@@ -80,6 +90,8 @@ type PhotoStatus = "PENDIENTE" | "APROBADA" | "RECHAZADA";
 interface StaffPhoto {
   id: string;
   url: string | null;
+  mediaType: "FOTO" | "VIDEO";
+  posterUrl: string | null;
   menuItemName: string;
   orderCode: string | null;
   fromStaff: boolean;
@@ -103,7 +115,7 @@ const EMPTY_TITLES: Record<PhotoStatus, string> = {
   RECHAZADA: "No hay fotos rechazadas",
 };
 const PAGE_SIZE = 24;
-const PHOTO_FIELDS = `id url menuItemName orderCode fromStaff customerName customerCode status rejectReason usedAsMain reviewedByName createdAt`;
+const PHOTO_FIELDS = `id url mediaType posterUrl menuItemName orderCode fromStaff customerName customerCode status rejectReason usedAsMain reviewedByName createdAt`;
 
 const PHOTOS_QUERY = gql`
   query ProductPhotosForReview($status: ProductPhotoStatus!, $limit: Int, $offset: Int) {
@@ -219,6 +231,8 @@ async function moderate(p: StaffPhoto, approve: boolean, setAsMain = false) {
 .photo-card { display: flex; flex-direction: column; gap: 10px; break-inside: avoid; margin-bottom: 14px; }
 .photo-link img { display: block; width: 100%; height: auto; min-height: 100px; border-radius: 8px; background: var(--surface-alt); }
 .photo-info { display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+.photo-video { display: block; width: 100%; height: auto; min-height: 100px; border-radius: 8px; background: #000; }
+.tag--video { margin: 0 0 0 8px; vertical-align: middle; }
 .tag { align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--on-accent-soft); font-size: 12px; font-weight: 600; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .reject-box { display: flex; flex-direction: column; gap: 8px; }

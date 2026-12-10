@@ -28,10 +28,21 @@
         <div class="lightbox-card" @click.stop @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
           <Transition :name="direction === -1 ? 'slide-prev' : 'slide-next'" mode="out-in">
             <div :key="url" class="lightbox-page">
-              <img :src="shownPhoto ? shownPhoto.src : url" alt="" class="lightbox-image" />
+              <!-- Videos (solo del personal): se reproducen en el sitio de la foto -->
+              <video
+                v-if="shownPhoto?.mediaType === 'VIDEO'"
+                :key="shownPhoto.id"
+                :src="shownPhoto.src"
+                :poster="shownPhoto.poster ?? undefined"
+                class="lightbox-image"
+                controls
+                autoplay
+                playsinline
+              />
+              <img v-else :src="shownPhoto ? shownPhoto.src : url" alt="" class="lightbox-image" />
               <!-- Mirando una foto de cliente: quien la hizo y volver a la del local -->
               <p v-if="shownPhoto" class="customer-photo-caption">
-                Foto de {{ shownPhoto.authorLabel ?? "un cliente" }}
+                {{ shownPhoto.mediaType === "VIDEO" ? "Vídeo" : "Foto" }} de {{ shownPhoto.authorLabel ?? "un cliente" }}
                 <button type="button" class="link-button" @click="shownPhoto = null">Ver la foto del producto</button>
               </p>
 
@@ -63,10 +74,11 @@
                       type="button"
                       class="customer-photo-thumb"
                       :class="{ active: shownPhoto?.id === p.id }"
-                      :aria-label="`Ver foto de ${p.authorLabel ?? 'un cliente'}`"
+                      :aria-label="`Ver ${p.mediaType === 'VIDEO' ? 'vídeo' : 'foto'} de ${p.authorLabel ?? 'un cliente'}`"
                       @click="shownPhoto = p"
                     >
-                      <img :src="p.src" alt="" loading="lazy" />
+                      <img v-if="p.mediaType !== 'VIDEO' || p.poster" :src="p.mediaType === 'VIDEO' ? p.poster! : p.src" alt="" loading="lazy" />
+                      <span v-if="p.mediaType === 'VIDEO'" class="play-badge" aria-hidden="true"><Play :size="16" :stroke-width="2" fill="currentColor" /></span>
                     </button>
                   </div>
                 </div>
@@ -145,7 +157,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, Heart, X } from "lucide-vue-next";
+import { ChevronLeft, ChevronRight, Heart, Play, X } from "lucide-vue-next";
 import { useAuth } from "~/composables/useAuth";
 import { useFavorites } from "~/composables/useFavorites";
 import { cartLineKey, useCart } from "~/composables/useCart";
@@ -237,18 +249,22 @@ const PRODUCT_PHOTOS = gql`
     productPhotos(menuItemId: $menuItemId, limit: 12) {
       id
       url
+      mediaType
+      posterUrl
       authorLabel
     }
   }
 `;
 const { resolveImageUrl } = useImageUrl();
-const { result: photosResult } = useQuery<{ productPhotos: { id: string; url: string; authorLabel: string | null }[] }>(
+const { result: photosResult } = useQuery<{
+  productPhotos: { id: string; url: string; mediaType: "FOTO" | "VIDEO"; posterUrl: string | null; authorLabel: string | null }[];
+}>(
   PRODUCT_PHOTOS,
   () => ({ menuItemId: target.value?.id ?? "" }),
   () => ({ enabled: !!props.url && !!target.value?.id })
 );
 const customerPhotos = computed(() =>
-  (photosResult.value?.productPhotos ?? []).map((p) => ({ ...p, src: resolveImageUrl(p.url) ?? p.url }))
+  (photosResult.value?.productPhotos ?? []).map((p) => ({ ...p, src: resolveImageUrl(p.url) ?? p.url, poster: resolveImageUrl(p.posterUrl) }))
 );
 // La foto de cliente que se esta mirando en grande; al cambiar de producto, vuelve la del local.
 const shownPhoto = ref<(typeof customerPhotos.value)[number] | null>(null);
@@ -496,6 +512,8 @@ function formatPrice(priceCents: number) {
 .customer-photo-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
 .customer-photo-thumb { flex: 0 0 auto; width: 64px; height: 64px; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: var(--surface-alt); cursor: pointer; }
 .customer-photo-thumb.active { border-color: var(--accent); }
+.customer-photo-thumb { position: relative; }
+.play-badge { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: rgba(0, 0, 0, 0.3); pointer-events: none; }
 .customer-photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .lightbox-fade-enter-active, .lightbox-fade-leave-active { transition: opacity 0.15s ease; }
 .lightbox-fade-enter-from, .lightbox-fade-leave-to { opacity: 0; }

@@ -96,6 +96,10 @@
                 <span class="muted">Horas normales / semana</span>
                 <input v-model="form.weeklyHours" type="number" inputmode="decimal" min="1" max="84" step="0.25" :placeholder="String(DEFAULT_WEEKLY_HOURS)" />
               </label>
+              <label class="field">
+                <span class="muted">Fecha de ingreso</span>
+                <input v-model="form.hireDate" type="date" :max="today" />
+              </label>
             </div>
             <span class="muted">
               Las horas de sus turnos que pasen de las semanales (de lunes a domingo) cuentan como extra.
@@ -104,6 +108,20 @@
                 <button class="link-inline" type="button" @click="form.overtimeRate = String(suggestedOvertime)">usar</button>.
               </template>
             </span>
+            <!-- Plus de habilidades: se gana solo con todas marcadas (la lista, en Configuracion > Sueldos) -->
+            <div v-if="paySkills.length" class="field">
+              <span class="muted">
+                Habilidades ({{ form.skillIds.length }} de {{ paySkills.length }}{{ form.skillIds.length === paySkills.length ? ": cobra el plus" : "" }})
+              </span>
+              <div class="skill-chips">
+                <label v-for="skill in paySkills" :key="skill.id" class="skill-chip" :class="{ on: form.skillIds.includes(skill.id) }">
+                  <input v-model="form.skillIds" type="checkbox" :value="skill.id" />
+                  <Check v-if="form.skillIds.includes(skill.id)" :size="14" :stroke-width="2.2" aria-hidden="true" />
+                  {{ skill.name }}
+                </label>
+              </div>
+            </div>
+            <span v-if="!form.hireDate && form.id" class="muted">Sin fecha de ingreso, la antigüedad cuenta desde que se creó la cuenta.</span>
           </fieldset>
         </div>
         <div class="form-side">
@@ -189,7 +207,7 @@
 
 <script setup lang="ts">
 import EmptyState from "~/components/EmptyState.vue";
-import { BarChart3, Trash2, UserCog, Users, X } from "lucide-vue-next";
+import { BarChart3, Check, Trash2, UserCog, Users, X } from "lucide-vue-next";
 import StaffActivity from "~/components/StaffActivity.vue";
 import SegmentedControl from "~/components/SegmentedControl.vue";
 import { gql } from "graphql-tag";
@@ -208,7 +226,7 @@ interface StaffUserAdmin {
   active: boolean;
   shared: boolean;
   deletable: boolean;
-  pay?: { hourlyRateCents: number | null; overtimeRateCents: number | null; weeklyHours: number } | null;
+  pay?: { hourlyRateCents: number | null; overtimeRateCents: number | null; weeklyHours: number; hireDate: string | null; skillIds: string[] } | null;
 }
 
 /** Jornada por defecto (la misma que la API, users/model.ts). */
@@ -229,7 +247,23 @@ const STAFF_USERS_QUERY = gql`
         hourlyRateCents
         overtimeRateCents
         weeklyHours
+        hireDate
+        skillIds
       }
+    }
+  }
+`;
+
+const PAY_SKILLS_QUERY = gql`
+  query PaySkills {
+    payrollSettings { skills { id name } }
+  }
+`;
+
+const SET_STAFF_BONUS_DATA = gql`
+  mutation SetStaffBonusData($id: ID!, $skillIds: [ID!], $hireDate: String) {
+    setStaffBonusData(id: $id, skillIds: $skillIds, hireDate: $hireDate) {
+      id
     }
   }
 `;
@@ -273,6 +307,14 @@ const { result: settingsResult } = useQuery<{ siteSettings: SiteSettings }>(SITE
 const showInactive = computed(() => settingsResult.value?.siteSettings.showInactiveStaff !== false);
 const staffUsers = computed(() => (result.value?.staffUsers ?? []).filter((u) => u.active || showInactive.value));
 const loadError = computed(() => (error.value ? "No se pudo cargar el personal." : ""));
+// Habilidades del plus (solo con la propia cuenta: con una compartida la API no las da).
+const { result: skillsResult } = useQuery<{ payrollSettings: { skills: { id: string; name: string }[] } }>(
+  PAY_SKILLS_QUERY,
+  null,
+  () => ({ enabled: !!staff.value && !staff.value.shared, fetchPolicy: "cache-and-network" })
+);
+const paySkills = computed(() => skillsResult.value?.payrollSettings.skills ?? []);
+const today = new Date().toISOString().slice(0, 10);
 
 const formOpen = ref(false);
 const saving = ref(false);
@@ -294,6 +336,8 @@ function emptyForm() {
     hourlyRate: "",
     overtimeRate: "",
     weeklyHours: "",
+    hireDate: "",
+    skillIds: [] as string[],
   };
 }
 const tab = ref<"datos" | "actividad">("datos");
@@ -323,6 +367,8 @@ function startEdit(user: StaffUserAdmin) {
     hourlyRate: user.pay?.hourlyRateCents != null ? String(user.pay.hourlyRateCents) : "",
     overtimeRate: user.pay?.overtimeRateCents != null ? String(user.pay.overtimeRateCents) : "",
     weeklyHours: user.pay && user.pay.weeklyHours !== DEFAULT_WEEKLY_HOURS ? String(user.pay.weeklyHours) : "",
+    hireDate: user.pay?.hireDate ?? "",
+    skillIds: [...(user.pay?.skillIds ?? [])],
   });
   formError.value = "";
   confirmingDelete.value = false;
@@ -352,6 +398,14 @@ function payInput() {
     hourlyRateCents: rate(form.hourlyRate, "Hora normal"),
     overtimeRateCents: rate(form.overtimeRate, "Hora extra"),
     weeklyHours: weekly,
+  };
+}
+
+/** Fecha de ingreso y habilidades (las de la lista vigente). */
+function bonusInput() {
+  return {
+    hireDate: form.hireDate || null,
+    ...(paySkills.value.length ? { skillIds: form.skillIds.filter((id) => paySkills.value.some((s) => s.id === id)) } : {}),
   };
 }
 
@@ -402,6 +456,7 @@ async function submitForm() {
       // vuelve a entrar con la nueva para no echar a quien la acaba de cambiar.
       if (isSelf.value && form.password) await loginById(form.id, form.password);
       if (pay) await useMutation(SET_STAFF_PAY).mutate({ id: form.id, ...pay });
+      if (pay) await useMutation(SET_STAFF_BONUS_DATA).mutate({ id: form.id, ...bonusInput() });
     } else {
       const { mutate } = useMutation(CREATE_STAFF_USER);
       const created = await mutate({
@@ -413,6 +468,7 @@ async function submitForm() {
       });
       const id = created?.data?.createStaffUser?.id;
       if (pay && id && Object.values(pay).some((v) => v != null)) await useMutation(SET_STAFF_PAY).mutate({ id, ...pay });
+      if (pay && id && (form.hireDate || form.skillIds.length)) await useMutation(SET_STAFF_BONUS_DATA).mutate({ id, ...bonusInput() });
     }
     await refetch();
     formOpen.value = false;
@@ -506,6 +562,11 @@ async function submitForm() {
 .money { position: relative; display: block; }
 .money > span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
 .money input { padding-left: 26px; width: 100%; }
+.skill-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.skill-chip { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border: 1px solid var(--field-border); border-radius: 999px; font-size: 13.5px; cursor: pointer; user-select: none; }
+.skill-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.skill-chip.on { border-color: var(--accent-strong); background: var(--surface-alt); color: var(--accent-strong); font-weight: 600; }
+.skill-chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .link-inline { border: none; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 
 select {
