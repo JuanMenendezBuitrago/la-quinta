@@ -17,13 +17,13 @@
           <input v-model="redeem" type="checkbox" role="switch" :disabled="!canRedeem" />
           <span>
             <strong>Canje de sellos</strong>
-            <span class="muted">{{ canRedeem ? "Un producto gratis; se restan los sellos al cliente." : "El cliente todavía no tiene sellos suficientes." }}</span>
+            <span class="muted">{{ canRedeem ? `${capitalize(rewardLabel)} gratis; se restan los sellos al cliente.` : "El cliente todavía no tiene sellos suficientes." }}</span>
           </span>
         </label>
         <fieldset v-if="redeem" class="field reasons">
           <legend class="muted">Producto gratis</legend>
           <label v-for="(line, i) in lines" :key="i" class="reason" :class="{ active: lineIndex === i }">
-            <input v-model="lineIndex" type="radio" name="discount-line" :value="i" :disabled="line.priceCents < 1" />
+            <input v-model="lineIndex" type="radio" name="discount-line" :value="i" :disabled="line.priceCents < 1 || !lineAllowed(i)" />
             <span class="line-name">{{ line.name }}<span v-if="line.quantity > 1" class="muted"> (1 de {{ line.quantity }})</span></span>
             <span class="muted">{{ formatPrice(line.priceCents) }}</span>
           </label>
@@ -94,6 +94,7 @@
 
 <script setup lang="ts">
 import { useStaffAuth } from "~/composables/useAuth";
+import { useRewardLabel, useRewardProduct } from "~/composables/useSiteSettings";
 import {
   DISCOUNT_REASON_LABELS,
   cheapestLineIndex,
@@ -140,6 +141,13 @@ const hadAny = computed(() => hadDiscount.value || hadRedeem.value);
 // El descuento con el que se abrio: si no se toca, la API lo recalcula sin volver a mirar el tope.
 const original = ref<DiscountInput | null>(null);
 const lines = computed(() => props.lines ?? []);
+// Producto de la recompensa (Configuracion): solo sus lineas se pueden canjear. La linea de un canje
+// que ya tenia el pedido se respeta (pudo hacerse antes de fijarlo).
+const reward = useRewardProduct();
+const rewardLabel = useRewardLabel();
+const keptLineIndex = ref<number | null>(null);
+const lineAllowed = (i: number) => !reward.value || i === keptLineIndex.value || lines.value[i]?.menuItemId === reward.value.id;
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const canRedeem = computed(() => hadRedeem.value || !!props.customer?.rewardAvailable);
 // Los avisos de lo que falta (motivo, cantidad) solo despues de intentar aplicar.
 const tried = ref(false);
@@ -190,7 +198,7 @@ const sizeProblem = computed(() => {
 const redeemProblem = computed(() => {
   if (!redemption.value) return null;
   if (!canRedeem.value) return "El cliente todavía no tiene sellos suficientes para canjear";
-  return redemptionProblem(redemption.value, lines.value);
+  return redemptionProblem(redemption.value, lines.value, lineAllowed, reward.value ? rewardLabel.value : null);
 });
 const problem = computed(() => {
   if (redeemProblem.value) return redeemProblem.value;
@@ -221,8 +229,9 @@ function open(
   original.value = d ? { percent: d.percent ?? null, amountCents: d.percent ? null : d.amountCents ?? null, reason: d.reason, note: d.note ?? null } : null;
   tried.value = false;
   redeem.value = !!r || (withRedeem && !!props.customer?.rewardAvailable);
-  // Por defecto, el producto mas barato (el que canjearia la API sin eleccion).
-  const cheapest = cheapestLineIndex(lines.value);
+  keptLineIndex.value = r?.lineIndex ?? null;
+  // Por defecto, el producto mas barato que se puede canjear (el que canjearia la API sin eleccion).
+  const cheapest = cheapestLineIndex(lines.value, lineAllowed);
   lineIndex.value = r?.lineIndex ?? (cheapest === -1 ? null : cheapest);
   mode.value = d && !d.percent ? "amount" : "percent";
   percent.value = d?.percent ?? null;

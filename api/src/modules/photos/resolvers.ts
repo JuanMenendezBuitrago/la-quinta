@@ -240,9 +240,10 @@ export const photosResolvers = {
             menuItemId: photo.menuItemId,
             stampAwarded: true,
           });
+          // Si la tarjeta ya tiene los sellos por foto que permite Configuracion, se publica sin sello.
           if (!alreadyAwarded) {
-            await awardPhotoStamp(photo.customerId.toString(), photo.orderId.toString(), photo.menuItemName, staff.id);
-            photo.stampAwarded = true;
+            const id = photo.menuItemId.toString();
+            photo.stampAwarded = await awardPhotoStamp(photo.customerId.toString(), photo.orderId.toString(), { id, name: photo.menuItemName }, staff.id);
           }
         }
 

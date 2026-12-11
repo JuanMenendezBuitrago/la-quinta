@@ -2,6 +2,7 @@ import { GraphQLContext, requireCustomer, requireStaff } from "../../graphql/con
 import { User } from "../users/model";
 import { LoyaltyTransaction } from "./model";
 import { stampsBalance } from "./redemption";
+import { cardStampsView } from "./card";
 import { rewardThresholdStamps } from "../settings/resolvers";
 
 async function loadStatus(customerId: string) {
@@ -13,6 +14,7 @@ async function loadStatus(customerId: string) {
     rewardThreshold: threshold,
     rewardAvailable: balance >= threshold,
     history,
+    cardStamps: () => cardStampsView(customerId),
   };
 }
 
@@ -27,6 +29,9 @@ export const loyaltyResolvers = {
   Customer: {
     rewardAvailable: async (c: any) => (await stampsBalance(String(c._id))) >= (await rewardThresholdStamps()),
     stampsBalance: (c: any) => stampsBalance(String(c._id)),
+  },
+  CustomerDetail: {
+    cardStamps: (d: { customer: { id: string } }) => cardStampsView(d.customer.id),
   },
   CustomerMatch: {
     rewardAvailable: async (c: any) => (await stampsBalance(c.id)) >= (await rewardThresholdStamps()),
@@ -51,6 +56,15 @@ export const loyaltyResolvers = {
       const status = await loadStatus(args.customerId);
       if (status.balance + args.stamps < 0) {
         throw new Error(`El cliente tiene ${status.balance} sellos: no se le pueden restar ${-args.stamps}`);
+      }
+      // Con la tarjeta llena no se suman mas hasta que se canjea.
+      if (args.stamps > 0 && status.balance + args.stamps > status.rewardThreshold) {
+        const room = Math.max(0, status.rewardThreshold - status.balance);
+        throw new Error(
+          room === 0
+            ? "La tarjeta está llena: no se suman más sellos hasta que se canjee"
+            : `En la tarjeta solo caben ${room} ${room === 1 ? "sello más" : "sellos más"} hasta que se canjee`
+        );
       }
       await LoyaltyTransaction.create({
         customerId: args.customerId,

@@ -6,11 +6,29 @@ export const loyaltyTypeDefs = /* GraphQL */ `
     createdAt: String!
   }
 
+  """Un sello de la tarjeta y lo que lo justifico."""
+  type CardStamp {
+    """pedido (productName: el producto que lo dio, si el modo es por producto), foto (productName:
+    el de la foto publicada en la carta) o ajuste del personal (note: el motivo)."""
+    source: String!
+    productName: String
+    orderCode: String
+    note: String
+    earnedAt: String!
+  }
+
   type LoyaltyStatus {
     balance: Int!
     rewardThreshold: Int!
     rewardAvailable: Boolean!
     history: [LoyaltyTransaction!]!
+    """Los sellos que tiene, del mas antiguo al mas nuevo (los primeros rewardThreshold son la tarjeta)."""
+    cardStamps: [CardStamp!]!
+  }
+
+  extend type CustomerDetail {
+    """Los sellos que tiene, del mas antiguo al mas nuevo, con lo que justifico cada uno."""
+    cardStamps: [CardStamp!]!
   }
 
   extend type Customer {

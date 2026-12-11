@@ -35,7 +35,7 @@
         <div class="welcome-stamps">
           <StampsGrid :balance="rewardThreshold" :threshold="rewardThreshold" animated />
           <p class="welcome-reward" :style="{ animationDelay: `${0.6 + rewardThreshold * 0.18}s` }">
-            <Gift :size="16" aria-hidden="true" /> {{ rewardThreshold }} sellos = un producto gratis
+            <Gift :size="16" aria-hidden="true" /> {{ rewardThreshold }} sellos = {{ rewardLabel }} gratis
           </p>
         </div>
         <ul class="perks">
@@ -53,7 +53,7 @@
           </li>
           <li>
             <span class="perk-icon"><Camera :size="18" aria-hidden="true" /></span>
-            <span><strong>Una foto, un sello más.</strong> Si publicamos la foto de tu pedido, te lo sumamos.</span>
+            <span><strong>Una foto, un sello más.</strong> Si publicamos la foto de tu pedido, te lo sumamos<template v-if="maxPhotoStamps !== null"> (hasta {{ maxPhotoStamps }} por tarjeta)</template>.</span>
           </li>
         </ul>
       </div>
@@ -186,15 +186,15 @@
           <section style="order: 3" class="loyalty-section">
             <p class="eyebrow">Fidelización</p>
             <div v-if="loyalty" class="card loyalty-card">
-              <StampsGrid :balance="loyalty.balance" :threshold="loyalty.rewardThreshold" />
+              <StampsGrid :balance="loyalty.balance" :threshold="loyalty.rewardThreshold" :stamps="loyalty.cardStamps" />
               <p class="stamps-label">{{ loyalty.balance }} de {{ loyalty.rewardThreshold }} sellos</p>
               <p v-if="stampsRuleText" class="stamps-rule">
-                {{ stampsRuleText }} Con {{ loyalty.rewardThreshold }}, un producto gratis.
+                {{ stampsRuleText }} Con {{ loyalty.rewardThreshold }}, {{ rewardLabel }} gratis.
               </p>
               <!-- El canje se hace en el local, como descuento del pedido (asi el producto gratis
                    queda ligado al ticket y los sellos vuelven si se cancela). -->
               <p v-if="loyalty.rewardAvailable" class="reward-hint">
-                ¡Tienes un producto gratis! Pídelo en el local y da tu código de cliente al hacer el pedido.
+                ¡Tienes {{ rewardLabel }} gratis! Pídelo en el local y da tu código de cliente al hacer el pedido. Hasta que lo canjees, tu tarjeta está llena y no suma más sellos.
               </p>
             </div>
           </section>
@@ -219,7 +219,7 @@
 import EmptyState from "~/components/EmptyState.vue";
 import { gql } from "graphql-tag";
 import { useAuth } from "~/composables/useAuth";
-import { useRewardThreshold, useStampsRuleText } from "~/composables/useSiteSettings";
+import { useMaxPhotoStamps, useRewardLabel, useRewardThreshold, useStampsRuleText } from "~/composables/useSiteSettings";
 import { useLightbox } from "~/composables/useLightbox";
 import ImageLightbox from "~/components/ImageLightbox.vue";
 import UserAvatar from "~/components/UserAvatar.vue";
@@ -238,6 +238,7 @@ const LOYALTY_QUERY = gql`
       balance
       rewardThreshold
       rewardAvailable
+      cardStamps { source productName orderCode note earnedAt }
     }
   }
 `;
@@ -277,6 +278,8 @@ const STATUS_SUBSCRIPTION = gql`
 const { customer, logout } = useAuth();
 const stampsRuleText = useStampsRuleText();
 const rewardThreshold = useRewardThreshold();
+const rewardLabel = useRewardLabel();
+const maxPhotoStamps = useMaxPhotoStamps();
 const accountDeleted = ref(false);
 
 const { result: loyaltyResult, refetch: refetchLoyalty } = useQuery(LOYALTY_QUERY, null, () => ({

@@ -1,7 +1,7 @@
 import { GraphQLContext, requireStaff } from "../../graphql/context";
 import { DEFAULT_PACKAGING_FEE_CENTS, DEFAULT_REWARD_THRESHOLD_STAMPS, DEFAULT_STAMPS_RULE, STAMPS_MODES, SiteSettings, StampsMode } from "./model";
 import { OPEN_ORDER, Order } from "../orders/model";
-import { MenuCategory } from "../menu/model";
+import { MenuCategory, MenuItem } from "../menu/model";
 import { Types } from "mongoose";
 import { OpeningHoursDoc, scheduleLines, validateOpeningHours } from "./openingHours";
 
@@ -38,6 +38,22 @@ export async function packagingFeeCents(): Promise<number> {
  */
 export async function rewardThresholdStamps(): Promise<number> {
   return (await loadSettings()).rewardThresholdStamps ?? DEFAULT_REWARD_THRESHOLD_STAMPS;
+}
+
+/**
+ * Producto que se lleva gratis al canjear, o null si vale cualquiera (tambien si se borro de la
+ * carta). Lo usa "orders" al aplicar el canje.
+ */
+export async function rewardMenuItem(doc?: { rewardMenuItemId?: Types.ObjectId | null }): Promise<{ id: string; name: string } | null> {
+  const id = (doc ?? (await loadSettings())).rewardMenuItemId;
+  if (!id) return null;
+  const item = await MenuItem.findById(id).select("name").lean();
+  return item ? { id: item._id.toString(), name: item.name } : null;
+}
+
+/** Sellos por foto publicada que puede sumar cada tarjeta, o null sin tope. Lo usa "loyalty". */
+export async function maxPhotoStampsPerCard(): Promise<number | null> {
+  return (await loadSettings()).maxPhotoStampsPerCard ?? null;
 }
 
 /** Como se ganan los sellos. Lo usa "loyalty" al cerrar un pedido. */
@@ -88,6 +104,9 @@ export const settingsResolvers = {
     packagingFeeCents: (doc: any) => doc.packagingFeeCents ?? DEFAULT_PACKAGING_FEE_CENTS,
     ticketPrintingEnabled: (doc: any) => !!doc.ticketPrintingEnabled,
     rewardThresholdStamps: (doc: any) => doc.rewardThresholdStamps ?? DEFAULT_REWARD_THRESHOLD_STAMPS,
+    rewardMenuItemId: async (doc: any) => (await rewardMenuItem(doc))?.id ?? null,
+    rewardMenuItemName: async (doc: any) => (await rewardMenuItem(doc))?.name ?? null,
+    maxPhotoStampsPerCard: (doc: any) => doc.maxPhotoStampsPerCard ?? null,
     stampsMode: (doc: any) => doc.stampsMode ?? DEFAULT_STAMPS_RULE.stampsMode,
     stampsPerOrder: (doc: any) => doc.stampsPerOrder ?? DEFAULT_STAMPS_RULE.stampsPerOrder,
     stampsPerItem: (doc: any) => doc.stampsPerItem ?? DEFAULT_STAMPS_RULE.stampsPerItem,
@@ -135,6 +154,20 @@ export const settingsResolvers = {
         throw new Error(
           `El importe por sello tiene que estar entre ${MIN_STAMPS_AMOUNT_CENTS.toLocaleString("es-CO")} y ${MAX_STAMPS_AMOUNT_CENTS.toLocaleString("es-CO")} pesos`
         );
+      }
+      // Tope de sellos por foto: no mas que los de una tarjeta (null = sin tope).
+      const maxPhoto = args.input.maxPhotoStampsPerCard;
+      if (maxPhoto != null) {
+        const card = (threshold as number | null | undefined) ?? (await rewardThresholdStamps());
+        if (!isIntBetween(maxPhoto, 0, card)) throw new Error(`Los sellos por foto de cada tarjeta tienen que estar entre 0 y ${card}, o vacío para no poner tope`);
+      }
+      // Producto de la recompensa: vacio = cualquiera; si no, uno de la carta.
+      if (args.input.rewardMenuItemId !== undefined) {
+        const id = args.input.rewardMenuItemId as string | null;
+        if (!id) args.input.rewardMenuItemId = null;
+        else if (!Types.ObjectId.isValid(id) || !(await MenuItem.exists({ _id: id }))) {
+          throw new Error("El producto de la recompensa ya no está en la carta: recarga la página");
+        }
       }
       // Modo por producto: al menos una categoria, y que existan en la carta.
       const categoryIds = args.input.stampsCategoryIds;

@@ -14,7 +14,7 @@ import { internalEvents, INTERNAL_EVENTS } from "../../config/events";
 import { buildClosedPayload } from "./closed";
 import { deleteClosedOrder } from "./delete";
 import { updateStaffOrder, type StaffOrderUpdateInput } from "./update";
-import { getOpeningHours, orderQueueEnabled, packagingFeeCents, staffOnlyOrders } from "../settings/resolvers";
+import { getOpeningHours, orderQueueEnabled, packagingFeeCents, rewardMenuItem, staffOnlyOrders } from "../settings/resolvers";
 import { pickupOutsideHoursReason } from "../settings/openingHours";
 
 
@@ -320,7 +320,7 @@ export const ordersResolvers = {
       // Lo toma el personal en el local: la recogida es ahora y no se valida contra el horario.
       const now = new Date();
       // Primero el canje; el descuento, sobre lo que queda.
-      const redemption = input.redemption ? buildRedemption(input.redemption, lines, staff, now) : null;
+      const redemption = input.redemption ? buildRedemption(input.redemption, lines, staff, now, await rewardMenuItem()) : null;
       const baseCents = totalCents + packagingCents - (redemption?.amountCents ?? 0);
       const discount = input.discount ? buildDiscount(input.discount, baseCents, staff, now) : null;
       const finalCents = baseCents - (discount?.amountCents ?? 0);
@@ -428,7 +428,7 @@ export const ordersResolvers = {
       const redemption = args.redemption
         ? keepRedemption
           ? current.redemption!
-          : buildRedemption(args.redemption, current.items, staff, now)
+          : buildRedemption(args.redemption, current.items, staff, now, await rewardMenuItem())
         : null;
       const baseCents = grossCents - (redemption?.amountCents ?? 0);
       // El descuento que ya tenia (p. ej. al poner solo el canje) se recalcula sobre lo que queda, sin

@@ -54,6 +54,10 @@ export interface SiteSettingsDoc {
   ticketPrintingEnabled: boolean;
   // Sellos que hacen falta para canjear la recompensa (y los que se restan al canjearla).
   rewardThresholdStamps: number;
+  // Producto de la carta que se lleva gratis al canjear. Sin el: cualquiera (lo elige la barra).
+  rewardMenuItemId?: Types.ObjectId | null;
+  // Sellos por foto publicada que puede sumar cada tarjeta. null: sin tope.
+  maxPhotoStampsPerCard?: number | null;
   // Como se ganan (ver STAMPS_MODES). Solo cuenta el valor del modo elegido; los otros se guardan
   // para no perderlos al cambiar de modo.
   stampsMode: StampsMode;
@@ -92,6 +96,8 @@ const siteSettingsSchema = new Schema<SiteSettingsDoc>({
   packagingFeeCents: { type: Number, default: DEFAULT_PACKAGING_FEE_CENTS, min: 0 },
   ticketPrintingEnabled: { type: Boolean, default: false },
   rewardThresholdStamps: { type: Number, default: DEFAULT_REWARD_THRESHOLD_STAMPS, min: 1 },
+  rewardMenuItemId: { type: Schema.Types.ObjectId, ref: "MenuItem", default: null },
+  maxPhotoStampsPerCard: { type: Number, default: null, min: 0 },
   stampsMode: { type: String, enum: STAMPS_MODES, default: DEFAULT_STAMPS_RULE.stampsMode },
   stampsPerOrder: { type: Number, default: DEFAULT_STAMPS_RULE.stampsPerOrder, min: 1 },
   stampsPerItem: { type: Number, default: DEFAULT_STAMPS_RULE.stampsPerItem, min: 1 },

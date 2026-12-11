@@ -18,7 +18,7 @@
     </div>
     <p class="muted intro">
       Al aprobar una foto sale en la ficha del producto con el nombre e inicial del cliente («Foto de Ana T.»), y el cliente
-      suma un sello (uno por producto y pedido). Las del personal salen como «Foto de La Quinta» y no dan sellos: son las que
+      suma un sello (uno por producto y pedido<template v-if="maxPhotoStamps !== null">, y como mucho {{ maxPhotoStamps }} por tarjeta</template>; si ya tiene la tarjeta llena<template v-if="maxPhotoStamps !== null"> o el tope de fotos</template>, se publica sin sello). Las del personal salen como «Foto de La Quinta» y no dan sellos: son las que
       sustituyen a las fotos hechas con IA, así que lo normal es usarlas como principal. Rechazarla o retirarla la quita de la carta, pero no la borra: quien la envió la sigue viendo en sus fotos enviadas, con el motivo, y solo esa persona puede borrarla. No publiques fotos en las que se reconozca a otras personas.
       «Usar como principal» reemplaza la imagen del producto en la carta; si después se cambia en Carta, vale la última.
     </p>
@@ -85,6 +85,7 @@ import { Camera } from "lucide-vue-next";
 import EmptyState from "~/components/EmptyState.vue";
 import { useImageUrl } from "~/composables/useImageUrl";
 import { usePendingPhotosCount } from "~/composables/useStaffSections";
+import { useMaxPhotoStamps } from "~/composables/useSiteSettings";
 
 type PhotoStatus = "PENDIENTE" | "APROBADA" | "RECHAZADA";
 interface StaffPhoto {
@@ -136,6 +137,7 @@ const photos = ref<StaffPhoto[]>([]);
 const total = ref(0);
 // Compartido con el contador del menu del panel (lo actualiza tambien al moderar).
 const pendingCount = usePendingPhotosCount();
+const maxPhotoStamps = useMaxPhotoStamps();
 const loading = ref(false);
 const busyId = ref("");
 const rejectingId = ref("");

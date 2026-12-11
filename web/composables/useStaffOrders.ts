@@ -52,6 +52,7 @@ export interface OrderDiscounts {
 
 /** Linea de un pedido, para elegir el producto del canje (priceCents: por unidad, con suplementos). */
 export interface DiscountLine {
+  menuItemId?: string;
   name: string;
   priceCents: number;
   quantity: number;
@@ -68,17 +69,19 @@ export function redemptionAmount(r: RedemptionInput, lines: DiscountLine[]) {
 }
 
 /** Por que no se puede aplicar ese canje (o null). Que el cliente tenga sellos lo mira la API. */
-export function redemptionProblem(r: RedemptionInput, lines: DiscountLine[]) {
+export function redemptionProblem(r: RedemptionInput, lines: DiscountLine[], allowed: (i: number) => boolean = () => true, rewardName?: string | null) {
+  if (rewardName && !lines.some((_, i) => allowed(i))) return `El canje es ${rewardName}: añádelo al pedido para canjearlo`;
   if (!lines[r.lineIndex ?? -1]) return "Elige el producto que se canjea";
+  if (!allowed(r.lineIndex!)) return `El canje es ${rewardName ?? "otro producto"}: elige esa línea`;
   if (redemptionAmount(r, lines) < 1) return "Ese producto ya es gratis: elige otro";
   return null;
 }
 
 /** La linea que la API canjea si no se elige: la mas barata que se cobre. -1 si no hay ninguna. */
-export function cheapestLineIndex(lines: DiscountLine[]) {
+export function cheapestLineIndex(lines: DiscountLine[], allowed: (i: number) => boolean = () => true) {
   let best = -1;
   lines.forEach((line, i) => {
-    if (line.priceCents >= 1 && (best === -1 || line.priceCents < lines[best].priceCents)) best = i;
+    if (allowed(i) && line.priceCents >= 1 && (best === -1 || line.priceCents < lines[best].priceCents)) best = i;
   });
   return best;
 }

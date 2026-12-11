@@ -153,7 +153,7 @@
         <!-- Que no se olvide ofrecerle el producto gratis: hasta que se aplique el canje. -->
         <div v-if="customer.rewardAvailable && !redeeming" class="reward-alert" role="status">
           <Stamp :size="18" :stroke-width="1.8" aria-hidden="true" />
-          <span>Tiene un <strong>canje de sellos</strong> disponible: un producto gratis.</span>
+          <span>Tiene un <strong>canje de sellos</strong> disponible: {{ rewardLabel }} gratis. Con la tarjeta llena, este pedido no le suma sellos si no lo canjea.</span>
           <button v-if="lines.length" type="button" class="link-button" @click="openDiscounts(true)">Aplicar canje</button>
         </div>
       </div>
@@ -329,7 +329,7 @@ import DiscountDialog from "~/components/DiscountDialog.vue";
 import { useStaffAuth } from "~/composables/useAuth";
 import LineOptionsPicker from "~/components/LineOptionsPicker.vue";
 import UserAvatar from "~/components/UserAvatar.vue";
-import { useOrderQueueEnabled, usePackagingFee } from "~/composables/useSiteSettings";
+import { useOrderQueueEnabled, usePackagingFee, useRewardLabel } from "~/composables/useSiteSettings";
 import {
   ORDER_FIELDS,
   PAYMENT_LABELS,
@@ -501,6 +501,7 @@ const servedAtTable = !!editing && editing.status === "ENTREGADO" && editing.ser
 const place = ref("");
 // Lo que mostrara el pedido al crearlo (lo calcula la API): solo en "Para llevar".
 const packagingFee = usePackagingFee();
+const rewardLabel = useRewardLabel();
 const queueEnabled = useOrderQueueEnabled();
 const takeaway = ref(false);
 const isTakeaway = computed(() => place.value === "LLEVAR" || (!!place.value && takeaway.value));

@@ -100,7 +100,8 @@
                 <p v-if="!menuCategories.length" class="muted">Cargando las categorías…</p>
                 <div v-else class="stamps-categories">
                   <label v-for="cat in menuCategories" :key="cat.id" class="stamps-category" :class="{ active: form.stampsCategoryIds.includes(cat.id) }">
-                    <input v-model="form.stampsCategoryIds" type="checkbox" :value="cat.id" />
+                    <input v-model="form.stampsCategoryIds" type="checkbox" class="visually-hidden" :value="cat.id" />
+                    <Check v-if="form.stampsCategoryIds.includes(cat.id)" :size="15" :stroke-width="2.4" aria-hidden="true" />
                     {{ cat.name }}
                   </label>
                 </div>
@@ -114,7 +115,22 @@
             <label class="field">
               <span class="field-label">Sellos para canjear</span>
               <input v-model.number="form.rewardThresholdStamps" class="short" type="number" min="1" max="50" step="1" inputmode="numeric" required />
-              <span class="muted">Los que necesita un cliente para llevarse un producto gratis; al canjearlo se le restan. Cambiarlo no toca los sellos que ya tienen los clientes ni los canjes ya hechos.</span>
+              <span class="muted">Los que necesita un cliente para llevarse un producto gratis; al canjearlo se le restan. Con la tarjeta llena no suma más sellos (ni de pedidos ni de fotos) hasta que la canjea. Cambiarlo no toca los sellos que ya tienen los clientes ni los canjes ya hechos.</span>
+            </label>
+            <label class="field">
+              <span class="field-label">Sellos por fotos, como máximo por tarjeta</span>
+              <input v-model.number="form.maxPhotoStampsPerCard" class="short" type="number" min="0" :max="Number(form.rewardThresholdStamps) || 50" step="1" inputmode="numeric" placeholder="Sin tope" />
+              <span class="muted">Cuántos sellos de una tarjeta pueden venir de fotos publicadas en la carta (una por producto y pedido). Pasado el tope, la foto se publica igual pero sin sello. 0: las fotos no dan sellos; vacío: sin tope.</span>
+            </label>
+            <label class="field">
+              <span class="field-label">Producto de la recompensa</span>
+              <select v-model="form.rewardMenuItemId" class="reward-select">
+                <option value="">Cualquier producto (lo elige la barra)</option>
+                <optgroup v-for="cat in menuCategories.filter((c) => c.items.length)" :key="cat.id" :label="cat.name">
+                  <option v-for="item in cat.items" :key="item.id" :value="item.id">{{ item.name }}</option>
+                </optgroup>
+              </select>
+              <span class="muted">Lo que se lleva gratis al completar la tarjeta; se le enseña al cliente en su cuenta. Con un producto elegido, el canje solo se puede aplicar a ese producto del pedido.</span>
             </label>
           </template>
 
@@ -285,7 +301,7 @@
 </template>
 
 <script setup lang="ts">
-import { BookOpen, ClipboardList, Contact, MapPin, PanelsTopLeft, Plus, Printer, ShieldCheck, Stamp, Trash2, Wallet } from "lucide-vue-next";
+import { BookOpen, Check, ClipboardList, Contact, MapPin, PanelsTopLeft, Plus, Printer, ShieldCheck, Stamp, Trash2, Wallet } from "lucide-vue-next";
 import { gql } from "graphql-tag";
 import { useStaffAuth } from "~/composables/useAuth";
 import MobileTabs from "~/components/MobileTabs.vue";
@@ -352,8 +368,10 @@ const SOCIAL_FIELDS = [
 ];
 
 const { result, loading, error, refetch } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
-// Categorias de la carta, para elegir cuales suman sellos en el modo por producto.
-const { result: menuResult } = useQuery<{ menu: { id: string; name: string }[] }>(gql`query StampsMenuCategories { menu { id name } }`);
+// La carta: categorias que suman sellos (modo por producto) y producto de la recompensa.
+const { result: menuResult } = useQuery<{ menu: { id: string; name: string; items: { id: string; name: string }[] }[] }>(
+  gql`query StampsMenuCategories { menu { id name items(includeUnavailable: true) { id name } } }`
+);
 const menuCategories = computed(() => menuResult.value?.menu ?? []);
 const settings = computed(() => result.value?.siteSettings ?? null);
 const loadError = computed(() => (error.value ? "No se pudo cargar la configuración." : ""));
@@ -379,6 +397,8 @@ function emptyForm() {
     packagingFeeCents: 0 as number | "",
     ticketPrintingEnabled: false,
     rewardThresholdStamps: 10 as number | "",
+    rewardMenuItemId: "",
+    maxPhotoStampsPerCard: "" as number | "",
     stampsMode: "PRODUCTO" as StampsMode,
     stampsPerOrder: 1 as number | "",
     stampsPerItem: 1 as number | "",
@@ -414,6 +434,8 @@ watch(
       packagingFeeCents: val.packagingFeeCents,
       ticketPrintingEnabled: val.ticketPrintingEnabled,
       rewardThresholdStamps: val.rewardThresholdStamps,
+      rewardMenuItemId: val.rewardMenuItemId ?? "",
+      maxPhotoStampsPerCard: val.maxPhotoStampsPerCard ?? "",
       stampsMode: val.stampsMode,
       stampsPerOrder: val.stampsPerOrder,
       stampsPerItem: val.stampsPerItem,
@@ -571,6 +593,8 @@ async function submit() {
         packagingFeeCents: Math.round(Number(form.packagingFeeCents) || 0),
         ticketPrintingEnabled: form.ticketPrintingEnabled,
         rewardThresholdStamps: Math.round(Number(form.rewardThresholdStamps) || 0),
+        rewardMenuItemId: form.rewardMenuItemId || null,
+        maxPhotoStampsPerCard: form.maxPhotoStampsPerCard === "" ? null : Math.round(Number(form.maxPhotoStampsPerCard)),
         stampsMode: form.stampsMode,
         stampsPerOrder: Math.round(Number(form.stampsPerOrder) || 0),
         stampsPerItem: Math.round(Number(form.stampsPerItem) || 0),
@@ -656,20 +680,24 @@ fieldset.field legend { padding: 0; margin-bottom: 6px; }
 .stamps-mode input { width: auto; margin: 3px 0 0; flex-shrink: 0; accent-color: var(--accent-strong); }
 .stamps-mode-text { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 .stamps-mode-text .muted { font-size: 13px; }
+select.reward-select { max-width: 24rem; }
 .stamps-categories { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .stamps-category {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 6px;
+  padding: 7px 14px;
   border: 1px solid var(--field-border);
   border-radius: 999px;
   font-size: 14px;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
-.stamps-category.active { border-color: var(--accent-strong); background: var(--surface-alt); }
-.stamps-category input { width: auto; margin: 0; accent-color: var(--accent-strong); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.stamps-category:hover { border-color: var(--border-strong); }
+.stamps-category.active { border-color: var(--accent); background: var(--accent-soft); color: var(--on-accent-soft); font-weight: 600; }
+.stamps-category:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .schedule-row, .social-row {
   display: grid;

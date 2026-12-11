@@ -148,6 +148,7 @@ export const customersResolvers = {
           note: m.note ?? null,
           orderCode: m.orderId ? orderCodes.get(m.orderId.toString()) ?? null : null,
           staffName: m.staffId ? staffNames.get(m.staffId.toString()) ?? null : null,
+          items: (m.items ?? []).map((i) => ({ name: i.name, stamps: i.stamps })),
           createdAt: m.createdAt.toISOString(),
         })),
       };

@@ -32,6 +32,9 @@ export const SITE_SETTINGS_QUERY = gql`
       packagingFeeCents
       ticketPrintingEnabled
       rewardThresholdStamps
+      rewardMenuItemId
+      rewardMenuItemName
+      maxPhotoStampsPerCard
       stampsMode
       stampsPerOrder
       stampsPerItem
@@ -72,6 +75,9 @@ export const UPDATE_SITE_SETTINGS = gql`
       packagingFeeCents
       ticketPrintingEnabled
       rewardThresholdStamps
+      rewardMenuItemId
+      rewardMenuItemName
+      maxPhotoStampsPerCard
       stampsMode
       stampsPerOrder
       stampsPerItem
@@ -124,6 +130,11 @@ export interface SiteSettings {
   ticketPrintingEnabled: boolean;
   /** Sellos que hacen falta para canjear la recompensa. */
   rewardThresholdStamps: number;
+  /** Producto que se lleva gratis al canjear (el canje solo vale para el); null: cualquiera. */
+  rewardMenuItemId: string | null;
+  rewardMenuItemName: string | null;
+  /** Sellos por foto publicada que puede sumar cada tarjeta; null: sin tope. */
+  maxPhotoStampsPerCard: number | null;
   /** Como se ganan los sellos; de los tres valores siguientes solo cuenta el del modo elegido. */
   stampsMode: StampsMode;
   stampsPerOrder: number;
@@ -204,4 +215,28 @@ export function useStampsRuleText() {
 export function useRewardThreshold() {
   const { result } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
   return computed(() => result.value?.siteSettings.rewardThresholdStamps ?? 10);
+}
+
+/**
+ * Producto de la recompensa ({ id, name }) o null si vale cualquiera. Misma consulta, desde la
+ * cache de Apollo.
+ */
+export function useRewardProduct() {
+  const { result } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
+  return computed(() => {
+    const s = result.value?.siteSettings;
+    return s?.rewardMenuItemId && s.rewardMenuItemName ? { id: s.rewardMenuItemId, name: s.rewardMenuItemName } : null;
+  });
+}
+
+/** Lo que se lleva gratis, para los textos: "un Americano" o "un producto". */
+export function useRewardLabel() {
+  const reward = useRewardProduct();
+  return computed(() => (reward.value ? `un ${reward.value.name}` : "un producto"));
+}
+
+/** Tope de sellos por foto de cada tarjeta, o null sin tope. Misma consulta, desde la cache. */
+export function useMaxPhotoStamps() {
+  const { result } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
+  return computed(() => result.value?.siteSettings.maxPhotoStampsPerCard ?? null);
 }

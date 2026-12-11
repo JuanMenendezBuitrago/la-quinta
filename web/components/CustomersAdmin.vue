@@ -102,7 +102,7 @@
               Recompensa disponible: se canjea en el pedido, con el descuento «Canje de sellos».
             </p>
           </div>
-          <StampsGrid class="stamps-grid" :balance="detail.customer.stampsBalance" :threshold="detail.rewardThreshold" />
+          <StampsGrid class="card-stamps" :balance="detail.customer.stampsBalance" :threshold="detail.rewardThreshold" :stamps="detail.cardStamps" />
 
           <form class="adjust-form" @submit.prevent="adjust">
             <span class="muted">Ajustar sellos (p. ej. al pasar una tarjeta de cartón o corregir un error). En el motivo no pongas datos personales.</span>
@@ -139,6 +139,7 @@
             <div class="row-info">
               <strong>{{ REASON_LABELS[m.reason] ?? m.reason }}</strong>
               <span v-if="m.orderCode" class="muted"> · {{ m.orderCode }}</span>
+              <p v-if="m.items?.length && m.reason === 'pedido'">{{ stampItemsLabel(m.items) }}</p>
               <p v-if="m.note || m.staffName" class="muted">
                 {{ [m.note, m.staffName && `por ${m.staffName}`].filter(Boolean).join(" · ") }}
               </p>
@@ -199,7 +200,8 @@ const DETAIL_QUERY = gql`
       rewardThreshold
       customer { ${SUMMARY_FIELDS} }
       orders { id code status totalCents createdAt items { name quantity } }
-      stamps { id stamps reason note orderCode staffName createdAt }
+      stamps { id stamps reason note orderCode staffName createdAt items { name stamps } }
+      cardStamps { source productName orderCode note earnedAt }
     }
   }
 `;
@@ -217,7 +219,9 @@ const STATUS_LABELS: Record<string, string> = {
   ENTREGADO: "Entregado",
   CANCELADO: "Cancelado",
 };
-const REASON_LABELS: Record<string, string> = { pedido: "Pedido", canje: "Canje", ajuste: "Ajuste", foto: "Foto aprobada" };
+/** "Latte ×2, Americano": los productos que dieron los sellos de un pedido. */
+const stampItemsLabel = (items: { name: string; stamps: number }[]) => items.map((i) => (i.stamps > 1 ? `${i.name} ×${i.stamps}` : i.name)).join(", ");
+const REASON_LABELS: Record<string, string> = { pedido: "Pedido", canje: "Canje", ajuste: "Ajuste", foto: "Foto publicada en la carta" };
 
 const { formatDateTime } = useStoreTime();
 function formatDate(iso: string) {
@@ -478,7 +482,7 @@ input {
 .stamps-head .eyebrow { margin: 0; }
 .reward-hint { margin: 0; font-size: 13px; }
 .stamps-balance { margin: 2px 0 0; font-size: 20px; font-weight: 700; }
-.stamps-grid { align-self: center; }
+.card-stamps { align-self: center; }
 .adjust-form { display: flex; flex-direction: column; gap: 6px; }
 .adjust-row { display: grid; grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto; gap: 8px; }
 @media (max-width: 480px) {

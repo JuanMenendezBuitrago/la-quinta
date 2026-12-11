@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { revertConsumption } from "../inventory/stock";
 import { consumeForOrder } from "../inventory/listeners";
 import { assertRewardAvailable, redeemForOrder, refundOrderRedemption } from "../loyalty/redemption";
-import { packagingFeeCents } from "../settings/resolvers";
+import { packagingFeeCents, rewardMenuItem } from "../settings/resolvers";
 import { User } from "../users/model";
 import type { StaffRole } from "../users/model";
 import { buildClosedPayload } from "./closed";
@@ -78,7 +78,10 @@ export async function updateStaffOrder(
 
   // Canje: si el producto canjeado sigue siendo el mismo (nombre y precio), se conserva quien lo
   // aplico y cuando; si no, se rehace sobre la linea elegida.
-  let redemption = input.redemption ? buildRedemption(input.redemption, lines, staff, now) : null;
+  // Un canje que ya tenia el pedido (quiza de antes de fijar el producto de la recompensa) se respeta
+  // si sigue sobre el mismo producto; si no, tiene que ser el de la recompensa.
+  const sameAsBefore = !!current.redemption && lines[input.redemption?.lineIndex ?? -1]?.name === current.redemption.name;
+  let redemption = input.redemption ? buildRedemption(input.redemption, lines, staff, now, sameAsBefore ? null : await rewardMenuItem()) : null;
   if (redemption && current.redemption && redemption.name === current.redemption.name && redemption.amountCents === current.redemption.amountCents) {
     redemption = { ...current.redemption, lineIndex: redemption.lineIndex };
   }

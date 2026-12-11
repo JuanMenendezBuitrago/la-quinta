@@ -76,6 +76,13 @@ export const settingsTypeDefs = /* GraphQL */ `
     """Sellos que hacen falta para canjear la recompensa (y los que se restan al canjearla).
     Cambiarlo no toca los sellos ya ganados ni los canjes ya hechos."""
     rewardThresholdStamps: Int!
+    """Producto de la carta que se lleva gratis al canjear (el canje solo vale para el). null:
+    cualquiera, lo elige la barra."""
+    rewardMenuItemId: ID
+    """Su nombre, para enseñarlo ("un Americano gratis"); null si es cualquiera."""
+    rewardMenuItemName: String
+    """Sellos por foto publicada que puede sumar cada tarjeta (0: las fotos no dan sellos). null: sin tope."""
+    maxPhotoStampsPerCard: Int
     """Como se ganan los sellos; de los tres valores siguientes solo cuenta el del modo elegido."""
     stampsMode: StampsMode!
     stampsPerOrder: Int!
@@ -111,6 +118,10 @@ export const settingsTypeDefs = /* GraphQL */ `
     ticketPrintingEnabled: Boolean
     """Entre 1 y 50."""
     rewardThresholdStamps: Int
+    """Vacio o null: cualquier producto."""
+    rewardMenuItemId: ID
+    """Entre 0 y los sellos para canjear; null: sin tope."""
+    maxPhotoStampsPerCard: Int
     stampsMode: StampsMode
     """Entre 1 y 10."""
     stampsPerOrder: Int

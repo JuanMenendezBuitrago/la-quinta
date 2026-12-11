@@ -34,7 +34,14 @@ export const customersTypeDefs = /* GraphQL */ `
     orderCode: String
     """Nombre del miembro del personal que hizo el ajuste o el canje, si lo hay."""
     staffName: String
+    """Productos que dieron los sellos (pedido por producto o foto publicada), p. ej. "Latte ×2"."""
+    items: [CustomerStampItem!]!
     createdAt: String!
+  }
+
+  type CustomerStampItem {
+    name: String!
+    stamps: Int!
   }
 
   type CustomerDetail {

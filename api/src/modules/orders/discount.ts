@@ -62,23 +62,28 @@ export function buildDiscount(
 
 /**
  * Canje de sellos: una unidad de una linea del pedido sale gratis (la elegida o, si no, la mas
- * barata). Sin tope de barra, porque el limite lo ponen los sellos; los sellos los comprueba y los
- * resta quien lo aplica (ver loyalty/redemption.ts).
+ * barata). Si Configuracion fija el producto de la recompensa (`reward`), solo vale una linea de
+ * ese producto. Sin tope de barra, porque el limite lo ponen los sellos; los sellos los comprueba y
+ * los resta quien lo aplica (ver loyalty/redemption.ts).
  */
 export function buildRedemption(
   input: OrderRedemptionInput,
-  lines: Pick<OrderLineDoc, "name" | "priceCents">[],
+  lines: Pick<OrderLineDoc, "name" | "priceCents" | "menuItemId">[],
   staff: { id: string },
-  at: Date
+  at: Date,
+  reward: { id: string; name: string } | null = null
 ): OrderRedemptionDoc {
+  const allowed = (line: (typeof lines)[number]) => !reward || line.menuItemId?.toString() === reward.id;
   // Sin eleccion, el producto mas barato que se cobre (uno a 0 no tiene nada que canjear).
   let lineIndex = input.lineIndex ?? -1;
   if (lineIndex === -1) {
     lines.forEach((line, i) => {
-      if (line.priceCents >= 1 && (lineIndex === -1 || line.priceCents < lines[lineIndex].priceCents)) lineIndex = i;
+      if (allowed(line) && line.priceCents >= 1 && (lineIndex === -1 || line.priceCents < lines[lineIndex].priceCents)) lineIndex = i;
     });
   }
   const line = Number.isInteger(lineIndex) && lineIndex >= 0 ? lines[lineIndex] : undefined;
+  if (reward && !lines.some(allowed)) throw new Error(`El canje de sellos es un ${reward.name}: añádelo al pedido para canjearlo`);
+  if (reward && line && !allowed(line)) throw new Error(`El canje de sellos es un ${reward.name}: elige esa línea del pedido`);
   if (!line) throw new Error("Elige el producto que se canjea");
   if (line.priceCents < 1) throw new Error(`${line.name} ya es gratis: elige otro producto para el canje`);
   return { lineIndex, name: line.name, amountCents: line.priceCents, staffId: staff.id as any, at };
