@@ -4,6 +4,7 @@
 #   S=api        servicio para logs/restart/sh (por defecto, todos o api)
 #   F=archivo    copia de seguridad que restaurar (restore-local)
 #   SI=1         no pedir confirmación (restore-local, prod-to-local)
+#   FOTOS=1      prod-to-local: copiar también las fotos y vídeos subidos
 
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
@@ -112,9 +113,5 @@ restore-local: ## Restaura F=backups/xxx.archive.gz en la base local (la reempla
 	$(MAKE) backup-local
 	docker compose exec -T mongo mongorestore --drop --archive --gzip < $(F)
 
-prod-to-local: ## Descarga la base de producción y la restaura como local (la reemplaza)
-	@[ "$(SI)" = 1 ] || { read -p "Esto reemplaza la base local '$(DB)' con la de producción. ¿Seguir? [s/N] " r && [ "$$r" = s ]; }
-	$(MAKE) backup-prod STAMP=$(STAMP)
-	$(MAKE) backup-local STAMP=$(STAMP)
-	docker compose exec -T mongo mongorestore --drop --archive --gzip < backups/prod-$(STAMP).archive.gz
-	@echo "Base local reemplazada por backups/prod-$(STAMP).archive.gz (la anterior: backups/local-$(STAMP).archive.gz)"
+prod-to-local: ## Copia la base de producción a local sin SMTP ni Sheets reales (FOTOS=1: también las fotos)
+	SI=$(SI) ./prod-to-local.sh $(if $(filter 1,$(FOTOS)),--fotos)
