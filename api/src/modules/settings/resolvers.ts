@@ -1,6 +1,8 @@
 import { GraphQLContext, requireStaff } from "../../graphql/context";
 import { DEFAULT_PACKAGING_FEE_CENTS, DEFAULT_REWARD_THRESHOLD_STAMPS, DEFAULT_STAMPS_RULE, STAMPS_MODES, SiteSettings, StampsMode } from "./model";
 import { OPEN_ORDER, Order } from "../orders/model";
+import { MenuCategory } from "../menu/model";
+import { Types } from "mongoose";
 import { OpeningHoursDoc, scheduleLines, validateOpeningHours } from "./openingHours";
 
 // upsert sin filtro: si nadie ha guardado nunca la configuracion, crea el documento con
@@ -45,6 +47,8 @@ export async function stampsRule() {
     mode: (doc.stampsMode ?? DEFAULT_STAMPS_RULE.stampsMode) as StampsMode,
     perOrder: doc.stampsPerOrder ?? DEFAULT_STAMPS_RULE.stampsPerOrder,
     perItem: doc.stampsPerItem ?? DEFAULT_STAMPS_RULE.stampsPerItem,
+    // null: todas las categorias (no se han elegido nunca)
+    categoryIds: doc.stampsCategoryIds ? new Set(doc.stampsCategoryIds.map((id) => id.toString())) : null,
     amountCents: doc.stampsAmountCents ?? DEFAULT_STAMPS_RULE.stampsAmountCents,
   };
 }
@@ -62,6 +66,10 @@ function isIntBetween(value: unknown, min: number, max: number) {
 const MAX_PACKAGING_FEE_CENTS = 100_000;
 // Y para los sellos del canje: con mas, la tarjeta de la cuenta del cliente no se podria leer.
 const MAX_REWARD_THRESHOLD_STAMPS = 50;
+
+function stampsCategories(ids: Types.ObjectId[]) {
+  return MenuCategory.find({ _id: { $in: ids } }).sort({ order: 1, name: 1 }).select("name").lean();
+}
 
 const URL_SETTINGS = ["addressMapUrl", "socialInstagram", "socialFacebook", "socialTiktok", "socialWhatsapp"] as const;
 
@@ -84,6 +92,9 @@ export const settingsResolvers = {
     stampsPerOrder: (doc: any) => doc.stampsPerOrder ?? DEFAULT_STAMPS_RULE.stampsPerOrder,
     stampsPerItem: (doc: any) => doc.stampsPerItem ?? DEFAULT_STAMPS_RULE.stampsPerItem,
     stampsAmountCents: (doc: any) => doc.stampsAmountCents ?? DEFAULT_STAMPS_RULE.stampsAmountCents,
+    // Solo las que siguen existiendo en la carta (una categoria borrada deja de contar).
+    stampsCategoryIds: async (doc: any) => (doc.stampsCategoryIds ? (await stampsCategories(doc.stampsCategoryIds)).map((c) => c._id.toString()) : null),
+    stampsCategoryNames: async (doc: any) => (doc.stampsCategoryIds ? (await stampsCategories(doc.stampsCategoryIds)).map((c) => c.name) : []),
   },
   Mutation: {
     updateSiteSettings: async (_: unknown, args: { input: Record<string, unknown> }, ctx: GraphQLContext) => {
@@ -125,6 +136,16 @@ export const settingsResolvers = {
           `El importe por sello tiene que estar entre ${MIN_STAMPS_AMOUNT_CENTS.toLocaleString("es-CO")} y ${MAX_STAMPS_AMOUNT_CENTS.toLocaleString("es-CO")} pesos`
         );
       }
+      // Modo por producto: al menos una categoria, y que existan en la carta.
+      const categoryIds = args.input.stampsCategoryIds;
+      if (categoryIds != null) {
+        const ids = [...new Set(categoryIds as string[])];
+        if (!ids.length) throw new Error("Elige al menos una categoría de productos que sumen sellos");
+        if (ids.some((id) => !Types.ObjectId.isValid(id)) || (await MenuCategory.countDocuments({ _id: { $in: ids } })) !== ids.length) {
+          throw new Error("Alguna de las categorías elegidas ya no existe en la carta: recarga la página");
+        }
+        args.input.stampsCategoryIds = ids;
+      }
       // Apagar la cola con pedidos dentro los dejaria escondidos, sin forma de entregarlos ni cobrarlos.
       if (args.input.orderQueueEnabled === false) {
         const open = await Order.countDocuments(OPEN_ORDER);
@@ -141,7 +162,7 @@ export const settingsResolvers = {
         // null en un booleano no significa "borrar": se ignora como si no viniera.
         if (
           (key === "staffOnlyOrders" || key === "orderQueueEnabled" || key === "showInactiveStaff" || key === "menuPhotosEnabled" || key === "packagingFeeCents" || key === "ticketPrintingEnabled" || key === "rewardThresholdStamps" ||
-            key === "stampsMode" || key === "stampsPerOrder" || key === "stampsPerItem" || key === "stampsAmountCents") &&
+            key === "stampsMode" || key === "stampsPerOrder" || key === "stampsPerItem" || key === "stampsAmountCents" || key === "stampsCategoryIds") &&
           value === null
         ) continue;
         if (value !== undefined) update[key] = value;

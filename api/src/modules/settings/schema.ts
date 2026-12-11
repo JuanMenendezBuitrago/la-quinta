@@ -24,7 +24,7 @@ export const settingsTypeDefs = /* GraphQL */ `
   enum StampsMode {
     """stampsPerOrder sellos por pedido."""
     PEDIDO
-    """stampsPerItem sellos por cada producto (2 cafes = 2 veces)."""
+    """stampsPerItem sellos por cada producto (2 cafes = 2 veces) de las categorias stampsCategoryIds."""
     PRODUCTO
     """Un sello por cada stampsAmountCents pesos pagados en productos (sin el recargo por empaque)."""
     IMPORTE
@@ -80,6 +80,11 @@ export const settingsTypeDefs = /* GraphQL */ `
     stampsMode: StampsMode!
     stampsPerOrder: Int!
     stampsPerItem: Int!
+    """Modo PRODUCTO: categorias de la carta cuyos productos suman sellos. null: todas (no se han
+    elegido nunca)."""
+    stampsCategoryIds: [ID!]
+    """Nombres de esas categorias, en el orden de la carta (vacio si cuentan todas)."""
+    stampsCategoryNames: [String!]!
     """Pesos pagados en productos por cada sello (modo IMPORTE)."""
     stampsAmountCents: Int!
   }
@@ -111,6 +116,8 @@ export const settingsTypeDefs = /* GraphQL */ `
     stampsPerOrder: Int
     """Entre 1 y 10."""
     stampsPerItem: Int
+    """Al menos una categoria de la carta."""
+    stampsCategoryIds: [ID!]
     """Entre 1.000 y 1.000.000."""
     stampsAmountCents: Int
   }

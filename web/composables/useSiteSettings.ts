@@ -35,6 +35,8 @@ export const SITE_SETTINGS_QUERY = gql`
       stampsMode
       stampsPerOrder
       stampsPerItem
+      stampsCategoryIds
+      stampsCategoryNames
       stampsAmountCents
     }
   }
@@ -73,6 +75,8 @@ export const UPDATE_SITE_SETTINGS = gql`
       stampsMode
       stampsPerOrder
       stampsPerItem
+      stampsCategoryIds
+      stampsCategoryNames
       stampsAmountCents
     }
   }
@@ -124,6 +128,10 @@ export interface SiteSettings {
   stampsMode: StampsMode;
   stampsPerOrder: number;
   stampsPerItem: number;
+  /** Modo PRODUCTO: categorias de la carta que suman sellos; null = todas. */
+  stampsCategoryIds: string[] | null;
+  /** Sus nombres, en el orden de la carta (vacio si cuentan todas). */
+  stampsCategoryNames: string[];
   /** Pesos pagados en productos por cada sello (modo IMPORTE). */
   stampsAmountCents: number;
 }
@@ -181,7 +189,12 @@ export function useStampsRuleText() {
     if (!s) return "";
     const stamps = (n: number) => `${n} ${n === 1 ? "sello" : "sellos"}`;
     if (s.stampsMode === "PEDIDO") return `Ganas ${stamps(s.stampsPerOrder)} por cada pedido.`;
-    if (s.stampsMode === "PRODUCTO") return `Ganas ${stamps(s.stampsPerItem)} por cada producto que pides.`;
+    if (s.stampsMode === "PRODUCTO") {
+      const names = s.stampsCategoryNames ?? [];
+      if (!s.stampsCategoryIds || !names.length) return `Ganas ${stamps(s.stampsPerItem)} por cada producto que pides.`;
+      const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} o ${names[names.length - 1]}`;
+      return `Ganas ${stamps(s.stampsPerItem)} por cada producto de ${list} que pides.`;
+    }
     const amount = s.stampsAmountCents.toLocaleString("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
     return `Ganas 1 sello por cada ${amount} de consumo.`;
   });

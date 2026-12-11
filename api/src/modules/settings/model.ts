@@ -1,4 +1,4 @@
-import { Schema, model } from "mongoose";
+import { Schema, model, Types } from "mongoose";
 import { DEFAULT_OPENING_HOURS, OpeningHoursDoc, TIME_PATTERN } from "./openingHours";
 
 const openingHoursSchema = new Schema<OpeningHoursDoc>(
@@ -59,6 +59,9 @@ export interface SiteSettingsDoc {
   stampsMode: StampsMode;
   stampsPerOrder: number;
   stampsPerItem: number;
+  // Modo PRODUCTO: categorias de la carta cuyos productos suman sellos. Sin valor (configuraciones
+  // de antes de existir): todas.
+  stampsCategoryIds?: Types.ObjectId[] | null;
   // Pesos pagados en productos por cada sello (modo IMPORTE).
   stampsAmountCents: number;
 }
@@ -92,6 +95,7 @@ const siteSettingsSchema = new Schema<SiteSettingsDoc>({
   stampsMode: { type: String, enum: STAMPS_MODES, default: DEFAULT_STAMPS_RULE.stampsMode },
   stampsPerOrder: { type: Number, default: DEFAULT_STAMPS_RULE.stampsPerOrder, min: 1 },
   stampsPerItem: { type: Number, default: DEFAULT_STAMPS_RULE.stampsPerItem, min: 1 },
+  stampsCategoryIds: { type: [{ type: Schema.Types.ObjectId, ref: "MenuCategory" }], default: undefined },
   stampsAmountCents: { type: Number, default: DEFAULT_STAMPS_RULE.stampsAmountCents, min: 1 },
 });
 

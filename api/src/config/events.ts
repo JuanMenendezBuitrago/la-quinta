@@ -42,6 +42,8 @@ export interface OrderClosedPayload {
   // Rebaja ya restada de totalCents (canje de sellos + descuento), y sus motivos en texto ("" sin ninguno).
   discountCents?: number;
   discountReason?: string;
+  // Canje de sellos: posicion en items de la linea con la unidad gratis.
+  redemptionLineIndex?: number | null;
   // Va empaquetado (vasos, tapas... en el inventario).
   takeaway?: boolean;
   // Instantanea del pedido para los modulos que necesitan registrarlo (p. ej. "sheets")

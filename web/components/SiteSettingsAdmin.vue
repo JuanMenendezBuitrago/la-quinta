@@ -88,11 +88,24 @@
               <input v-model.number="form.stampsPerOrder" class="short" type="number" min="1" max="10" step="1" inputmode="numeric" required />
               <span class="muted">Los mismos sellos tenga el pedido un producto o diez.</span>
             </label>
-            <label v-else-if="form.stampsMode === 'PRODUCTO'" class="field">
-              <span class="field-label">Sellos por producto</span>
-              <input v-model.number="form.stampsPerItem" class="short" type="number" min="1" max="10" step="1" inputmode="numeric" required />
-              <span class="muted">Por cada unidad: dos cafés suman el doble, sea cual sea su precio.</span>
-            </label>
+            <template v-else-if="form.stampsMode === 'PRODUCTO'">
+              <label class="field">
+                <span class="field-label">Sellos por producto</span>
+                <input v-model.number="form.stampsPerItem" class="short" type="number" min="1" max="10" step="1" inputmode="numeric" required />
+                <span class="muted">Por cada unidad: dos cafés suman el doble, sea cual sea su precio.</span>
+              </label>
+              <fieldset class="field">
+                <legend class="field-label">Qué productos suman sellos</legend>
+                <span class="muted">Solo los de las categorías marcadas de la carta; el resto del pedido no suma.</span>
+                <p v-if="!menuCategories.length" class="muted">Cargando las categorías…</p>
+                <div v-else class="stamps-categories">
+                  <label v-for="cat in menuCategories" :key="cat.id" class="stamps-category" :class="{ active: form.stampsCategoryIds.includes(cat.id) }">
+                    <input v-model="form.stampsCategoryIds" type="checkbox" :value="cat.id" />
+                    {{ cat.name }}
+                  </label>
+                </div>
+              </fieldset>
+            </template>
             <label v-else class="field">
               <span class="field-label">Pesos por sello (COP)</span>
               <input v-model.number="form.stampsAmountCents" class="short" type="number" min="1000" max="1000000" step="100" inputmode="numeric" required />
@@ -339,6 +352,9 @@ const SOCIAL_FIELDS = [
 ];
 
 const { result, loading, error, refetch } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
+// Categorias de la carta, para elegir cuales suman sellos en el modo por producto.
+const { result: menuResult } = useQuery<{ menu: { id: string; name: string }[] }>(gql`query StampsMenuCategories { menu { id name } }`);
+const menuCategories = computed(() => menuResult.value?.menu ?? []);
 const settings = computed(() => result.value?.siteSettings ?? null);
 const loadError = computed(() => (error.value ? "No se pudo cargar la configuración." : ""));
 
@@ -366,6 +382,7 @@ function emptyForm() {
     stampsMode: "PRODUCTO" as StampsMode,
     stampsPerOrder: 1 as number | "",
     stampsPerItem: 1 as number | "",
+    stampsCategoryIds: [] as string[],
     stampsAmountCents: 10000 as number | "",
   };
 }
@@ -400,11 +417,21 @@ watch(
       stampsMode: val.stampsMode,
       stampsPerOrder: val.stampsPerOrder,
       stampsPerItem: val.stampsPerItem,
+      // Sin elegir nunca (null): cuentan todas, asi que salen todas marcadas
+      stampsCategoryIds: val.stampsCategoryIds ? [...val.stampsCategoryIds] : menuCategories.value.map((c) => c.id),
       stampsAmountCents: val.stampsAmountCents,
     });
   },
   { immediate: true }
 );
+
+// Si la carta llega despues que la configuracion y nunca se eligieron categorias (cuentan todas),
+// se marcan todas al llegar.
+watch(menuCategories, (cats) => {
+  if (cats.length && settings.value && !settings.value.stampsCategoryIds && !form.stampsCategoryIds.length) {
+    form.stampsCategoryIds = cats.map((c) => c.id);
+  }
+});
 
 // ---------- Pluses del sueldo (consulta aparte, solo gestion con su propia cuenta) ----------
 interface PayrollSettings {
@@ -503,6 +530,16 @@ const formError = ref("");
 const saved = ref(false);
 let savedTimeout: ReturnType<typeof setTimeout> | null = null;
 
+/**
+ * Categorias que suman sellos, para guardar. Sin enviar (se queda lo guardado) si no se han podido
+ * cargar las de la carta, o si no hay ninguna marcada fuera del modo por producto (donde no cuentan).
+ */
+function stampsCategoryIdsInput() {
+  if (!menuCategories.value.length) return undefined;
+  const ids = form.stampsCategoryIds.filter((id) => menuCategories.value.some((c) => c.id === id));
+  return ids.length || form.stampsMode === "PRODUCTO" ? ids : undefined;
+}
+
 async function submit() {
   saving.value = true;
   formError.value = "";
@@ -537,6 +574,7 @@ async function submit() {
         stampsMode: form.stampsMode,
         stampsPerOrder: Math.round(Number(form.stampsPerOrder) || 0),
         stampsPerItem: Math.round(Number(form.stampsPerItem) || 0),
+        stampsCategoryIds: stampsCategoryIdsInput(),
         stampsAmountCents: Math.round(Number(form.stampsAmountCents) || 0),
       },
     });
@@ -618,6 +656,20 @@ fieldset.field legend { padding: 0; margin-bottom: 6px; }
 .stamps-mode input { width: auto; margin: 3px 0 0; flex-shrink: 0; accent-color: var(--accent-strong); }
 .stamps-mode-text { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 .stamps-mode-text .muted { font-size: 13px; }
+.stamps-categories { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.stamps-category {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--field-border);
+  border-radius: 999px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.stamps-category.active { border-color: var(--accent-strong); background: var(--surface-alt); }
+.stamps-category input { width: auto; margin: 0; accent-color: var(--accent-strong); }
 
 .schedule-row, .social-row {
   display: grid;

@@ -41,6 +41,7 @@ export async function buildClosedPayload<S extends OrderClosedPayload["status"]>
     ]
       .filter(Boolean)
       .join(" · "),
+    redemptionLineIndex: order.redemption?.lineIndex ?? null,
     takeaway: isTakeaway(order),
     code: order.code,
     customerName: customer?.name ?? "",
