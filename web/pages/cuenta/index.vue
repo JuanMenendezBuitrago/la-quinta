@@ -43,7 +43,8 @@
             <span class="perk-icon"><Stamp :size="18" aria-hidden="true" /></span>
             <span><strong>Sellos en cada visita.</strong> {{ stampsRuleText || "Los ganas con cada pedido." }}</span>
           </li>
-          <li>
+          <!-- Solo si los clientes pueden pedir desde la web: si no, no hay pedido que seguir -->
+          <li v-if="customerOrdering">
             <span class="perk-icon"><ShoppingBag :size="18" aria-hidden="true" /></span>
             <span><strong>Tus pedidos al momento.</strong> Ves cuándo está listo lo que pediste.</span>
           </li>
@@ -220,7 +221,7 @@
 import EmptyState from "~/components/EmptyState.vue";
 import { gql } from "graphql-tag";
 import { useAuth } from "~/composables/useAuth";
-import { useMaxPhotoStamps, useRewardLabel, useRewardThreshold, useStampsRuleText } from "~/composables/useSiteSettings";
+import { useCustomerOrdering, useMaxPhotoStamps, useRewardLabel, useRewardThreshold, useStampsRuleText } from "~/composables/useSiteSettings";
 import { useLightbox } from "~/composables/useLightbox";
 import ImageLightbox from "~/components/ImageLightbox.vue";
 import UserAvatar from "~/components/UserAvatar.vue";
@@ -281,6 +282,7 @@ const stampsRuleText = useStampsRuleText();
 const rewardThreshold = useRewardThreshold();
 const rewardLabel = useRewardLabel();
 const maxPhotoStamps = useMaxPhotoStamps();
+const customerOrdering = useCustomerOrdering();
 const accountDeleted = ref(false);
 
 const { result: loyaltyResult, refetch: refetchLoyalty } = useQuery(LOYALTY_QUERY, null, () => ({
@@ -436,7 +438,9 @@ function statusLabel(status: string) {
     width: var(--wide-width);
     margin-left: calc((100% - var(--wide-width)) / 2);
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    grid-template-areas: "intro login" "extras login";
+    /* El titular a todo lo ancho y, debajo, sellos y acceso lado a lado: las dos tarjetas empiezan
+       a la misma altura */
+    grid-template-areas: "intro intro" "extras login";
     column-gap: 56px;
     row-gap: 28px;
     align-items: start;
