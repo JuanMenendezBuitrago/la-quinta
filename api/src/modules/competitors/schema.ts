@@ -69,6 +69,8 @@ export const competitorsTypeDefs = /* GraphQL */ `
   input CompetitorItemInput {
     name: String!
     size: String
+    """Sin enviar: se queda la que tenia."""
+    category: String
     priceCents: Int!
     menuItemId: ID
   }
@@ -95,7 +97,8 @@ export const competitorsTypeDefs = /* GraphQL */ `
     """Empieza a leer el menu con Claude (tarda de unos segundos a un par de minutos): devuelve la
     cafeteria con readStatus "reading"; cuando acaba pasa a "idle" (o "error", con lastReadError)."""
     readCompetitorMenu(id: ID!): Competitor!
-    """Cambia un producto. menuItemId null: sin equivalente. Cambiar el emparejamiento lo confirma."""
+    """Cambia un producto. menuItemId null: sin equivalente. Cambiar el emparejamiento lo confirma.
+    Cambiar el nombre, el tamaño o la categoria lo deja como añadido a mano (no se toca al volver a leer)."""
     updateCompetitorItem(id: ID!, itemId: ID!, input: CompetitorItemInput!, matchConfirmed: Boolean): Competitor!
     addCompetitorItem(id: ID!, input: CompetitorItemInput!): Competitor!
     deleteCompetitorItem(id: ID!, itemId: ID!): Competitor!

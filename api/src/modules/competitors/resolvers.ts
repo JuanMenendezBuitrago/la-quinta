@@ -27,7 +27,9 @@ async function find(id: string) {
 
 const trimOrUndefined = (v?: string | null, max = 120) => v?.trim().slice(0, max) || undefined;
 
-function cleanItemInput(input: { name: string; size?: string | null; priceCents: number; menuItemId?: string | null }) {
+type ItemInput = { name: string; size?: string | null; category?: string | null; priceCents: number; menuItemId?: string | null };
+
+function cleanItemInput(input: ItemInput) {
   const name = input.name.trim();
   if (!name) throw new Error("El producto necesita un nombre");
   if (!Number.isInteger(input.priceCents) || input.priceCents < 100 || input.priceCents > 10_000_000) {
@@ -37,6 +39,8 @@ function cleanItemInput(input: { name: string; size?: string | null; priceCents:
   return {
     name: name.slice(0, 160),
     size: trimOrUndefined(input.size, 40),
+    // undefined: no se envio y se queda la que habia; null o vacio: sin categoria
+    ...(input.category !== undefined ? { category: trimOrUndefined(input.category, 80) } : {}),
     priceCents: input.priceCents,
     menuItemId: input.menuItemId ? new Types.ObjectId(input.menuItemId) : null,
   };
@@ -238,7 +242,7 @@ export const competitorsResolvers = {
     },
     updateCompetitorItem: async (
       _: unknown,
-      args: { id: string; itemId: string; input: { name: string; size?: string | null; priceCents: number; menuItemId?: string | null }; matchConfirmed?: boolean | null },
+      args: { id: string; itemId: string; input: ItemInput; matchConfirmed?: boolean | null },
       ctx: GraphQLContext
     ) => {
       gestion(ctx);
@@ -247,6 +251,11 @@ export const competitorsResolvers = {
       if (!item) throw new Error("Producto no encontrado");
       const clean = cleanItemInput(args.input);
       const matchChanged = (item.menuItemId?.toString() ?? null) !== (clean.menuItemId?.toString() ?? null);
+      // Si se corrige lo que leyo la IA, al volver a leer el menu ya no se reconoceria: queda como
+      // añadido a mano para no perder la correccion.
+      const dataChanged =
+        clean.name !== item.name || (clean.size ?? null) !== (item.size ?? null) || ("category" in clean && (clean.category ?? null) !== (item.category ?? null));
+      if (dataChanged) item.manual = true;
       if (clean.priceCents !== item.priceCents) {
         item.previousPriceCents = item.priceCents;
         item.priceChangedAt = new Date();
@@ -257,7 +266,7 @@ export const competitorsResolvers = {
       doc.updatedAt = new Date();
       return doc.save();
     },
-    addCompetitorItem: async (_: unknown, args: { id: string; input: { name: string; size?: string | null; priceCents: number; menuItemId?: string | null } }, ctx: GraphQLContext) => {
+    addCompetitorItem: async (_: unknown, args: { id: string; input: ItemInput }, ctx: GraphQLContext) => {
       gestion(ctx);
       const doc = await find(args.id);
       doc.items.push({ ...cleanItemInput(args.input), matchConfirmed: true, manual: true } as any);

@@ -173,8 +173,22 @@
 
               <ul class="items">
                 <li v-for="item in selected.items" :key="item.id" class="item" :class="{ proposed: item.menuItemId && !item.matchConfirmed }">
-                  <div class="item-main">
+                  <form v-if="editingItemId === item.id" class="item-edit" @submit.prevent="saveItemData(item)" @keydown.esc="editingItemId = null">
+                    <input v-model="itemEdit.name" required maxlength="160" placeholder="Producto" aria-label="Producto" />
+                    <input v-model="itemEdit.size" maxlength="40" placeholder="Tamaño" aria-label="Tamaño" />
+                    <input v-model="itemEdit.category" maxlength="80" placeholder="Categoría" aria-label="Categoría" />
+                    <button class="icon-button small accent" type="submit" aria-label="Guardar" title="Guardar" :disabled="busy || !itemEdit.name.trim()">
+                      <Check :size="15" :stroke-width="2.2" aria-hidden="true" />
+                    </button>
+                    <button class="icon-button small" type="button" aria-label="Cancelar" title="Cancelar" @click="editingItemId = null">
+                      <X :size="14" :stroke-width="2" aria-hidden="true" />
+                    </button>
+                  </form>
+                  <div v-else class="item-main">
                     <strong>{{ item.name }}</strong><span v-if="item.size" class="muted"> · {{ item.size }}</span>
+                    <button class="icon-button tiny" type="button" aria-label="Editar nombre, tamaño y categoría" title="Editar nombre, tamaño y categoría" :disabled="busy" @click="startEditItem(item)">
+                      <Pencil :size="13" :stroke-width="1.8" aria-hidden="true" />
+                    </button>
                     <span v-if="item.category" class="muted sub">{{ item.category }}<template v-if="item.manual"> · añadido a mano</template></span>
                     <span v-else-if="item.manual" class="muted sub">añadido a mano</span>
                   </div>
@@ -378,6 +392,7 @@ function select(id: string) {
   selectedId.value = id;
   creating.value = false;
   editingInfo.value = false;
+  editingItemId.value = null;
   confirmingDelete.value = false;
   formError.value = "";
 }
@@ -463,6 +478,21 @@ function savePrice(item: CompetitorItem, value: string) {
 const saveMatch = (item: CompetitorItem, menuItemId: string) =>
   run(M.updateItem, { id: selectedId.value, itemId: item.id, input: itemInput(item, { menuItemId: menuItemId || null }), matchConfirmed: true });
 const confirmItem = (item: CompetitorItem) => run(M.updateItem, { id: selectedId.value, itemId: item.id, input: itemInput(item, {}), matchConfirmed: true });
+// Edicion de nombre, tamaño y categoria de un producto (precio y equivalente se cambian en la fila)
+const editingItemId = ref<string | null>(null);
+const itemEdit = reactive({ name: "", size: "", category: "" });
+function startEditItem(item: CompetitorItem) {
+  Object.assign(itemEdit, { name: item.name, size: item.size ?? "", category: item.category ?? "" });
+  editingItemId.value = item.id;
+}
+async function saveItemData(item: CompetitorItem) {
+  const ok = await run(M.updateItem, {
+    id: selectedId.value,
+    itemId: item.id,
+    input: { ...itemInput(item, {}), name: itemEdit.name.trim(), size: itemEdit.size.trim() || null, category: itemEdit.category.trim() || null },
+  });
+  if (ok) editingItemId.value = null;
+}
 const deleteItem = (item: CompetitorItem) => run(M.deleteItem, { id: selectedId.value, itemId: item.id });
 async function addItem() {
   const ok = await run(M.addItem, {
@@ -632,6 +662,10 @@ function formatDate(iso: string) {
 }
 .item.proposed .match select { border-style: dashed; border-color: var(--accent); }
 .item-main { min-width: 0; }
+.item-main .icon-button.tiny { width: 24px; height: 24px; margin-left: 6px; vertical-align: middle; border-color: transparent; color: var(--text-muted); }
+.item-main .icon-button.tiny:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text); }
+.item-edit { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.8fr) minmax(0, 1fr) auto auto; gap: 6px; align-items: center; min-width: 0; }
+.item-edit input { padding: 6px 9px; font-size: 14px; }
 .price-field { display: flex; flex-direction: column; gap: 2px; }
 .was { font-size: 12px; }
 .money { position: relative; display: block; }
