@@ -668,9 +668,7 @@ function formatDate(iso: string) {
 .item-edit input { padding: 6px 9px; font-size: 14px; }
 .price-field { display: flex; flex-direction: column; gap: 2px; }
 .was { font-size: 12px; }
-.money { position: relative; display: block; }
-.money > span { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
-.money input { width: 100%; padding-left: 22px; }
+/* .money (el "$" dentro del campo): en main.css */
 .match { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .match select { flex: 1; min-width: 0; }
 @media (max-width: 760px) {

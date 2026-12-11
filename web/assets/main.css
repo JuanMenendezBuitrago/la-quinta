@@ -306,3 +306,18 @@ input[type="checkbox"]:not(.visually-hidden):disabled { cursor: not-allowed; opa
   .tab-swap-next-enter-active, .tab-swap-prev-enter-active, .tab-swap-next-leave-active, .tab-swap-prev-leave-active { transition: opacity 0.12s ease; }
   .tab-swap-next-enter-from, .tab-swap-prev-enter-from, .tab-swap-next-leave-to, .tab-swap-prev-leave-to { transform: none; }
 }
+
+/* Campo de dinero con el "$" dentro, a la izquierda: <span class="money"><span aria-hidden="true">$</span><input /></span>.
+   El hueco del "$" va con !important: los estilos de campo de cada pantalla (p. ej.
+   input:not([type=checkbox])) ponen su propio padding y, si son mas especificos, el numero se
+   montaba encima del "$". */
+.money { position: relative; display: block; }
+.money > span[aria-hidden="true"] {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.money > input { width: 100%; padding-left: 26px !important; }

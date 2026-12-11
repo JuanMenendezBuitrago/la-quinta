@@ -719,9 +719,8 @@ select.reward-select { max-width: 24rem; }
 
 /* Pluses: importe y tope en la misma fila, para no alargar la seccion en la tablet */
 .bonus-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.money { position: relative; display: block; width: 11rem; }
-.money > span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
-.money input[type="number"] { padding-left: 26px; }
+/* .money (el "$" dentro del campo): en main.css; aqui solo su ancho */
+.money { width: 11rem; }
 .skills-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 10px; }
 .skills-list li { display: flex; align-items: center; gap: 4px; }
 .skills-list input { padding: 8px 10px; }

@@ -559,9 +559,7 @@ async function submitForm() {
 .pay legend { padding: 0 6px; font-weight: 700; }
 .pay > .muted { font-size: 13px; }
 .pay-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
-.money { position: relative; display: block; }
-.money > span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
-.money input { padding-left: 26px; width: 100%; }
+/* .money (el "$" dentro del campo): en main.css */
 .skill-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .skill-chip { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border: 1px solid var(--field-border); border-radius: 999px; font-size: 13.5px; cursor: pointer; user-select: none; }
 .skill-chip input { position: absolute; opacity: 0; pointer-events: none; }
