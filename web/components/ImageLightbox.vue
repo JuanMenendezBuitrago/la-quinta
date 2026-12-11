@@ -49,7 +49,7 @@
               <div v-if="product" class="lightbox-info">
                 <div class="lightbox-heading">
                   <h3 class="lightbox-name">{{ product.name }}</h3>
-                  <span class="lightbox-price price">{{ formatPrice(unitPriceCents) }}</span>
+                  <span class="lightbox-price price" :title="abbreviated ? formatPrice(unitPriceCents) : undefined">{{ menuPrice(unitPriceCents) }}</span>
                   <button
                     v-if="customer"
                     class="lightbox-fav"
@@ -105,7 +105,7 @@
                       :class="{ active: target?.id === s.menuItemId }"
                       @click="sizeId = s.menuItemId"
                     >
-                      {{ s.label }}<span class="chip-delta"> {{ formatPrice(s.priceCents) }}</span>
+                      {{ s.label }}<span class="chip-delta"> {{ menuPrice(s.priceCents) }}</span>
                     </button>
                   </div>
                 </div>
@@ -132,7 +132,7 @@
                       :class="{ active: selected[m.group.id] === o.id }"
                       @click="choose(m.group.id, o.id)"
                     >
-                      {{ o.name }}<span v-if="o.priceDeltaCents" class="chip-delta"> +{{ formatPrice(o.priceDeltaCents) }}</span>
+                      {{ o.name }}<span v-if="o.priceDeltaCents" class="chip-delta"> +{{ menuPrice(o.priceDeltaCents) }}</span>
                     </button>
                   </div>
                 </div>
@@ -171,7 +171,7 @@ import {
   syncComboOptions,
   priceNow,
 } from "~/composables/useMenu";
-import { useCustomerOrdering } from "~/composables/useSiteSettings";
+import { useCustomerOrdering, useMenuPriceFormat } from "~/composables/useSiteSettings";
 import type { LightboxProduct } from "~/composables/useLightbox";
 import { gql } from "graphql-tag";
 import { useImageUrl } from "~/composables/useImageUrl";
@@ -341,6 +341,9 @@ function onAddClick() {
 onBeforeUnmount(() => {
   if (justAddedTimeout) clearTimeout(justAddedTimeout);
 });
+
+// Precios de la ficha: en el formato de la carta (Configuracion > Carta).
+const { menuPrice, abbreviated } = useMenuPriceFormat();
 
 function formatPrice(priceCents: number) {
   return priceCents.toLocaleString("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });

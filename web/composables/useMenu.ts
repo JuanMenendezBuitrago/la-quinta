@@ -344,3 +344,13 @@ export function useMenuPrices(
     { immediate: true }
   );
 }
+
+/**
+ * Precio abreviado para la carta, sin "$": 5.500 -> "5,5k", 12.000 -> "12k", 500 -> "500".
+ * Los totales y lo que se cobra (carrito, pedidos) siguen con el precio completo.
+ */
+export function shortPrice(pesos: number) {
+  const abs = Math.abs(pesos);
+  const [value, unit] = abs >= 1_000_000 ? [pesos / 1_000_000, "M"] : abs >= 1000 ? [pesos / 1000, "k"] : [pesos, ""];
+  return `${value.toLocaleString("es-CO", { maximumFractionDigits: 2 })}${unit}`;
+}

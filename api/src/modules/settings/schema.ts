@@ -67,6 +67,8 @@ export const settingsTypeDefs = /* GraphQL */ `
     """Fotos de los productos en la carta publica. Desactivadas, cada producto muestra su
     descripcion (si la tiene) en lugar de la foto."""
     menuPhotosEnabled: Boolean!
+    """Precios de la carta publica: NORMAL ("$ 5.500"), SIN_SIMBOLO ("5.500") o ABREVIADO ("5,5k")."""
+    menuPriceFormat: String!
     """Recargo por empaque (pesos) que se suma una vez a cada pedido para llevar: los "Para llevar"
     del personal y los de recogida de la web (no los de mesa o barra). 0 = sin recargo."""
     packagingFeeCents: Int!
@@ -114,6 +116,8 @@ export const settingsTypeDefs = /* GraphQL */ `
     orderQueueEnabled: Boolean
     showInactiveStaff: Boolean
     menuPhotosEnabled: Boolean
+    """NORMAL, SIN_SIMBOLO o ABREVIADO."""
+    menuPriceFormat: String
     packagingFeeCents: Int
     ticketPrintingEnabled: Boolean
     """Entre 1 y 50."""

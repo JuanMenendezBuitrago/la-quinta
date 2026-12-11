@@ -67,10 +67,10 @@
             <h3 class="item-name">{{ item.name }}</h3>
             <p v-if="!showPhotos && item.description" class="item-desc">{{ item.description }}</p>
             <span v-if="item.offerPriceCents != null" class="item-price price on-offer">
-              <s class="was">{{ formatPrice(item.priceCents) }}</s> {{ formatPrice(item.offerPriceCents) }}
+              <s class="was">{{ menuPrice(item.priceCents) }}</s> {{ menuPrice(item.offerPriceCents) }}
               <span class="offer-tag">{{ item.offerName }}</span>
             </span>
-            <span v-else class="item-price price">{{ item.sizes ? "desde " : "" }}{{ formatPrice(item.priceCents) }}</span>
+            <span v-else class="item-price price" :title="abbreviated ? formatPrice(item.priceCents) : undefined">{{ item.sizes ? "desde " : "" }}{{ menuPrice(item.priceCents) }}</span>
           </div>
           <button
             v-if="canOrder"
@@ -120,7 +120,7 @@ import { useStoreTime } from "~/composables/useStoreTime";
 import { useAuth } from "~/composables/useAuth";
 import { useFavorites } from "~/composables/useFavorites";
 import { useCart } from "~/composables/useCart";
-import { useCustomerOrdering, useMenuPhotosEnabled } from "~/composables/useSiteSettings";
+import { useCustomerOrdering, useMenuPhotosEnabled, useMenuPriceFormat } from "~/composables/useSiteSettings";
 import {
   MENU_QUERY,
   defaultCartOptions,
@@ -145,6 +145,8 @@ useMenuPrices(result, refetch, cartLines);
 const canOrder = useCustomerOrdering();
 // Desactivadas en la configuracion: sin fotos (ni vista ampliada), y la descripcion en su lugar.
 const showPhotos = useMenuPhotosEnabled();
+// Precios de la carta: normales o abreviados ("5,5k"), segun Configuracion > Carta.
+const { menuPrice, abbreviated } = useMenuPriceFormat();
 const { customer } = useAuth();
 const { isFavorite, toggleFavorite } = useFavorites();
 

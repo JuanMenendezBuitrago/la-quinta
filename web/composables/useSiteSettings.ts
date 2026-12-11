@@ -1,4 +1,5 @@
 import { gql } from "graphql-tag";
+import { shortPrice } from "./useMenu";
 
 // Compartida entre el pie de pagina (lectura) y el panel de personal (lectura + edicion),
 // asi el shape de datos no se puede desincronizar entre ambos.
@@ -29,6 +30,7 @@ export const SITE_SETTINGS_QUERY = gql`
       orderQueueEnabled
       showInactiveStaff
       menuPhotosEnabled
+      menuPriceFormat
       packagingFeeCents
       ticketPrintingEnabled
       rewardThresholdStamps
@@ -72,6 +74,7 @@ export const UPDATE_SITE_SETTINGS = gql`
       orderQueueEnabled
       showInactiveStaff
       menuPhotosEnabled
+      menuPriceFormat
       packagingFeeCents
       ticketPrintingEnabled
       rewardThresholdStamps
@@ -124,6 +127,8 @@ export interface SiteSettings {
   showInactiveStaff: boolean;
   /** Fotos de los productos en la carta publica; sin ellas, se muestra la descripcion. */
   menuPhotosEnabled: boolean;
+  /** Precios de la carta publica: NORMAL ("$ 5.500"), SIN_SIMBOLO ("5.500") o ABREVIADO ("5,5k"). */
+  menuPriceFormat: "NORMAL" | "SIN_SIMBOLO" | "ABREVIADO";
   /** Recargo por empaque de cada pedido para llevar (pesos). 0 = sin recargo. */
   packagingFeeCents: number;
   /** Boton "Imprimir ticket" del panel (impresora termica por RawBT en la tablet Android). */
@@ -178,6 +183,29 @@ export function useOrderQueueEnabled() {
 export function useMenuPhotosEnabled() {
   const { result } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
   return computed(() => result.value?.siteSettings.menuPhotosEnabled !== false);
+}
+
+/**
+ * Formato de los precios de la carta publica (Configuracion > Carta): devuelve la funcion que
+ * pinta un precio. Mientras no se sabe, abreviado (el valor por defecto).
+ */
+export function useMenuPriceFormat() {
+  const { result } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
+  const format = computed(() => result.value?.siteSettings.menuPriceFormat ?? "ABREVIADO");
+  // Sin "$" (abreviado o sin simbolo): al pasar el raton se ve el precio completo.
+  const abbreviated = computed(() => format.value !== "NORMAL");
+  const fullPrice = (pesos: number) => pesos.toLocaleString("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
+  return {
+    abbreviated,
+    /** Precio de la carta en el formato elegido. */
+    menuPrice: (pesos: number) =>
+      format.value === "NORMAL"
+        ? fullPrice(pesos)
+        : format.value === "SIN_SIMBOLO"
+          ? pesos.toLocaleString("es-CO", { maximumFractionDigits: 0 })
+          : shortPrice(pesos),
+    fullPrice,
+  };
 }
 
 /**

@@ -48,6 +48,8 @@ export interface SiteSettingsDoc {
   showInactiveStaff: boolean;
   // Fotos de los productos en la carta publica. Sin ellas, cada producto muestra su descripcion.
   menuPhotosEnabled: boolean;
+  // Precios de la carta publica: NORMAL ("$ 5.500"), SIN_SIMBOLO ("5.500") o ABREVIADO ("5,5k").
+  menuPriceFormat: "NORMAL" | "SIN_SIMBOLO" | "ABREVIADO";
   // Recargo fijo por pedido para llevar (personal "Para llevar" y web de recogida), en pesos. 0 = sin recargo.
   packagingFeeCents: number;
   // Boton "Imprimir ticket" del panel (impresora termica por RawBT en la tablet Android).
@@ -93,6 +95,7 @@ const siteSettingsSchema = new Schema<SiteSettingsDoc>({
   orderQueueEnabled: { type: Boolean, default: true },
   showInactiveStaff: { type: Boolean, default: true },
   menuPhotosEnabled: { type: Boolean, default: true },
+  menuPriceFormat: { type: String, enum: ["NORMAL", "SIN_SIMBOLO", "ABREVIADO"], default: "ABREVIADO" },
   packagingFeeCents: { type: Number, default: DEFAULT_PACKAGING_FEE_CENTS, min: 0 },
   ticketPrintingEnabled: { type: Boolean, default: false },
   rewardThresholdStamps: { type: Number, default: DEFAULT_REWARD_THRESHOLD_STAMPS, min: 1 },

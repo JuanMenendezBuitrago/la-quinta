@@ -5,6 +5,9 @@ import { MenuCategory, MenuItem } from "../menu/model";
 import { Types } from "mongoose";
 import { OpeningHoursDoc, scheduleLines, validateOpeningHours } from "./openingHours";
 
+// Formatos de los precios de la carta publica (ver menuPriceFormat en el modelo).
+const MENU_PRICE_FORMATS = ["NORMAL", "SIN_SIMBOLO", "ABREVIADO"];
+
 // upsert sin filtro: si nadie ha guardado nunca la configuracion, crea el documento con
 // los valores por defecto del modelo (los mismos que llevaba el footer a mano) en vez de
 // devolver null y obligar al frontend a manejar ese caso.
@@ -101,6 +104,8 @@ export const settingsResolvers = {
     orderQueueEnabled: (doc: any) => doc.orderQueueEnabled !== false,
     showInactiveStaff: (doc: any) => doc.showInactiveStaff !== false,
     menuPhotosEnabled: (doc: any) => doc.menuPhotosEnabled !== false,
+    // Sin valor (guardado antes de existir el campo): abreviado, como se pidio.
+    menuPriceFormat: (doc: any) => (MENU_PRICE_FORMATS.includes(doc.menuPriceFormat) ? doc.menuPriceFormat : "ABREVIADO"),
     packagingFeeCents: (doc: any) => doc.packagingFeeCents ?? DEFAULT_PACKAGING_FEE_CENTS,
     ticketPrintingEnabled: (doc: any) => !!doc.ticketPrintingEnabled,
     rewardThresholdStamps: (doc: any) => doc.rewardThresholdStamps ?? DEFAULT_REWARD_THRESHOLD_STAMPS,
@@ -161,6 +166,9 @@ export const settingsResolvers = {
         const card = (threshold as number | null | undefined) ?? (await rewardThresholdStamps());
         if (!isIntBetween(maxPhoto, 0, card)) throw new Error(`Los sellos por foto de cada tarjeta tienen que estar entre 0 y ${card}, o vacío para no poner tope`);
       }
+      if (args.input.menuPriceFormat != null && !MENU_PRICE_FORMATS.includes(args.input.menuPriceFormat as string)) {
+        throw new Error("Formato de precios no válido");
+      }
       // Producto de la recompensa: vacio = cualquiera; si no, uno de la carta.
       if (args.input.rewardMenuItemId !== undefined) {
         const id = args.input.rewardMenuItemId as string | null;
@@ -194,7 +202,7 @@ export const settingsResolvers = {
       for (const [key, value] of Object.entries(args.input)) {
         // null en un booleano no significa "borrar": se ignora como si no viniera.
         if (
-          (key === "staffOnlyOrders" || key === "orderQueueEnabled" || key === "showInactiveStaff" || key === "menuPhotosEnabled" || key === "packagingFeeCents" || key === "ticketPrintingEnabled" || key === "rewardThresholdStamps" ||
+          (key === "staffOnlyOrders" || key === "orderQueueEnabled" || key === "showInactiveStaff" || key === "menuPhotosEnabled" || key === "menuPriceFormat" || key === "packagingFeeCents" || key === "ticketPrintingEnabled" || key === "rewardThresholdStamps" ||
             key === "stampsMode" || key === "stampsPerOrder" || key === "stampsPerItem" || key === "stampsAmountCents" || key === "stampsCategoryIds") &&
           value === null
         ) continue;

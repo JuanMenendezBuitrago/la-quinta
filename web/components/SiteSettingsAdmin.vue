@@ -212,6 +212,15 @@
               </label>
               <span class="muted">Desactivadas, cada producto de la carta muestra su descripción en lugar de la foto (los que no tienen descripción, solo el nombre y el precio). Las fotos no se borran.</span>
             </div>
+            <label class="field">
+              <span class="field-label">Formato de los precios</span>
+              <select v-model="form.menuPriceFormat">
+                <option value="ABREVIADO">Abreviado: 5,5k</option>
+                <option value="SIN_SIMBOLO">Sin símbolo: 5.500</option>
+                <option value="NORMAL">Normal: $ 5.500</option>
+              </select>
+              <span class="muted">En la carta y en la ficha de cada producto. El carrito, los pedidos y los tickets siempre llevan el precio completo.</span>
+            </label>
           </template>
 
           <!-- Pluses del sueldo: el sueldo de cada mes es lo de las horas (tarifa de cada cuenta en
@@ -394,6 +403,7 @@ function emptyForm() {
     orderQueueEnabled: true,
     showInactiveStaff: true,
     menuPhotosEnabled: true,
+    menuPriceFormat: "ABREVIADO" as "NORMAL" | "SIN_SIMBOLO" | "ABREVIADO",
     packagingFeeCents: 0 as number | "",
     ticketPrintingEnabled: false,
     rewardThresholdStamps: 10 as number | "",
@@ -431,6 +441,7 @@ watch(
       orderQueueEnabled: val.orderQueueEnabled,
       showInactiveStaff: val.showInactiveStaff,
       menuPhotosEnabled: val.menuPhotosEnabled,
+      menuPriceFormat: val.menuPriceFormat,
       packagingFeeCents: val.packagingFeeCents,
       ticketPrintingEnabled: val.ticketPrintingEnabled,
       rewardThresholdStamps: val.rewardThresholdStamps,
@@ -590,6 +601,7 @@ async function submit() {
         orderQueueEnabled: form.orderQueueEnabled,
         showInactiveStaff: form.showInactiveStaff,
         menuPhotosEnabled: form.menuPhotosEnabled,
+        menuPriceFormat: form.menuPriceFormat,
         packagingFeeCents: Math.round(Number(form.packagingFeeCents) || 0),
         ticketPrintingEnabled: form.ticketPrintingEnabled,
         rewardThresholdStamps: Math.round(Number(form.rewardThresholdStamps) || 0),
