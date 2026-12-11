@@ -49,6 +49,9 @@ export interface OrderLineDoc {
   menuItemId: Types.ObjectId;
   name: string; // snapshot: si el precio de la carta cambia despues, el pedido no se altera
   priceCents: number; // precio por unidad, suplementos de las opciones incluidos
+  // Pedido con una oferta por franja en marcha: el precio sin ella y el nombre de la oferta.
+  regularPriceCents?: number;
+  offerName?: string;
   quantity: number;
   options: OrderLineOptionDoc[];
   // Combo: los productos que lleva cada unidad (los fijos y los elegidos), para el inventario.
@@ -284,6 +287,8 @@ const orderLineSchema = new Schema<OrderLineDoc>(
     menuItemId: { type: Schema.Types.ObjectId, ref: "MenuItem", required: true },
     name: { type: String, required: true },
     priceCents: { type: Number, required: true },
+    regularPriceCents: { type: Number },
+    offerName: { type: String },
     quantity: { type: Number, required: true, min: 1 },
     options: { type: [orderLineOptionSchema], default: [] },
     components: {

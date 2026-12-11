@@ -169,6 +169,7 @@ import {
   missingModifiers,
   modifierLabel,
   syncComboOptions,
+  priceNow,
 } from "~/composables/useMenu";
 import { useCustomerOrdering } from "~/composables/useSiteSettings";
 import type { LightboxProduct } from "~/composables/useLightbox";
@@ -297,7 +298,7 @@ function choose(groupId: string, optionId: string) {
 }
 const missing = computed(() => missingModifiers(props.product?.modifiers, chosenOptions.value));
 const unitPriceCents = computed(
-  () => (target.value?.priceCents ?? 0) + chosenOptions.value.reduce((sum, o) => sum + o.priceDeltaCents, 0)
+  () => (target.value ? priceNow(target.value) : 0) + chosenOptions.value.reduce((sum, o) => sum + o.priceDeltaCents, 0)
 );
 
 // Cantidad en el pedido de este producto CON las opciones elegidas (0 si aun no se ha añadido).
@@ -312,7 +313,7 @@ function increase() {
     {
       id: target.value.id,
       name: target.value.name,
-      priceCents: target.value.priceCents,
+      priceCents: priceNow(target.value),
       imageUrl: props.url,
     },
     chosenOptions.value

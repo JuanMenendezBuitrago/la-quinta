@@ -38,6 +38,8 @@ import { competitorsTypeDefs } from "../modules/competitors/schema";
 import { competitorsResolvers } from "../modules/competitors/resolvers";
 import { payrollTypeDefs } from "../modules/payroll/schema";
 import { payrollResolvers } from "../modules/payroll/resolvers";
+import { pricingTypeDefs } from "../modules/pricing/schema";
+import { pricingResolvers } from "../modules/pricing/resolvers";
 
 // Tipos raiz: cada modulo los extiende con "extend type Query { ... }" etc.
 const rootTypeDefs = /* GraphQL */ `
@@ -73,6 +75,7 @@ const typeDefs = mergeTypeDefs([
   shiftsTypeDefs,
   competitorsTypeDefs,
   payrollTypeDefs,
+  pricingTypeDefs,
 ]);
 
 const resolvers = mergeResolvers([
@@ -96,6 +99,7 @@ const resolvers = mergeResolvers([
   shiftsResolvers,
   competitorsResolvers,
   payrollResolvers,
+  pricingResolvers,
 ]);
 
 export const schema = makeExecutableSchema({ typeDefs, resolvers });

@@ -7,6 +7,7 @@
           <template v-for="(o, j) in shownOptions(item)" :key="j"><template v-if="j">, </template
             ><strong class="changed">{{ o.name }}</strong></template
         ></template
+      ><span v-if="prices && item.offerName" class="offer" :title="item.regularPriceCents != null ? `Sin oferta: ${formatPrice(item.regularPriceCents * item.quantity)}` : undefined"> · {{ item.offerName }}</span
       ><span v-if="prices && item.priceCents != null" class="leader" aria-hidden="true"></span></span>
       <span v-if="prices && item.priceCents != null" class="price">{{ formatPrice(item.priceCents * item.quantity) }}</span>
     </li>
@@ -29,6 +30,9 @@ interface OrderItem {
   quantity: number;
   /** Por unidad, con los suplementos incluidos. */
   priceCents?: number;
+  /** Pedido con una oferta por franja: su nombre y el precio por unidad sin ella. */
+  offerName?: string | null;
+  regularPriceCents?: number | null;
   options?: { name: string; isDefault: boolean }[];
   /** Combo: se muestran todas sus opciones, no solo las cambiadas (si no, no se sabe que lleva). */
   isCombo?: boolean;
@@ -49,6 +53,7 @@ function shownOptions(item: OrderItem) {
 
 <style scoped>
 .changed { color: var(--accent); }
+.offer { color: var(--accent); font-size: 0.9em; }
 .order-items--list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 /* Producto ····· precio. El precio va abajo a la derecha (si el nombre ocupa dos lineas, en la
    segunda) y los puntos siguen justo al final del nombre: son texto que sale de un hueco de ancho

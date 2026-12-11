@@ -166,6 +166,7 @@ export interface TicketOrder {
     name: string;
     quantity: number;
     priceCents: number;
+    offerName?: string | null;
     options?: { groupName?: string; name: string; isDefault: boolean; priceDeltaCents?: number }[];
   }[];
   redemption?: { name: string; amountCents: number } | null;
@@ -222,6 +223,7 @@ export function useTicketPrinter() {
         const label = `${op.groupName ? `${op.groupName}: ` : ""}${op.name}${op.priceDeltaCents ? ` (+${money(op.priceDeltaCents)} c/u)` : ""}`;
         for (const l of wrap(label, COLS - 4)) p.line(`    ${l}`);
       }
+      if (it.offerName) for (const l of wrap(`Oferta: ${it.offerName}`, COLS - 4)) p.line(`    ${l}`);
     }
     if (order.packagingCents) {
       gross += order.packagingCents;

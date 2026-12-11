@@ -229,6 +229,8 @@ export const ORDER_FIELDS = `
     menuItemId
     name
     priceCents
+    regularPriceCents
+    offerName
     quantity
     isCombo
     options {

@@ -150,7 +150,7 @@ import EmptyState from "~/components/EmptyState.vue";
 import { ChevronLeft, Clock, ShoppingBag } from "lucide-vue-next";
 import { gql } from "graphql-tag";
 import { orderLinesInput, useCart } from "~/composables/useCart";
-import { MENU_QUERY, missingModifiers, type MenuCategory } from "~/composables/useMenu";
+import { MENU_QUERY, missingModifiers, useMenuPrices, type MenuCategory } from "~/composables/useMenu";
 import LineOptionsPicker from "~/components/LineOptionsPicker.vue";
 import { useAuth } from "~/composables/useAuth";
 import { useLightbox } from "~/composables/useLightbox";
@@ -174,7 +174,9 @@ const CREATE_ORDER = gql`
 const { lines, setQuantity, setOptions, totalCents, clear } = useCart();
 
 // Personalizaciones de cada producto (p. ej. Leche): mismo query que la carta, sale de la cache.
-const { result: menuResult } = useQuery<{ menu: MenuCategory[] }>(MENU_QUERY);
+const { result: menuResult, refetch: refetchMenu } = useQuery<{ menu: MenuCategory[]; menuPricesChangeAt: string | null }>(MENU_QUERY);
+// Ofertas por franja: el carrito va a los precios de cada momento (la API cobra los de entonces).
+useMenuPrices(menuResult, refetchMenu, lines);
 const itemsById = computed(() => new Map((menuResult.value?.menu ?? []).flatMap((c) => c.items).map((i) => [i.id, i])));
 function modifiersOf(menuItemId: string) {
   return itemsById.value.get(menuItemId)?.modifiers ?? [];

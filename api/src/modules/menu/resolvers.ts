@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 import { MenuCategory, MenuItem, ModifierGroup, ModifierGroupDoc } from "./model";
 import { removeImageIfUnused } from "../uploads/cleanup";
 import { cleanComboSlots, ComboSlotInput, deleteComboGroups, effectiveModifiers, saveCombo } from "./combo";
+import { optionChanges, recordPriceChanges } from "../pricing/history";
 
 const MAX_PRICE_DELTA_CENTS = 1_000_000;
 
@@ -183,12 +184,16 @@ export const menuResolvers = {
       return category;
     },
     createMenuItem: async (_: unknown, args: { input: any }, ctx: GraphQLContext) => {
-      requireStaff(ctx, ["gestion"]);
+      const staff = requireStaff(ctx, ["gestion"]);
       const { comboItems, ...input } = args.input;
       const slots = comboItems ? await cleanComboSlots(comboItems as ComboSlotInput[]) : undefined;
       if (input.onlyInCombos && slots?.length) throw new Error(ONLY_IN_COMBOS_COMBO_ERROR);
       const data = await menuItemData(input);
       const item = await MenuItem.create({ ...data, realPhoto: realPhotoAfter(data.imageUrl) });
+      await recordPriceChanges(
+        [{ menuItemId: item._id, name: item.name, fromCents: null, toCents: item.priceCents }],
+        { source: "carta", staffId: staff.id }
+      );
       return slots?.length ? saveCombo(item._id, slots) : item;
     },
     updateMenuItem: async (
@@ -196,7 +201,7 @@ export const menuResolvers = {
       args: { id: string; input: any },
       ctx: GraphQLContext
     ) => {
-      requireStaff(ctx, ["gestion"]);
+      const staff = requireStaff(ctx, ["gestion"]);
       // Los huecos del combo se guardan aparte (saveCombo rehace sus grupos); omitidos, no cambian.
       const { comboItems, ...input } = args.input;
       const slots = comboItems ? await cleanComboSlots(comboItems as ComboSlotInput[], args.id) : undefined;
@@ -204,9 +209,13 @@ export const menuResolvers = {
         const current = slots ?? (await MenuItem.findById(args.id).select("comboItems").lean())?.comboItems ?? [];
         if (current.length) throw new Error(ONLY_IN_COMBOS_COMBO_ERROR);
       }
-      const previous = await MenuItem.findByIdAndUpdate(args.id, await menuItemData(input)).select("imageUrl").lean();
+      const previous = await MenuItem.findByIdAndUpdate(args.id, await menuItemData(input)).select("imageUrl priceCents").lean();
       if (!previous) throw new Error("Producto no encontrado");
       const item = await saveCombo(previous._id, slots);
+      await recordPriceChanges(
+        [{ menuItemId: item._id, name: item.name, fromCents: previous.priceCents, toCents: item.priceCents }],
+        { source: "carta", staffId: staff.id }
+      );
       // Imagen reemplazada o quitada: fuera el archivo si ya no lo usa nadie. La misma imagen
       // conserva lo que fuera (IA o real).
       if (previous.imageUrl !== item.imageUrl) {
@@ -238,15 +247,21 @@ export const menuResolvers = {
       return item;
     },
     createModifierGroup: async (_: unknown, args: { input: ModifierGroupInput }, ctx: GraphQLContext) => {
-      requireStaff(ctx, ["gestion"]);
-      return ModifierGroup.create(modifierGroupData(args.input));
+      const staff = requireStaff(ctx, ["gestion"]);
+      const group = await ModifierGroup.create(modifierGroupData(args.input));
+      await recordPriceChanges(optionChanges(group._id, group.name, [], group.options), { source: "carta", staffId: staff.id });
+      return group;
     },
     updateModifierGroup: async (_: unknown, args: { id: string; input: ModifierGroupInput }, ctx: GraphQLContext) => {
-      requireStaff(ctx, ["gestion"]);
+      const staff = requireStaff(ctx, ["gestion"]);
       const existing = await ModifierGroup.findById(args.id).lean();
       if (!existing || existing.comboOf) throw new Error("Personalizacion no encontrada");
       const data = modifierGroupData(args.input, existing);
       const updated = await ModifierGroup.findByIdAndUpdate(args.id, data, { new: true });
+      await recordPriceChanges(optionChanges(existing._id, data.name, existing.options, data.options), {
+        source: "carta",
+        staffId: staff.id,
+      });
       // Una opcion eliminada que era la de por defecto de algun producto deja ese producto sin
       // defecto. Si el grupo es obligatorio, la carta pide elegirla al pedir y al editar el producto.
       const kept = new Set(data.options.map((o) => o._id.toString()));

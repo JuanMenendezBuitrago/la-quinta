@@ -27,6 +27,8 @@ export const STAFF_SECTIONS = [
   // Precios de otras cafeterias frente a los nuestros (menus leidos con Claude).
   { id: "competencia", label: "Competencia", group: "local", roles: ["gestion"] },
   { id: "carta", label: "Carta", group: "web", roles: ["gestion"] },
+  // Subidas de precios programadas, tarifas guardadas ("Precios 2026") e historial de cada precio.
+  { id: "precios", label: "Precios", group: "web", roles: ["gestion"] },
   // Fotos de clientes de lo que pidieron y del personal: se moderan antes de salir en la carta.
   { id: "fotos", label: "Fotos de productos", group: "web", roles: ["gestion"] },
   { id: "cafe", label: "Café en grano", group: "web", roles: ["gestion"] },

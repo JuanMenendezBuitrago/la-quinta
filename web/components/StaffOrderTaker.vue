@@ -120,7 +120,10 @@
             <span v-else-if="item.modifiers?.length" class="tile-mods">{{ modifierNames(item) }}</span>
           </span>
           <span class="tile-foot">
-            <span class="tile-price">{{ formatPrice(item.priceCents) }}</span>
+            <span v-if="item.offerPriceCents != null" class="tile-price on-offer" :title="item.offerName ?? undefined">
+              <s>{{ formatPrice(item.priceCents) }}</s> {{ formatPrice(item.offerPriceCents) }}
+            </span>
+            <span v-else class="tile-price">{{ formatPrice(item.priceCents) }}</span>
             <!-- Aun con la foto generada con IA (o sin foto): se puede subir una real en «Mis fotos» -->
             <span
               v-if="!item.hasRealPhoto"
@@ -322,7 +325,7 @@ import { useTicketPrinter } from "~/composables/useTicketPrinter";
 import EmptyState from "~/components/EmptyState.vue";
 import { gql } from "graphql-tag";
 import { cartLineKey, orderLinesInput, useCart, type CartLine } from "~/composables/useCart";
-import { MENU_QUERY, comboSummary, defaultCartOptions, missingModifiers, type MenuCategory, type MenuItem } from "~/composables/useMenu";
+import { MENU_QUERY, comboSummary, defaultCartOptions, missingModifiers, priceNow, useMenuPrices, type MenuCategory, type MenuItem } from "~/composables/useMenu";
 import CashChangeDialog from "~/components/CashChangeDialog.vue";
 import StaffActingPicker from "~/components/StaffActingPicker.vue";
 import DiscountDialog from "~/components/DiscountDialog.vue";
@@ -374,7 +377,7 @@ const CREATE_STAFF_ORDER = gql`
   }
 `;
 
-const { result, loading, error } = useQuery<{ menu: MenuCategory[] }>(MENU_QUERY);
+const { result, loading, error, refetch: refetchMenu } = useQuery<{ menu: MenuCategory[]; menuPricesChangeAt: string | null }>(MENU_QUERY);
 // Sin las categorias vacias (p. ej. "Combos" mientras no haya ninguno disponible).
 const menu = computed(() => (result.value?.menu ?? []).filter((c) => c.items.length));
 
@@ -390,6 +393,9 @@ onBeforeUnmount(() => {
 const { lines, add, setQuantity, setOptions, clear, cartCount, totalCents } = useCart(
   editing ? "staff-edit-lines" : "staff-ticket-lines"
 );
+// Ofertas por franja: precios al dia en las tarjetas y en el ticket. Al modificar un pedido, el
+// ticket no se toca: sus lineas conservan el precio con que se pidieron.
+useMenuPrices(result, refetchMenu, lines, () => !!editing);
 
 const search = ref("");
 const searchOpen = ref(false);
@@ -477,7 +483,7 @@ function quantityOf(menuItemId: string) {
   return lines.value.filter((l) => l.menuItemId === menuItemId).reduce((sum, l) => sum + l.quantity, 0);
 }
 function addItem(item: MenuItem) {
-  add({ id: item.id, name: item.name, priceCents: item.priceCents }, defaultCartOptions(item));
+  add({ id: item.id, name: item.name, priceCents: priceNow(item) }, defaultCartOptions(item));
 }
 // El "−" de la tarjeta quita primero de la linea sin personalizar; si no la hay, de la ultima.
 function removeOne(menuItemId: string) {
@@ -896,6 +902,8 @@ input {
 /* Con unidades, el "−" ocupa la esquina inferior derecha: que no tape las personalizaciones */
 .tile.selected .tile-mods { padding-right: 30px; }
 .tile-price { font-size: 12.5px; color: var(--text-muted); }
+.tile-price.on-offer { color: var(--accent); font-weight: 700; }
+.tile-price.on-offer s { color: var(--text-muted); font-weight: 400; }
 .tile.combo .tile-add { background: var(--accent-soft); border-color: var(--accent); }
 .tile-combo-badge {
   align-self: flex-start;

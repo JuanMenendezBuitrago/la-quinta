@@ -14,7 +14,7 @@
         <span v-else class="favorite-thumb favorite-thumb--empty" aria-hidden="true" />
         <div class="favorite-info">
           <span class="favorite-name">{{ item.name }}</span>
-          <span class="favorite-price price">{{ item.sizes ? "desde " : "" }}{{ formatPrice(item.priceCents) }}</span>
+          <span class="favorite-price price">{{ item.sizes ? "desde " : "" }}{{ formatPrice(priceNow(item)) }}</span>
         </div>
         <!-- Un cafe con varios tamaños se añade desde la carta, donde se elige el tamaño -->
         <button
@@ -47,7 +47,7 @@ import { Heart } from "lucide-vue-next";
 import { useCart } from "~/composables/useCart";
 import { useFavorites } from "~/composables/useFavorites";
 import { useImageUrl } from "~/composables/useImageUrl";
-import { MENU_QUERY, defaultCartOptions, menuEntries, type MenuCategory, type MenuEntry } from "~/composables/useMenu";
+import { MENU_QUERY, defaultCartOptions, menuEntries, priceNow, type MenuCategory, type MenuEntry } from "~/composables/useMenu";
 import { useCustomerOrdering } from "~/composables/useSiteSettings";
 
 // La carta publica solo trae lo que esta a la venta: un favorito agotado o retirado no sale aqui.
@@ -68,7 +68,7 @@ function formatPrice(priceCents: number) {
 const addedId = ref<string | null>(null);
 let addedTimeout: ReturnType<typeof setTimeout> | null = null;
 function addToCart(item: MenuEntry) {
-  add({ id: item.id, name: item.name, priceCents: item.priceCents, imageUrl: resolveImageUrl(item.imageUrl) }, defaultCartOptions(item));
+  add({ id: item.id, name: item.name, priceCents: priceNow(item), imageUrl: resolveImageUrl(item.imageUrl) }, defaultCartOptions(item));
   addedId.value = item.id;
   if (addedTimeout) clearTimeout(addedTimeout);
   addedTimeout = setTimeout(() => (addedId.value = null), 1500);

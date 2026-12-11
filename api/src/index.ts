@@ -24,6 +24,8 @@ import { fixNegativeStock } from "./modules/inventory/stock";
 import { backfillRealPhotos } from "./modules/menu/model";
 import { PHOTO_DIR, uploadsRouter, UPLOAD_DIR } from "./modules/uploads/router";
 import { markInterruptedVideos } from "./modules/photos/video";
+import { ensureInitialPriceList } from "./modules/pricing/history";
+import { startPriceListScheduler } from "./modules/pricing/apply";
 
 async function main() {
   await connectMongo();
@@ -37,8 +39,10 @@ async function main() {
   await ensureCoffeeProcesses();
   await fixNegativeStock();
   await backfillRealPhotos();
+  await ensureInitialPriceList();
   await markInterruptedVideos(PHOTO_DIR);
   registerLoyaltyListeners();
+  startPriceListScheduler();
   registerInventoryListeners();
   await registerSheetsListeners();
 

@@ -4,6 +4,33 @@
       <HeroCarousel />
     </header>
 
+    <div
+      v-for="offer in bannerOffers"
+      :key="offer.name"
+      class="offer-banner"
+      :class="{ upcoming: !offer.runningNow }"
+      role="status"
+    >
+      <BadgePercent v-if="offer.runningNow" class="offer-banner-icon" :size="20" :stroke-width="2" aria-hidden="true" />
+      <Clock v-else class="offer-banner-icon" :size="20" :stroke-width="2" aria-hidden="true" />
+      <p class="offer-banner-text">
+        <template v-if="offer.runningNow">
+          <strong>¡Oferta en marcha! {{ offer.name }}</strong>
+          <span>
+            {{ offer.count }} {{ offer.count === 1 ? "producto rebajado" : "productos rebajados" }}<template v-if="offer.endsAt">
+              hasta las {{ formatTime(offer.endsAt) }}</template>.
+          </span>
+        </template>
+        <template v-else>
+          <strong>Oferta: {{ offer.name }}</strong>
+          <span>{{ offerSchedule(offer) }}. {{ nextStartLabel(offer) }}.</span>
+        </template>
+      </p>
+      <button v-if="offer.runningNow && offer.categoryId" type="button" class="offer-banner-btn" @click="selectCategory(offer.categoryId)">
+        Ver
+      </button>
+    </div>
+
     <p v-if="loading" class="muted">Cargando la carta…</p>
     <p v-else-if="error" class="muted">No se pudo cargar la carta. ¿Está la API en marcha?</p>
 
@@ -39,7 +66,11 @@
           <div class="item-info">
             <h3 class="item-name">{{ item.name }}</h3>
             <p v-if="!showPhotos && item.description" class="item-desc">{{ item.description }}</p>
-            <span class="item-price price">{{ item.sizes ? "desde " : "" }}{{ formatPrice(item.priceCents) }}</span>
+            <span v-if="item.offerPriceCents != null" class="item-price price on-offer">
+              <s class="was">{{ formatPrice(item.priceCents) }}</s> {{ formatPrice(item.offerPriceCents) }}
+              <span class="offer-tag">{{ item.offerName }}</span>
+            </span>
+            <span v-else class="item-price price">{{ item.sizes ? "desde " : "" }}{{ formatPrice(item.priceCents) }}</span>
           </div>
           <button
             v-if="canOrder"
@@ -84,19 +115,33 @@
 </template>
 
 <script setup lang="ts">
-import { Heart, Plus } from "lucide-vue-next";
+import { BadgePercent, Clock, Heart, Plus } from "lucide-vue-next";
+import { useStoreTime } from "~/composables/useStoreTime";
 import { useAuth } from "~/composables/useAuth";
 import { useFavorites } from "~/composables/useFavorites";
 import { useCart } from "~/composables/useCart";
 import { useCustomerOrdering, useMenuPhotosEnabled } from "~/composables/useSiteSettings";
-import { MENU_QUERY, defaultCartOptions, menuEntries, type MenuCategory, type MenuEntry } from "~/composables/useMenu";
+import {
+  MENU_QUERY,
+  defaultCartOptions,
+  menuEntries,
+  priceNow,
+  useMenuPrices,
+  type MenuCategory,
+  type MenuEntry,
+  type MenuOffer,
+} from "~/composables/useMenu";
 import { useLightbox } from "~/composables/useLightbox";
 import { useImageUrl } from "~/composables/useImageUrl";
 import ImageLightbox from "~/components/ImageLightbox.vue";
 
-const { result, loading, error } = useQuery<{ menu: MenuCategory[] }>(MENU_QUERY);
+const { result, loading, error, refetch } = useQuery<{ menu: MenuCategory[]; menuPricesChangeAt: string | null; menuOffers: MenuOffer[] }>(
+  MENU_QUERY
+);
 const menu = computed(() => result.value?.menu ?? []);
-const { add, cartCount, totalCents } = useCart();
+const { add, cartCount, totalCents, lines: cartLines } = useCart();
+// Ofertas por franja: la carta y el carrito cambian de precio solos al empezar o acabar una.
+useMenuPrices(result, refetch, cartLines);
 const canOrder = useCustomerOrdering();
 // Desactivadas en la configuracion: sin fotos (ni vista ampliada), y la descripcion en su lugar.
 const showPhotos = useMenuPhotosEnabled();
@@ -117,6 +162,58 @@ const sections = computed(() => {
   const favorites = mounted.value ? categories.flatMap((c) => c.entries.filter((e) => isFavorite(e))) : [];
   return favorites.length ? [{ id: FAVORITES_ID, name: "Favoritos", entries: favorites }, ...categories] : categories;
 });
+
+// Banners de ofertas: las que estan en marcha y las que empiezan en los proximos 7 dias (la carta
+// se vuelve a pedir sola cuando una empieza o acaba). De las que estan en marcha, cuantos productos
+// rebajan y la primera categoria con uno, para el boton "Ver"; si no rebajan nada, no salen.
+const { formatTime, toStoreInput } = useStoreTime();
+const bannerOffers = computed(() => {
+  const rebajas = new Map<string, { count: number; categoryId: string | null }>();
+  for (const category of menu.value) {
+    for (const item of category.items) {
+      if (item.offerPriceCents == null || !item.offerName) continue;
+      const r = rebajas.get(item.offerName) ?? { count: 0, categoryId: null };
+      r.count++;
+      // La categoria solo si sale en la carta (sin las vacias, como "Combos" sin combos disponibles).
+      if (!r.categoryId && sections.value.some((s) => s.id === category.id)) r.categoryId = category.id;
+      rebajas.set(item.offerName, r);
+    }
+  }
+  return (result.value?.menuOffers ?? [])
+    .map((o) => ({ ...o, count: rebajas.get(o.name)?.count ?? 0, categoryId: rebajas.get(o.name)?.categoryId ?? null }))
+    .filter((o) => !o.runningNow || o.count > 0);
+});
+
+const DAY_NAMES = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+const joinEs = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} y ${parts.at(-1)}` : parts[0] ?? "");
+/** "Todos los días de 08:00 a 11:00", "De lunes a viernes de …", "Los sábados y domingos de …", "hasta el 31 dic". */
+function offerSchedule(o: MenuOffer) {
+  const days = [...o.weekdays].sort();
+  const key = days.join("");
+  const daysText =
+    key === "1234567"
+      ? "Todos los días"
+      : key === "12345"
+        ? "De lunes a viernes"
+        : `Los ${joinEs(days.map((d) => (d === 6 ? "sábados" : d === 7 ? "domingos" : DAY_NAMES[d - 1])))}`;
+  const until = o.endDate ? `, hasta el ${formatDay(o.endDate)}` : "";
+  return `${daysText} de ${o.from} a ${o.to}${until}`;
+}
+function formatDay(date: string) {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString("es-ES", { timeZone: "UTC", day: "numeric", month: "long" });
+}
+/** "Empieza hoy a las 08:00", "mañana a las 08:00", "el sábado a las 08:00" (hora de la tienda). */
+function nextStartLabel(o: MenuOffer) {
+  if (!o.nextStartAt) return "";
+  const start = toStoreInput(new Date(o.nextStartAt));
+  const today = toStoreInput(new Date()).slice(0, 10);
+  const toDay = (s: string) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10));
+  const days = Math.round((toDay(start) - toDay(today)) / 86_400_000);
+  const weekday = new Date(toDay(start)).getUTCDay(); // 0 = domingo
+  const when = days === 0 ? "hoy" : days === 1 ? "mañana" : days < 7 ? `el ${DAY_NAMES[(weekday + 6) % 7]}` : `el ${formatDay(start.slice(0, 10))}`;
+  return `Empieza ${when} a las ${start.slice(11, 16)}`;
+}
 
 const activeCategoryId = ref<string | null>(null);
 // En el SSR los watch no vuelven a correr cuando llega la carta, asi que activeCategoryId sigue a
@@ -246,7 +343,7 @@ function onAdd(item: MenuEntry) {
   if (item.sizes && item.imageUrl && showPhotos.value) return openProduct(item);
   const target = item.sizes ? { ...item, id: item.sizes[0].menuItemId, name: item.sizes[0].name } : item;
   add(
-    { id: target.id, name: target.name, priceCents: target.priceCents, imageUrl: resolveImageUrl(item.imageUrl) },
+    { id: target.id, name: target.name, priceCents: item.sizes ? target.priceCents : priceNow(target), imageUrl: resolveImageUrl(item.imageUrl) },
     defaultCartOptions(target)
   );
 }
@@ -262,6 +359,36 @@ function openProduct(item: any) {
 .page-menu { padding-bottom: 24px; }
 
 .menu-hero { margin-bottom: 4px; }
+
+.offer-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--on-accent-soft);
+}
+.offer-banner.upcoming { border-color: var(--border-strong); background: var(--surface); color: var(--text); }
+.offer-banner.upcoming .offer-banner-icon { color: var(--accent); }
+.offer-banner-icon { flex: none; }
+.offer-banner-text { flex: 1; min-width: 0; margin: 0; font-size: 13.5px; line-height: 1.35; }
+.offer-banner-text strong { display: block; }
+.offer-banner-btn {
+  flex: none;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.offer-banner-btn:hover { background: var(--accent-strong); }
 
 .category-pills {
   position: sticky;
@@ -364,6 +491,17 @@ function openProduct(item: any) {
   overflow: hidden;
 }
 .item-price { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.item-price.on-offer { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; white-space: normal; }
+.item-price .was { font-weight: 400; opacity: 0.65; }
+.offer-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--on-accent-soft);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
 .item:not(:has(.item-image)) .item-price { color: var(--accent); }
 
 /* Corazon de favorito, arriba a la izquierda (el + de añadir va a la derecha) */

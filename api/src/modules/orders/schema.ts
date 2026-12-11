@@ -22,6 +22,10 @@ export const ordersTypeDefs = /* GraphQL */ `
     name: String!
     """Precio por unidad, con los suplementos de las opciones incluidos."""
     priceCents: Int!
+    """Con oferta por franja: el precio por unidad sin ella."""
+    regularPriceCents: Int
+    """Oferta con la que se pidio la linea ("Precios 2026 por la mañana")."""
+    offerName: String
     quantity: Int!
     """Personalizaciones elegidas (p. ej. Leche: Avena), incluidas las de por defecto."""
     options: [OrderLineOption!]!

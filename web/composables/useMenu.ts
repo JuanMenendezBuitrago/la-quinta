@@ -1,5 +1,6 @@
 import { gql } from "graphql-tag";
-import type { CartLineOption } from "./useCart";
+import type { Ref } from "vue";
+import type { CartLine, CartLineOption } from "./useCart";
 
 // Compartida por la carta publica y "Tomar pedido" del panel de personal: los dos muestran
 // exactamente los mismos productos (lo oculto o agotado lo esta en ambos sitios).
@@ -13,6 +14,9 @@ export const MENU_QUERY = gql`
         name
         description
         priceCents
+        offerPriceCents
+        offerName
+        offerEndsAt
         allergens
         imageUrl
         hasRealPhoto
@@ -56,8 +60,33 @@ export const MENU_QUERY = gql`
         }
       }
     }
+    menuPricesChangeAt
+    menuOffers {
+      name
+      runningNow
+      endsAt
+      nextStartAt
+      weekdays
+      from
+      to
+      startDate
+      endDate
+    }
   }
 `;
+
+/** Oferta anunciada en la carta: en marcha o con proximo inicio en los proximos 7 dias. */
+export interface MenuOffer {
+  name: string;
+  runningNow: boolean;
+  endsAt: string | null;
+  nextStartAt: string | null;
+  weekdays: number[];
+  from: string;
+  to: string;
+  startDate: string | null;
+  endDate: string | null;
+}
 
 export interface ModifierOption {
   id: string;
@@ -80,6 +109,10 @@ export interface MenuItem {
   name: string;
   description: string | null;
   priceCents: number;
+  /** Precio base con la oferta por franja en marcha (null: sin oferta). Los suplementos no cambian. */
+  offerPriceCents: number | null;
+  offerName: string | null;
+  offerEndsAt: string | null;
   allergens: string[];
   imageUrl: string | null;
   /** Tiene una foto de verdad (no una de las generadas con IA, ni ninguna). */
@@ -240,7 +273,7 @@ export function menuEntries(items: MenuItem[]): MenuEntry[] {
         menuItemId: i.id,
         name: i.name,
         label: i.name.startsWith(prefix) ? i.name.slice(prefix.length) : i.name,
-        priceCents: i.priceCents,
+        priceCents: priceNow(i),
       }))
       .sort((a, b) => a.priceCents - b.priceCents);
     const presentations = `Presentaciones: ${sizes.map((s) => `${s.label} (${formatCop(s.priceCents)})`).join(", ")}.`;
@@ -249,6 +282,9 @@ export function menuEntries(items: MenuItem[]): MenuEntry[] {
       id: `coffee:${coffee.id}`,
       name: `Café ${coffee.name}`,
       priceCents: sizes[0].priceCents,
+      offerPriceCents: null,
+      offerName: null,
+      offerEndsAt: null,
       description: coffee.description ? `${presentations} ${coffee.description}` : presentations,
       imageUrl: group.find((i) => i.imageUrl)?.imageUrl ?? null,
       hasRealPhoto: group.some((i) => i.hasRealPhoto),
@@ -257,4 +293,54 @@ export function menuEntries(items: MenuItem[]): MenuEntry[] {
     });
   }
   return entries;
+}
+
+/** Precio base de un producto ahora: el de la oferta en marcha o, si no hay, el normal. */
+export function priceNow(item: { priceCents: number; offerPriceCents?: number | null }) {
+  return item.offerPriceCents ?? item.priceCents;
+}
+
+/**
+ * Ofertas por franja en una pantalla con la carta: vuelve a pedirla cuando empieza o acaba una
+ * oferta (menuPricesChangeAt) y, si se da `lines`, pone el carrito a los precios de ese momento
+ * (`skip`: no tocarlo, p. ej. al modificar un pedido, que conserva los precios de sus lineas).
+ */
+export function useMenuPrices(
+  result: Ref<{ menu: MenuCategory[]; menuPricesChangeAt?: string | null } | undefined>,
+  refetch: () => unknown,
+  lines?: Ref<CartLine[]>,
+  skip?: () => boolean
+) {
+  if (!import.meta.client) return;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  watch(
+    () => result.value?.menuPricesChangeAt,
+    (at) => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      if (!at) return;
+      // Un segundo de margen para pedirla ya con la oferta empezada o acabada. setTimeout no admite
+      // mas de ~24 dias; para entonces la pagina se habra recargado.
+      const wait = Math.min(Math.max(new Date(at).getTime() - Date.now() + 1000, 1000), 2_000_000_000);
+      timer = setTimeout(() => refetch(), wait);
+    },
+    { immediate: true }
+  );
+  onBeforeUnmount(() => timer && clearTimeout(timer));
+
+  if (!lines) return;
+  watch(
+    () => result.value?.menu,
+    (menu) => {
+      if (!menu || skip?.()) return;
+      const byId = new Map(menu.flatMap((c) => c.items).map((i) => [i.id, i]));
+      for (const line of lines.value) {
+        const item = byId.get(line.menuItemId);
+        if (!item || priceNow(item) === line.basePriceCents) continue;
+        line.basePriceCents = priceNow(item);
+        line.priceCents = line.basePriceCents + line.options.reduce((sum, o) => sum + o.priceDeltaCents, 0);
+      }
+    },
+    { immediate: true }
+  );
 }

@@ -142,6 +142,7 @@ import {
   Users,
   Camera,
   Scale,
+  Tags,
 } from "lucide-vue-next";
 import type { Component } from "vue";
 import { useStaffAuth } from "~/composables/useAuth";
@@ -178,6 +179,7 @@ const ENTRY_ICONS: Record<Entry["id"], Component> = {
   personal: IdCard,
   competencia: Scale,
   carta: BookOpen,
+  precios: Tags,
   fotos: Camera,
   "mis-fotos": Camera,
   cafe: Coffee,

@@ -1,5 +1,6 @@
 import { MenuItem, MenuItemDoc, ModifierGroup, ModifierGroupDoc } from "../menu/model";
 import { comboComponents, EffectiveModifier, effectiveModifiers } from "../menu/combo";
+import { bestOffer } from "../pricing/effective";
 import { generateOrderCode, isDuplicateCodeError, Order, OrderDoc, OrderLineDoc, OrderLineOptionDoc, OrderStatus, OrderStatusChangeDoc } from "./model";
 
 const MAX_CODE_ATTEMPTS = 5;
@@ -98,6 +99,7 @@ export async function buildOrderLines(items: OrderLineRequest[], keep: OrderLine
   const groupIds = [...modifiersById.values()].flatMap((mods) => mods.map((x) => x.groupId));
   const groups = groupIds.length ? await ModifierGroup.find({ _id: { $in: groupIds } }).lean() : [];
 
+  const now = new Date();
   const lines = await Promise.all(items.map(async (line) => {
     const same = kept.get(lineKey(line.menuItemId, line.optionIds ?? []));
     if (same) {
@@ -105,6 +107,7 @@ export async function buildOrderLines(items: OrderLineRequest[], keep: OrderLine
         menuItemId: same.menuItemId,
         name: same.name,
         priceCents: same.priceCents,
+        ...(same.offerName ? { regularPriceCents: same.regularPriceCents, offerName: same.offerName } : {}),
         quantity: line.quantity,
         options: same.options ?? [],
         components: same.components?.length ? same.components : undefined,
@@ -115,9 +118,21 @@ export async function buildOrderLines(items: OrderLineRequest[], keep: OrderLine
     if (!item.available) throw new Error(`"${item.name}" no esta disponible ahora`);
     if (item.onlyInCombos) throw new Error(`"${item.name}" solo se vende dentro de un combo`);
     const options = resolveOptions(item, modifiersById.get(line.menuItemId) ?? [], groups, line.optionIds ?? []);
-    const priceCents = item.priceCents + options.reduce((sum, o) => sum + o.priceDeltaCents, 0);
+    // Oferta por franja en marcha: rebaja el precio base (los suplementos van a su precio). Se
+    // guarda el precio normal y el nombre de la oferta para el ticket y las cuentas.
+    const supplements = options.reduce((sum, o) => sum + o.priceDeltaCents, 0);
+    const offer = await bestOffer(item, now);
+    const priceCents = (offer?.priceCents ?? item.priceCents) + supplements;
     const components = await comboComponents(item, options.map((o) => o.optionId.toString()), groups);
-    return { menuItemId: item._id, name: item.name, priceCents, quantity: line.quantity, options, components: components.length ? components : undefined };
+    return {
+      menuItemId: item._id,
+      name: item.name,
+      priceCents,
+      ...(offer ? { regularPriceCents: item.priceCents + supplements, offerName: offer.name } : {}),
+      quantity: line.quantity,
+      options,
+      components: components.length ? components : undefined,
+    };
   }));
   const totalCents = lines.reduce((sum, l) => sum + l.priceCents * l.quantity, 0);
   return { lines, totalCents };

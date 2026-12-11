@@ -149,7 +149,10 @@
         </label>
 
         <label class="field">
-          <span class="muted">Precio (COP)</span>
+          <span class="muted price-label">
+            Precio (COP)
+            <NuxtLink v-if="form.id" class="history-link" :to="{ path: '/staff', query: { s: 'precios', producto: form.id } }">Historial de precios</NuxtLink>
+          </span>
           <input v-model.number="form.priceCents" type="number" min="0" step="100" required />
           <!-- Coste de materia prima (receta x precio de los insumos), para decidir el precio -->
           <span v-if="editCost?.hasRecipe && editCost.costCents != null" class="muted price-cost">
@@ -1102,6 +1105,8 @@ function formatPrice(priceCents: number) {
 .item-row { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
 .item-row.unavailable { opacity: 0.55; }
 .item-row.editing { border-color: var(--accent); opacity: 1; }
+.price-label { display: flex; justify-content: space-between; gap: 8px; }
+.history-link { font-size: 13px; color: var(--accent); }
 .item-info { flex: 1; min-width: 0; }
 .item-modifiers { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
 .modifier-chip { padding: 2px 8px; border: 1px solid var(--field-border); border-radius: 999px; font-size: 12.5px; }
