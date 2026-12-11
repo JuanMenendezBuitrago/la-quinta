@@ -124,13 +124,16 @@
             </label>
             <label class="field">
               <span class="field-label">Producto de la recompensa</span>
-              <select v-model="form.rewardMenuItemId" class="reward-select">
-                <option value="">Cualquier producto (lo elige la barra)</option>
-                <optgroup v-for="cat in menuCategories.filter((c) => c.items.length)" :key="cat.id" :label="cat.name">
-                  <option v-for="item in cat.items" :key="item.id" :value="item.id">{{ item.name }}</option>
-                </optgroup>
-              </select>
-              <span class="muted">Lo que se lleva gratis al completar la tarjeta; se le enseña al cliente en su cuenta. Con un producto elegido, el canje solo se puede aplicar a ese producto del pedido.</span>
+              <input v-model="form.rewardText" class="reward-input" type="text" maxlength="60" list="reward-products" placeholder="un producto" />
+              <datalist id="reward-products">
+                <option v-for="item in menuItems" :key="item.id" :value="item.name" />
+              </datalist>
+              <span class="muted">
+                Lo que se lleva gratis al completar la tarjeta; se le enseña al cliente en su cuenta.
+                <template v-if="rewardMatch">Es un producto de la carta: el canje solo se puede aplicar a ese producto del pedido.</template>
+                <template v-else-if="form.rewardText.trim()">Se lee tal cual («¡Tienes {{ form.rewardText.trim() }} gratis!») y el canje vale para cualquier producto que elija la barra.</template>
+                <template v-else>Vacío: «un producto», el que elija la barra. Elige un producto de la lista para que el canje solo valga para ese, o escribe lo que quieras («un café a elegir»).</template>
+              </span>
             </label>
           </template>
 
@@ -382,6 +385,12 @@ const { result: menuResult } = useQuery<{ menu: { id: string; name: string; item
   gql`query StampsMenuCategories { menu { id name items(includeUnavailable: true) { id name } } }`
 );
 const menuCategories = computed(() => menuResult.value?.menu ?? []);
+const menuItems = computed(() => menuCategories.value.flatMap((c) => c.items));
+// Recompensa: si el texto es el nombre de un producto de la carta, queda vinculada a ese producto.
+const rewardMatch = computed(() => {
+  const text = form.rewardText.trim().toLocaleLowerCase("es");
+  return text ? (menuItems.value.find((i) => i.name.trim().toLocaleLowerCase("es") === text) ?? null) : null;
+});
 const settings = computed(() => result.value?.siteSettings ?? null);
 const loadError = computed(() => (error.value ? "No se pudo cargar la configuración." : ""));
 
@@ -407,7 +416,7 @@ function emptyForm() {
     packagingFeeCents: 0 as number | "",
     ticketPrintingEnabled: false,
     rewardThresholdStamps: 10 as number | "",
-    rewardMenuItemId: "",
+    rewardText: "",
     maxPhotoStampsPerCard: "" as number | "",
     stampsMode: "PRODUCTO" as StampsMode,
     stampsPerOrder: 1 as number | "",
@@ -445,7 +454,7 @@ watch(
       packagingFeeCents: val.packagingFeeCents,
       ticketPrintingEnabled: val.ticketPrintingEnabled,
       rewardThresholdStamps: val.rewardThresholdStamps,
-      rewardMenuItemId: val.rewardMenuItemId ?? "",
+      rewardText: val.rewardMenuItemName ?? val.rewardText ?? "",
       maxPhotoStampsPerCard: val.maxPhotoStampsPerCard ?? "",
       stampsMode: val.stampsMode,
       stampsPerOrder: val.stampsPerOrder,
@@ -605,7 +614,8 @@ async function submit() {
         packagingFeeCents: Math.round(Number(form.packagingFeeCents) || 0),
         ticketPrintingEnabled: form.ticketPrintingEnabled,
         rewardThresholdStamps: Math.round(Number(form.rewardThresholdStamps) || 0),
-        rewardMenuItemId: form.rewardMenuItemId || null,
+        rewardMenuItemId: rewardMatch.value?.id ?? null,
+        rewardText: rewardMatch.value ? null : form.rewardText.trim() || null,
         maxPhotoStampsPerCard: form.maxPhotoStampsPerCard === "" ? null : Math.round(Number(form.maxPhotoStampsPerCard)),
         stampsMode: form.stampsMode,
         stampsPerOrder: Math.round(Number(form.stampsPerOrder) || 0),
@@ -692,7 +702,7 @@ fieldset.field legend { padding: 0; margin-bottom: 6px; }
 .stamps-mode input { width: auto; margin: 3px 0 0; flex-shrink: 0; accent-color: var(--accent-strong); }
 .stamps-mode-text { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
 .stamps-mode-text .muted { font-size: 13px; }
-select.reward-select { max-width: 24rem; }
+input.reward-input { max-width: 24rem; }
 .stamps-categories { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .stamps-category {
   position: relative;

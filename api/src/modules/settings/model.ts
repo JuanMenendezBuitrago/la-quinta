@@ -58,6 +58,9 @@ export interface SiteSettingsDoc {
   rewardThresholdStamps: number;
   // Producto de la carta que se lleva gratis al canjear. Sin el: cualquiera (lo elige la barra).
   rewardMenuItemId?: Types.ObjectId | null;
+  // Texto libre de la recompensa ("un café a elegir") cuando no es un producto de la carta.
+  // Solo se enseña: el canje vale para cualquier producto. null: "un producto".
+  rewardText?: string | null;
   // Sellos por foto publicada que puede sumar cada tarjeta. null: sin tope.
   maxPhotoStampsPerCard?: number | null;
   // Como se ganan (ver STAMPS_MODES). Solo cuenta el valor del modo elegido; los otros se guardan
@@ -100,6 +103,7 @@ const siteSettingsSchema = new Schema<SiteSettingsDoc>({
   ticketPrintingEnabled: { type: Boolean, default: false },
   rewardThresholdStamps: { type: Number, default: DEFAULT_REWARD_THRESHOLD_STAMPS, min: 1 },
   rewardMenuItemId: { type: Schema.Types.ObjectId, ref: "MenuItem", default: null },
+  rewardText: { type: String, default: null, trim: true, maxlength: 60 },
   maxPhotoStampsPerCard: { type: Number, default: null, min: 0 },
   stampsMode: { type: String, enum: STAMPS_MODES, default: DEFAULT_STAMPS_RULE.stampsMode },
   stampsPerOrder: { type: Number, default: DEFAULT_STAMPS_RULE.stampsPerOrder, min: 1 },

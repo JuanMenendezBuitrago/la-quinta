@@ -111,6 +111,7 @@ export const settingsResolvers = {
     rewardThresholdStamps: (doc: any) => doc.rewardThresholdStamps ?? DEFAULT_REWARD_THRESHOLD_STAMPS,
     rewardMenuItemId: async (doc: any) => (await rewardMenuItem(doc))?.id ?? null,
     rewardMenuItemName: async (doc: any) => (await rewardMenuItem(doc))?.name ?? null,
+    rewardText: (doc: any) => doc.rewardText ?? null,
     maxPhotoStampsPerCard: (doc: any) => doc.maxPhotoStampsPerCard ?? null,
     stampsMode: (doc: any) => doc.stampsMode ?? DEFAULT_STAMPS_RULE.stampsMode,
     stampsPerOrder: (doc: any) => doc.stampsPerOrder ?? DEFAULT_STAMPS_RULE.stampsPerOrder,
@@ -176,6 +177,12 @@ export const settingsResolvers = {
         else if (!Types.ObjectId.isValid(id) || !(await MenuItem.exists({ _id: id }))) {
           throw new Error("El producto de la recompensa ya no está en la carta: recarga la página");
         }
+      }
+      // Texto libre de la recompensa: vacio = null; con producto elegido no hace falta.
+      if (args.input.rewardText !== undefined) {
+        const text = ((args.input.rewardText as string | null) ?? "").trim().replace(/\s+/g, " ");
+        if (text.length > 60) throw new Error("El texto de la recompensa puede tener como mucho 60 caracteres");
+        args.input.rewardText = text && !args.input.rewardMenuItemId ? text : null;
       }
       // Modo por producto: al menos una categoria, y que existan en la carta.
       const categoryIds = args.input.stampsCategoryIds;

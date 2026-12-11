@@ -36,6 +36,7 @@ export const SITE_SETTINGS_QUERY = gql`
       rewardThresholdStamps
       rewardMenuItemId
       rewardMenuItemName
+      rewardText
       maxPhotoStampsPerCard
       stampsMode
       stampsPerOrder
@@ -80,6 +81,7 @@ export const UPDATE_SITE_SETTINGS = gql`
       rewardThresholdStamps
       rewardMenuItemId
       rewardMenuItemName
+      rewardText
       maxPhotoStampsPerCard
       stampsMode
       stampsPerOrder
@@ -138,6 +140,8 @@ export interface SiteSettings {
   /** Producto que se lleva gratis al canjear (el canje solo vale para el); null: cualquiera. */
   rewardMenuItemId: string | null;
   rewardMenuItemName: string | null;
+  /** Texto libre de la recompensa ("un café a elegir") cuando no es un producto; solo se enseña. */
+  rewardText: string | null;
   /** Sellos por foto publicada que puede sumar cada tarjeta; null: sin tope. */
   maxPhotoStampsPerCard: number | null;
   /** Como se ganan los sellos; de los tres valores siguientes solo cuenta el del modo elegido. */
@@ -257,10 +261,11 @@ export function useRewardProduct() {
   });
 }
 
-/** Lo que se lleva gratis, para los textos: "un Americano" o "un producto". */
+/** Lo que se lleva gratis, para los textos: "un Americano", el texto libre tal cual o "un producto". */
 export function useRewardLabel() {
+  const { result } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
   const reward = useRewardProduct();
-  return computed(() => (reward.value ? `un ${reward.value.name}` : "un producto"));
+  return computed(() => (reward.value ? `un ${reward.value.name}` : result.value?.siteSettings.rewardText || "un producto"));
 }
 
 /** Tope de sellos por foto de cada tarjeta, o null sin tope. Misma consulta, desde la cache. */

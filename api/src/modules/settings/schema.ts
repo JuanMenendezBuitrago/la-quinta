@@ -83,6 +83,9 @@ export const settingsTypeDefs = /* GraphQL */ `
     rewardMenuItemId: ID
     """Su nombre, para enseñarlo ("un Americano gratis"); null si es cualquiera."""
     rewardMenuItemName: String
+    """Texto libre de la recompensa, tal cual se lee ("un café a elegir"), cuando no es un
+    producto de la carta. Solo se enseña: el canje vale para cualquier producto."""
+    rewardText: String
     """Sellos por foto publicada que puede sumar cada tarjeta (0: las fotos no dan sellos). null: sin tope."""
     maxPhotoStampsPerCard: Int
     """Como se ganan los sellos; de los tres valores siguientes solo cuenta el del modo elegido."""
@@ -124,6 +127,8 @@ export const settingsTypeDefs = /* GraphQL */ `
     rewardThresholdStamps: Int
     """Vacio o null: cualquier producto."""
     rewardMenuItemId: ID
+    """Hasta 60 caracteres; vacio o null: "un producto". Se ignora si hay rewardMenuItemId."""
+    rewardText: String
     """Entre 0 y los sellos para canjear; null: sin tope."""
     maxPhotoStampsPerCard: Int
     stampsMode: StampsMode
