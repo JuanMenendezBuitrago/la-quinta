@@ -5,13 +5,8 @@
     </EmptyState>
     <ul v-else class="favorite-list">
       <li v-for="item in favorites" :key="item.id" class="favorite-row">
-        <img
-          v-if="item.imageUrl"
-          :src="resolveImageUrl(item.imageUrl) ?? undefined"
-          alt=""
-          class="favorite-thumb"
-        />
-        <span v-else class="favorite-thumb favorite-thumb--empty" aria-hidden="true" />
+        <!-- Sin foto, o si no carga: la inicial del producto -->
+        <MenuPhoto :src="resolveImageUrl(item.imageUrl)" :name="item.name" alt="" class="favorite-thumb" />
         <div class="favorite-info">
           <span class="favorite-name">{{ item.name }}</span>
           <span class="favorite-price price">{{ item.sizes ? "desde " : "" }}{{ formatPrice(priceNow(item)) }}</span>
@@ -89,7 +84,6 @@ onBeforeUnmount(() => {
 }
 .favorite-row:last-child { border-bottom: none; }
 .favorite-thumb { width: 48px; height: 48px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
-.favorite-thumb--empty { background: var(--surface-alt); }
 .favorite-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .favorite-name { font-family: var(--font-serif); font-size: 15px; color: var(--text); }
 .favorite-price { font-size: 13px; color: var(--text-muted); }

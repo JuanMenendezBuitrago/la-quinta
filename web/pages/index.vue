@@ -53,10 +53,10 @@
       <h2 class="category-title">{{ category.name }}</h2>
       <div class="items">
         <article v-for="item in category.entries" :key="item.id" class="item" :title="item.description || undefined">
-          <img
+          <MenuPhoto
             v-if="showPhotos && item.imageUrl"
-            :src="resolveImageUrl(item.imageUrl) ?? undefined"
-            :alt="item.name"
+            :src="resolveImageUrl(item.imageUrl)"
+            :name="item.name"
             class="item-image"
             role="button"
             tabindex="0"

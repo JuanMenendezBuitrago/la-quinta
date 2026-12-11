@@ -118,7 +118,7 @@
       <!-- Imagen a la izquierda de los datos principales (en movil, encima) -->
       <div class="item-top">
         <div class="item-image">
-          <img v-if="form.imageUrl" :src="resolveImageUrl(form.imageUrl) ?? undefined" alt="" class="image-preview" />
+          <MenuPhoto v-if="form.imageUrl" :src="resolveImageUrl(form.imageUrl)" :name="form.name || '?'" alt="" class="image-preview" />
           <div v-else class="image-placeholder" aria-hidden="true"><ImageOff :size="28" :stroke-width="1.5" /></div>
           <label class="button secondary upload-button" :class="{ disabled: uploading }">
             <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="visually-hidden" :disabled="uploading" @change="handleImageUpload" />
@@ -299,6 +299,21 @@
     <!-- Una categoria por grupo plegable, como en Recetas y Conteo; empiezan plegadas. -->
     <p class="muted categories-hint">Arrastra <GripVertical :size="14" :stroke-width="2" aria-hidden="true" class="inline-icon" /> para cambiar el orden de las categorías.</p>
     <p v-if="reorderError" class="muted" style="color: var(--danger)">{{ reorderError }}</p>
+    <!-- Fotos que no cargan: el cliente ve la inicial del producto en su lugar -->
+    <div v-if="brokenPhotoItems.length" class="card photo-warning" role="status">
+      <ImageOff :size="18" :stroke-width="2" aria-hidden="true" />
+      <p>
+        {{ brokenPhotoItems.length === 1 ? "La foto de este producto no carga" : `Las fotos de ${brokenPhotoItems.length} productos no cargan` }}
+        (en la carta sale su inicial):
+        <!-- Los 5 primeros (cada fila lleva tambien su aviso): con muchos, la lista no crece sin fin -->
+        <template v-for="(b, i) in brokenPhotoItems.slice(0, 5)" :key="b.item.id">
+          <button type="button" class="link-button" @click="startEdit(b.item, b.categoryId)">{{ b.item.name }}</button>{{
+            i < Math.min(brokenPhotoItems.length, 5) - 1 ? ", " : brokenPhotoItems.length > 5 ? ` y ${brokenPhotoItems.length - 5} más.` : "."
+          }}
+        </template>
+        Vuelve a subirla al editarlo.
+      </p>
+    </div>
     <!-- Crear o renombrar una categoria -->
     <dialog ref="categoryDialog" class="group-dialog category-dialog" aria-labelledby="category-dialog-title" @click.self="closeCategoryDialog">
       <form class="group-form" @submit.prevent="submitCategory">
@@ -351,9 +366,10 @@
       </template>
       <template v-for="item in category.items" :key="item.id">
       <div class="card item-row" :class="{ unavailable: !item.available, editing: formOpen && form.id === item.id }">
-        <img v-if="item.imageUrl" :src="resolveImageUrl(item.imageUrl) ?? undefined" alt="" class="thumb" />
+        <MenuPhoto v-if="item.imageUrl" :src="resolveImageUrl(item.imageUrl)" :name="item.name" alt="" class="thumb" />
         <div class="item-info">
           <strong>{{ item.name }}</strong>
+          <span v-if="brokenPhotos.has(item.id)" class="photo-broken"> · la foto no carga</span>
           <span v-if="!item.available" class="muted"> · oculto</span>
           <span v-if="item.onlyInCombos" class="muted only-combos"> · solo en combos</span>
           <p v-if="item.description" class="muted">{{ item.description }}</p>
@@ -560,6 +576,14 @@ const categories = computed(() => result.value?.menu ?? []);
 const groups = computed(() => result.value?.modifierGroups ?? []);
 const loadError = computed(() => (error.value ? "No se pudo cargar la carta." : ""));
 const { resolveImageUrl } = useImageUrl();
+
+// Productos cuya foto no carga (se comprueban todas, tambien las de las categorias plegadas).
+const brokenPhotos = useBrokenPhotos(() =>
+  categories.value.flatMap((c) => c.items.map((i) => ({ id: i.id, url: resolveImageUrl(i.imageUrl) })))
+);
+const brokenPhotoItems = computed(() =>
+  categories.value.flatMap((c) => c.items.filter((i) => brokenPhotos.value.has(i.id)).map((item) => ({ item, categoryId: c.id })))
+);
 
 // --- Categorías: crear y renombrar (en un modal) y reordenar arrastrando en la lista. Sin borrar,
 // para no dejar productos huérfanos. ---
@@ -1130,6 +1154,11 @@ function formatPrice(priceCents: number) {
   .item-actions > .muted { grid-column: 1 / -1; }
 }
 .thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
+.photo-broken { color: var(--danger); font-size: 13.5px; font-weight: 600; }
+.photo-warning { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; border-color: var(--danger); color: var(--text); }
+.photo-warning svg { flex: none; margin-top: 2px; color: var(--danger); }
+.photo-warning p { margin: 0; font-size: 14px; }
+.link-button { padding: 0; border: none; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 
 .item-form { display: flex; flex-direction: column; gap: 10px; }
 .part-mods { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }

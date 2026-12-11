@@ -21,10 +21,10 @@
 
       <div v-else class="order-lines">
         <div v-for="line in lines" :key="line.key" class="order-line">
-          <img
+          <MenuPhoto
             v-if="line.imageUrl"
             :src="line.imageUrl"
-            :alt="line.name"
+            :name="line.name"
             class="line-image"
             role="button"
             tabindex="0"

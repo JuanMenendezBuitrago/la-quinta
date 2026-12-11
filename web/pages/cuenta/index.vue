@@ -84,16 +84,17 @@
             <EmptyState v-if="!orders?.length" :icon="ShoppingBag" title="Todavía no has hecho ningún pedido"><NuxtLink to="/">Ver la carta</NuxtLink></EmptyState>
             <div v-for="order in orders" :key="order.id" class="order-row">
               <div v-if="orderImages(order).length" class="order-thumbs">
-                <img
+                <MenuPhoto
                   v-for="img in orderImages(order)"
-                  :key="img"
-                  :src="img"
+                  :key="img.url"
+                  :src="img.url"
+                  :name="img.name"
                   alt=""
                   class="order-thumb"
                   role="button"
                   tabindex="0"
-                  @click="openLightbox(img)"
-                  @keydown.enter="openLightbox(img)"
+                  @click="openLightbox(img.url)"
+                  @keydown.enter="openLightbox(img.url)"
                 />
               </div>
               <div class="order-info">
@@ -375,9 +376,14 @@ const orders = computed(() => ordersResult.value?.myOrders ?? []);
 const { lightboxUrl, openLightbox, closeLightbox } = useLightbox();
 const { resolveImageUrl } = useImageUrl();
 
-function orderImages(order: any): string[] {
-  const urls = order.items.map((i: any) => resolveImageUrl(i.imageUrl)).filter(Boolean);
-  return [...new Set(urls)] as string[];
+/** Fotos de los productos del pedido (una por foto), con el nombre para la inicial si no carga. */
+function orderImages(order: any): { url: string; name: string }[] {
+  const byUrl = new Map<string, string>();
+  for (const i of order.items) {
+    const url = resolveImageUrl(i.imageUrl);
+    if (url && !byUrl.has(url)) byUrl.set(url, i.name ?? "");
+  }
+  return [...byUrl].map(([url, name]) => ({ url, name }));
 }
 
 // Tiempo real: cuando el personal cambia el estado de uno de mis pedidos, se refresca la lista
