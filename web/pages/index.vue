@@ -66,11 +66,14 @@
           <div class="item-info">
             <h3 class="item-name">{{ item.name }}</h3>
             <p v-if="!showPhotos && item.description" class="item-desc">{{ item.description }}</p>
-            <span v-if="item.offerPriceCents != null" class="item-price price on-offer">
-              <s class="was">{{ menuPrice(item.priceCents) }}</s> {{ menuPrice(item.offerPriceCents) }}
-              <span class="offer-tag">{{ item.offerName }}</span>
-            </span>
-            <span v-else class="item-price price" :title="abbreviated ? formatPrice(item.priceCents) : undefined">{{ item.sizes ? "desde " : "" }}{{ menuPrice(item.priceCents) }}</span>
+            <div class="price-row">
+              <span v-if="item.offerPriceCents != null" class="item-price price on-offer">
+                <s class="was">{{ menuPrice(item.priceCents) }}</s> {{ menuPrice(item.offerPriceCents) }}
+                <span class="offer-tag">{{ item.offerName }}</span>
+              </span>
+              <span v-else class="item-price price" :title="abbreviated ? formatPrice(item.priceCents) : undefined">{{ item.sizes ? "desde " : "" }}{{ menuPrice(item.priceCents) }}</span>
+              <span v-if="item.featured" class="featured-tag" title="Recomendado"><Star :size="10" :stroke-width="2.4" aria-hidden="true" /><span class="featured-text">Recomendado</span></span>
+            </div>
           </div>
           <button
             v-if="canOrder"
@@ -115,7 +118,7 @@
 </template>
 
 <script setup lang="ts">
-import { BadgePercent, Clock, Heart, Plus } from "lucide-vue-next";
+import { BadgePercent, Clock, Heart, Plus, Star } from "lucide-vue-next";
 import { useStoreTime } from "~/composables/useStoreTime";
 import { useAuth } from "~/composables/useAuth";
 import { useFavorites } from "~/composables/useFavorites";
@@ -495,6 +498,34 @@ function openProduct(item: any) {
 .item-price { font-size: 12px; font-weight: 600; white-space: nowrap; }
 .item-price.on-offer { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; white-space: normal; }
 .item-price .was { font-weight: 400; opacity: 0.65; }
+/* Precio y, si el producto esta destacado, la pastilla a su derecha */
+.price-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+/* Destacado (ingenieria de carta): pastilla en la esquina inferior derecha del tile,
+   en la misma fila que el precio y en el color de la marca */
+.featured-tag {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.featured-tag svg { display: block; flex-shrink: 0; fill: currentColor; }
+.featured-text { display: block; line-height: 1; }
+/* En movil el tile mide ~120 px: el texto no cabe junto al precio, queda solo la estrella */
+@media (max-width: 639px) {
+  .featured-tag { padding: 3px 5px; }
+  .featured-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+.item:not(:has(.item-image)) .featured-tag { position: absolute; right: 6px; bottom: 6px; }
 .offer-tag {
   padding: 1px 7px;
   border-radius: 999px;
@@ -552,6 +583,8 @@ function openProduct(item: any) {
   .item-info { padding: 32px 12px 10px; }
   .add-btn { width: 34px; height: 34px; top: 8px; right: 8px; }
   .fav-btn { width: 34px; height: 34px; top: 8px; left: 8px; }
+  .featured-tag { font-size: 11px; padding: 4px 8px; }
+  .item:not(:has(.item-image)) .featured-tag { right: 8px; bottom: 8px; }
 }
 
 .cart-bar {

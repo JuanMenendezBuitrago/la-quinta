@@ -208,6 +208,50 @@ export const pricingTypeDefs = /* GraphQL */ `
     endDate: String
   }
 
+  """Un producto en el informe de ingenieria de carta."""
+  type MenuEngineeringItem {
+    menuItemId: ID!
+    name: String!
+    featured: Boolean!
+    """A la vista en la carta (ni oculto ni solo en combos)."""
+    available: Boolean!
+    """Unidades vendidas en el periodo (pedidos entregados)."""
+    units: Int!
+    """Parte de las ventas de su categoria, en %."""
+    sharePct: Float!
+    popular: Boolean!
+    """Precio medio cobrado (suplementos y ofertas incluidos); sin ventas, el de la carta."""
+    avgPriceCents: Int!
+    """Coste de materia prima (null si no es fiable: ver costIssue)."""
+    costCents: Int
+    """Por que no hay coste: SIN_RECETA o FALTAN_PRECIOS (insumos de la receta sin precio). Null: hay coste."""
+    costIssue: String
+    """Con FALTAN_PRECIOS: los insumos sin precio."""
+    missingSupplies: [String!]!
+    """Margen de contribucion por unidad: precio medio - coste."""
+    marginCents: Int
+    marginPct: Float
+    totalMarginCents: Int
+    """ESTRELLA | CABALLO | ROMPECABEZAS | PERRO | SIN_COSTE"""
+    class: String!
+  }
+
+  type MenuEngineeringCategory {
+    categoryId: ID!
+    categoryName: String!
+    totalUnits: Int!
+    """Unidades a partir de las que un producto es popular (70 % de la media de la categoria)."""
+    popularityThreshold: Float!
+    """Margen por unidad a partir del que es alto (media de la categoria, ponderada por ventas)."""
+    marginThresholdCents: Int
+    items: [MenuEngineeringItem!]!
+  }
+
+  type MenuEngineering {
+    days: Int!
+    categories: [MenuEngineeringCategory!]!
+  }
+
   extend type MenuItem {
     """Precio base con la oferta en marcha (null: sin oferta). Los suplementos no cambian."""
     offerPriceCents: Int
@@ -234,6 +278,8 @@ export const pricingTypeDefs = /* GraphQL */ `
     productos y suplementos que no estaban en esa tarifa se quedan con su precio actual.
     """
     priceRevertPreview(priceListId: ID!): PricePreview!
+    """Gestion: ingenieria de carta de los ultimos 7, 30, 90 o 365 dias."""
+    menuEngineering(days: Int!): MenuEngineering!
     """Gestion: cambios de precio de un producto, de una opcion, o los ultimos de todos."""
     priceHistory(menuItemId: ID, optionId: ID, limit: Int): [PriceChange!]!
   }

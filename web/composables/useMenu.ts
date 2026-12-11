@@ -17,6 +17,7 @@ export const MENU_QUERY = gql`
         offerPriceCents
         offerName
         offerEndsAt
+        featured
         allergens
         imageUrl
         hasRealPhoto
@@ -113,6 +114,8 @@ export interface MenuItem {
   offerPriceCents: number | null;
   offerName: string | null;
   offerEndsAt: string | null;
+  /** Destacado: el primero de su categoria (lo ordena la API), con «Recomendado» en la carta. */
+  featured: boolean;
   allergens: string[];
   imageUrl: string | null;
   /** Tiene una foto de verdad (no una de las generadas con IA, ni ninguna). */
@@ -288,6 +291,7 @@ export function menuEntries(items: MenuItem[]): MenuEntry[] {
       description: coffee.description ? `${presentations} ${coffee.description}` : presentations,
       imageUrl: group.find((i) => i.imageUrl)?.imageUrl ?? null,
       hasRealPhoto: group.some((i) => i.hasRealPhoto),
+      featured: group.some((i) => i.featured),
       modifiers: [],
       sizes,
     });

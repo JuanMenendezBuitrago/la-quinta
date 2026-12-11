@@ -8,6 +8,7 @@
         { value: 'ofertas', label: 'Ofertas', icon: BadgePercent },
         { value: 'tarifas', label: 'Tarifas', icon: Layers },
         { value: 'historial', label: 'Historial', icon: History },
+        { value: 'analisis', label: 'Análisis', icon: ChartScatter },
       ]"
     />
 
@@ -324,6 +325,9 @@
       </div>
     </div>
 
+    <!-- ===================== Analisis (ingenieria de carta) ===================== -->
+    <MenuEngineeringReport v-else-if="view === 'analisis'" />
+
     <!-- ===================== Historial ===================== -->
     <div v-else class="stack">
       <label class="field history-pick">
@@ -366,7 +370,8 @@
 
 <script setup lang="ts">
 import { gql } from "graphql-tag";
-import { BadgePercent, Check, ChevronRight, History, Layers, Pencil, Trash2, TrendingUp, Undo2 } from "lucide-vue-next";
+import { BadgePercent, ChartScatter, Check, ChevronRight, History, Layers, Pencil, Trash2, TrendingUp, Undo2 } from "lucide-vue-next";
+import MenuEngineeringReport from "~/components/MenuEngineeringReport.vue";
 import EmptyState from "~/components/EmptyState.vue";
 import SegmentedControl from "~/components/SegmentedControl.vue";
 
@@ -478,7 +483,7 @@ const DELETE_OFFER_MUTATION = gql`mutation DeleteOffer($id: ID!) { deleteOffer(i
 const WEEKDAY_LABELS = ["L", "M", "X", "J", "V", "S", "D"];
 const WEEKDAY_NAMES = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 
-type View = "subida" | "ofertas" | "tarifas" | "historial";
+type View = "subida" | "ofertas" | "tarifas" | "historial" | "analisis";
 const route = useRoute();
 // /staff?s=precios&producto=<id> (enlace "Historial" de la carta) abre el historial de ese producto.
 const linkedItem = typeof route.query.producto === "string" ? route.query.producto : "";

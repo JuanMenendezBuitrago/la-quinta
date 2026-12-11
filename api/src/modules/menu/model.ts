@@ -84,6 +84,8 @@ export interface MenuItemDoc {
   // Solo se vende dentro de un combo (p. ej. "Media tostada"): no sale suelto en la carta ni en
   // "Tomar pedido", pero se puede poner en un combo y su receta se descuenta.
   onlyInCombos: boolean;
+  // Destacado: sale el primero de su categoria, con la etiqueta "Recomendado" en la carta.
+  featured: boolean;
   imageUrl?: string;
   // Si imageUrl es una foto de verdad (subida en Carta o Cafe, o una foto de cliente o del personal
   // elegida como principal) y no una de las generadas con IA, que hay que ir sustituyendo.
@@ -120,6 +122,7 @@ const menuItemSchema = new Schema<MenuItemDoc>({
   allergens: { type: [String], default: [] },
   available: { type: Boolean, default: true },
   onlyInCombos: { type: Boolean, default: false },
+  featured: { type: Boolean, default: false },
   imageUrl: { type: String },
   realPhoto: { type: Boolean, default: false },
   modifiers: { type: [menuItemModifierSchema], default: [] },

@@ -369,6 +369,7 @@
         <MenuPhoto v-if="item.imageUrl" :src="resolveImageUrl(item.imageUrl)" :name="item.name" alt="" class="thumb" />
         <div class="item-info">
           <strong>{{ item.name }}</strong>
+          <span v-if="item.featured" class="featured-label"> · destacado</span>
           <span v-if="brokenPhotos.has(item.id)" class="photo-broken"> · la foto no carga</span>
           <span v-if="!item.available" class="muted"> · oculto</span>
           <span v-if="item.onlyInCombos" class="muted only-combos"> · solo en combos</span>
@@ -395,6 +396,19 @@
           <button class="button secondary" type="button" :disabled="deleting" @click="pendingDeleteId = ''">No</button>
         </div>
         <div v-else class="item-actions">
+          <!-- Destacado: el primero de su categoria y con «Recomendado» en la carta -->
+          <button
+            class="button secondary feature-btn"
+            :class="{ active: item.featured }"
+            type="button"
+            :aria-pressed="item.featured"
+            :aria-label="item.featured ? `Dejar de destacar ${item.name}` : `Destacar ${item.name} en la carta`"
+            :title="item.featured ? 'Destacado en la carta: pulsa para quitarlo' : 'Destacar en la carta'"
+            :disabled="featuringId === item.id"
+            @click="toggleFeatured(item)"
+          >
+            <Star :size="16" :stroke-width="1.8" aria-hidden="true" />
+          </button>
           <button class="button secondary" type="button" @click="startEdit(item, category.id)">Editar</button>
           <button class="button secondary delete" type="button" @click="pendingDeleteId = item.id"><Trash2 :size="16" :stroke-width="1.8" aria-hidden="true" /> Borrar</button>
         </div>
@@ -412,7 +426,7 @@ import { foodCostPct, PRODUCT_COSTS_QUERY, type ProductCost } from "~/composable
 import MobileTabs from "~/components/MobileTabs.vue";
 import EmptyState from "~/components/EmptyState.vue";
 import CollapsibleGroup from "~/components/CollapsibleGroup.vue";
-import { GripVertical, ImageOff, PackageOpen, Pencil, SlidersHorizontal, Trash2, X } from "lucide-vue-next";
+import { GripVertical, ImageOff, PackageOpen, Pencil, SlidersHorizontal, Star, Trash2, X } from "lucide-vue-next";
 import { gql } from "graphql-tag";
 
 interface ModifierOptionAdmin {
@@ -437,6 +451,7 @@ interface MenuItemAdmin {
   priceCents: number;
   imageUrl: string | null;
   available: boolean;
+  featured: boolean;
   modifiers: {
     defaultOptionId: string | null;
     comboPartName: string | null;
@@ -469,6 +484,7 @@ const ADMIN_MENU_QUERY = gql`
         priceCents
         imageUrl
         available
+        featured
         coffee {
           id
         }
@@ -1024,6 +1040,23 @@ const pendingDeleteId = ref("");
 const deleteError = ref("");
 const deleting = ref(false);
 
+// Destacar en la carta (o dejar de hacerlo).
+const SET_FEATURED = gql`
+  mutation SetMenuItemFeatured($id: ID!, $featured: Boolean!) {
+    setMenuItemFeatured(id: $id, featured: $featured) { id featured }
+  }
+`;
+const featuringId = ref("");
+async function toggleFeatured(item: MenuItemAdmin) {
+  featuringId.value = item.id;
+  try {
+    await useMutation(SET_FEATURED).mutate({ id: item.id, featured: !item.featured });
+    await refetch();
+  } finally {
+    featuringId.value = "";
+  }
+}
+
 async function confirmRemove(item: MenuItemAdmin) {
   deleting.value = true;
   deleteError.value = "";
@@ -1145,6 +1178,10 @@ function formatPrice(priceCents: number) {
 .chip-remove { border: none; background: none; color: inherit; padding: 0 0 0 4px; font: inherit; cursor: pointer; }
 .combo-summary { color: var(--accent); }
 .only-combos { color: var(--accent); }
+.featured-label { color: var(--accent); font-size: 13.5px; font-weight: 600; }
+.feature-btn { padding-left: 12px; padding-right: 12px; }
+.feature-btn.active { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.feature-btn.active svg { fill: currentColor; }
 .item-actions { display: flex; gap: 8px; flex-shrink: 0; }
 /* Columna estrecha (movil): los botones de cada producto bajan a su propia fila, a mitades */
 .menu-admin .wide-main { container-type: inline-size; }

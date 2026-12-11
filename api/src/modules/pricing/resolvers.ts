@@ -6,6 +6,7 @@ import { Offer, OfferDoc, OfferKind, OfferScope, PriceChange, PriceChangeDoc, Pr
 import { AppliedOffer, bestOffer, invalidateOffers, menuOffers, nextOfferChange, offerRunningNow, toMinutes } from "./effective";
 import { currentPriceList, optionLabel } from "./history";
 import { applyDuePriceLists } from "./apply";
+import { menuEngineering } from "./engineering";
 
 const ROUNDINGS = [1, 100, 500, 1000];
 const MAX_PRICE_CENTS = 10_000_000;
@@ -263,6 +264,10 @@ export const pricingResolvers = {
     priceLists: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);
       return PriceList.find().sort({ effectiveAt: -1, createdAt: -1 }).lean();
+    },
+    menuEngineering: async (_: unknown, args: { days: number }, ctx: GraphQLContext) => {
+      requireStaff(ctx, ["gestion"]);
+      return menuEngineering(args.days, ctx);
     },
     priceRevertPreview: async (_: unknown, args: { priceListId: string }, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);

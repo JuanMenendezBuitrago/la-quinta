@@ -18,6 +18,8 @@ export const menuTypeDefs = /* GraphQL */ `
     available: Boolean!
     """Solo se vende dentro de un combo: no sale suelto en la carta (ni en items sin includeUnavailable)."""
     onlyInCombos: Boolean!
+    """Destacado: el primero de su categoria y con la etiqueta "Recomendado" en la carta."""
+    featured: Boolean!
     imageUrl: String
     """Si tiene una foto de verdad, y no una de las generadas con IA (o ninguna), que hay que sustituir."""
     hasRealPhoto: Boolean!
@@ -130,6 +132,8 @@ export const menuTypeDefs = /* GraphQL */ `
     updateMenuItem(id: ID!, input: MenuItemInput!): MenuItem!
     deleteMenuItem(id: ID!): Boolean!
     setMenuItemAvailability(id: ID!, available: Boolean!): MenuItem!
+    """Gestion: destaca (o deja de destacar) un producto en la carta."""
+    setMenuItemFeatured(id: ID!, featured: Boolean!): MenuItem!
     createModifierGroup(input: ModifierGroupInput!): ModifierGroup!
     """Reemplaza nombre, limites y opciones. Las opciones que no vienen se eliminan."""
     updateModifierGroup(id: ID!, input: ModifierGroupInput!): ModifierGroup!

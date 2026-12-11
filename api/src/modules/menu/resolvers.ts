@@ -106,7 +106,8 @@ export const menuResolvers = {
         filter.available = true;
         filter.onlyInCombos = { $ne: true };
       }
-      return MenuItem.find(filter).exec();
+      // Los destacados, los primeros de su categoria; el resto, en el orden de siempre.
+      return MenuItem.find(filter).sort({ featured: -1, _id: 1 }).exec();
     },
   },
   MenuItem: {
@@ -115,6 +116,7 @@ export const menuResolvers = {
     hasRealPhoto: (doc: any) => !!doc.imageUrl && !!doc.realPhoto,
     isCombo: (doc: any) => !!doc.comboItems?.length,
     onlyInCombos: (doc: any) => !!doc.onlyInCombos,
+    featured: (doc: any) => !!doc.featured,
     comboItems: async (doc: any) => {
       const slots: { label?: string; quantity: number; menuItemIds: Types.ObjectId[] }[] = doc.comboItems ?? [];
       if (!slots.length) return [];
@@ -243,6 +245,12 @@ export const menuResolvers = {
         { available: args.available },
         { new: true }
       );
+      if (!item) throw new Error("Producto no encontrado");
+      return item;
+    },
+    setMenuItemFeatured: async (_: unknown, args: { id: string; featured: boolean }, ctx: GraphQLContext) => {
+      requireStaff(ctx, ["gestion"]);
+      const item = await MenuItem.findByIdAndUpdate(args.id, { featured: args.featured }, { new: true });
       if (!item) throw new Error("Producto no encontrado");
       return item;
     },
