@@ -645,8 +645,11 @@ export const ordersResolvers = {
         // Con partes cobradas ese dinero ya esta en la caja: primero hay que deshacerlas.
         Object.assign(filter, NO_PARTIAL_PAYMENTS);
       }
-      // Los de mesa se cobran aparte (markOrderPaid), antes o despues de entregar.
+      // Los de mesa se cobran aparte (markOrderPaid), antes o despues de entregar; los demas se
+      // cobran al entregarlos, asi que sin metodo solo se sirve uno de mesa. Va en el filtro: si la
+      // pantalla aun no se entero de que el pedido paso de mesa a llevar, no se cierra sin cobrar.
       if (paidOnDelivery) filter.serviceType = { $ne: "MESA" };
+      else if (args.status === "ENTREGADO") filter.serviceType = "MESA";
       if (cashReceivedCents !== null) filter.totalCents = { $lte: cashReceivedCents };
       const order = await Order.findOneAndUpdate(
         filter,
@@ -671,6 +674,9 @@ export const ordersResolvers = {
         }
         if (paidOnDelivery && current.serviceType === "MESA") {
           throw new Error(`El pedido ${current.code} es de mesa: se cobra aparte`);
+        }
+        if (args.status === "ENTREGADO" && !paidOnDelivery && current.serviceType !== "MESA" && ALLOWED_FROM.ENTREGADO.includes(current.status)) {
+          throw new Error(`El pedido ${current.code} es para llevar: elige cómo se cobra al servirlo`);
         }
         if (cashReceivedCents !== null && current.totalCents > cashReceivedCents && ALLOWED_FROM[args.status].includes(current.status)) {
           throw new Error("Lo recibido no cubre el total del pedido");
