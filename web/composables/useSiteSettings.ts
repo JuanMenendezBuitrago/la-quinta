@@ -8,6 +8,7 @@ export const SITE_SETTINGS_QUERY = gql`
     siteSettings {
       address
       addressMapUrl
+      googleReviewUrl
       openingHours {
         weekday
         open
@@ -53,6 +54,7 @@ export const UPDATE_SITE_SETTINGS = gql`
     updateSiteSettings(input: $input) {
       address
       addressMapUrl
+      googleReviewUrl
       openingHours {
         weekday
         open
@@ -108,6 +110,8 @@ export interface OpeningHours {
 export interface SiteSettings {
   address: string | null;
   addressMapUrl: string | null;
+  /** Enlace para escribir una reseña en Google; sin él no se invita a dejarla allí. */
+  googleReviewUrl: string | null;
   /** Dias abiertos; el que no aparece, la tienda esta cerrada. */
   openingHours: OpeningHours[];
   /** Lineas para mostrar, generadas por la API a partir de openingHours. */
@@ -272,4 +276,16 @@ export function useRewardLabel() {
 export function useMaxPhotoStamps() {
   const { result } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
   return computed(() => result.value?.siteSettings.maxPhotoStampsPerCard ?? null);
+}
+
+/**
+ * Enlace para escribir una reseña en la ficha de Google, o null si no está configurado (o no es
+ * una dirección web): entonces no se muestra el botón. Misma consulta, desde la caché.
+ */
+export function useGoogleReviewUrl() {
+  const { result } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
+  return computed(() => {
+    const url = result.value?.siteSettings.googleReviewUrl?.trim();
+    return url && /^https?:\/\//i.test(url) ? url : null;
+  });
 }

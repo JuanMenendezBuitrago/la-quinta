@@ -147,6 +147,13 @@
               <input v-model="form.addressMapUrl" type="url" placeholder="https://maps.google.com/…" />
               <span class="muted">Vacío = no se muestra ese enlace.</span>
             </label>
+            <label class="field">
+              <span class="field-label">Enlace para dejar una reseña en Google</span>
+              <input v-model="form.googleReviewUrl" type="url" placeholder="https://g.page/r/…/review" />
+              <span class="muted">
+                En Google Business Profile, «Pedir reseñas». Con él, el cliente que valora su pedido o el local en su cuenta ve un botón para dejar la reseña también en Google. Vacío = no se muestra.
+              </span>
+            </label>
             <div class="field">
               <span class="field-label">Horario</span>
               <span class="muted">Los clientes solo pueden elegir recogida dentro de este horario. El pie de página lo muestra agrupando los días iguales.</span>
@@ -329,7 +336,7 @@ const SECTIONS = [
   { id: "pedidos", label: "Pedidos", icon: ClipboardList, description: "Quién puede pedir, la cola, el recargo para llevar y los tickets." },
   { id: "carta", label: "Carta", icon: BookOpen, description: "Cómo se ve la carta pública de la web." },
   { id: "fidelizacion", label: "Fidelización", icon: Stamp, description: "La tarjeta de sellos de los clientes." },
-  { id: "local", label: "Local", icon: MapPin, description: "Dirección y horario: salen en el pie de página y limitan las horas de recogida." },
+  { id: "local", label: "Local", icon: MapPin, description: "Dirección y horario (salen en el pie de página y limitan las horas de recogida) y el enlace de reseñas en Google." },
   { id: "contacto", label: "Contacto", icon: Contact, description: "Teléfono, email y redes sociales del pie de página." },
   { id: "privacidad", label: "Privacidad", icon: ShieldCheck, description: "Responsable del tratamiento de datos: aparece en la política de privacidad, y la ley exige identificarlo." },
   { id: "sueldos", label: "Sueldos", icon: Wallet, description: "Pluses que se suman al sueldo por horas: habilidades, antigüedad, objetivos y fotos o vídeos de la carta." },
@@ -398,6 +405,7 @@ function emptyForm() {
   return {
     address: "",
     addressMapUrl: "",
+    googleReviewUrl: "",
     openingHours: openingHoursForm([]),
     phone: "",
     email: "",
@@ -436,6 +444,7 @@ watch(
     Object.assign(form, {
       address: val.address ?? "",
       addressMapUrl: val.addressMapUrl ?? "",
+      googleReviewUrl: val.googleReviewUrl ?? "",
       openingHours: openingHoursForm(val.openingHours),
       phone: val.phone ?? "",
       email: val.email ?? "",
@@ -594,6 +603,7 @@ async function submit() {
       input: {
         address: form.address.trim() || null,
         addressMapUrl: form.addressMapUrl.trim() || null,
+        googleReviewUrl: form.googleReviewUrl.trim() || null,
         openingHours: form.openingHours
           .filter((d) => d.isOpen)
           .map(({ weekday, open, close }) => ({ weekday, open, close })),

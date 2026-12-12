@@ -126,6 +126,7 @@
                   <StarRating :model-value="reviewByOrder.get(order.id)!.rating" display :size="16" />
                   <span v-if="reviewByOrder.get(order.id)!.comment" class="review-comment">«{{ reviewByOrder.get(order.id)!.comment }}»</span>
                   <button type="button" class="link-button" @click="editingOrderId = order.id">Editar</button>
+                  <GoogleReviewButton :comment="reviewByOrder.get(order.id)!.comment" />
                 </div>
                 <button v-else type="button" class="link-button rate" @click="editingOrderId = order.id">
                   <Star :size="14" :stroke-width="1.8" aria-hidden="true" />
@@ -172,6 +173,7 @@
             <div class="card">
               <p class="muted review-intro">¿Cómo ha sido tu experiencia con nosotros? Solo la lee el equipo del local.</p>
               <ReviewForm :key="generalReview?.id ?? 'nueva'" :existing="generalReview" @saved="onReviewSaved" />
+              <GoogleReviewButton v-if="generalReview" class="general-google" :comment="generalReview.comment" />
             </div>
           </section>
 
@@ -228,6 +230,7 @@ import UserAvatar from "~/components/UserAvatar.vue";
 import AvatarPicker from "~/components/AvatarPicker.vue";
 import FavoritesList from "~/components/FavoritesList.vue";
 import ReviewForm, { type MyReview } from "~/components/ReviewForm.vue";
+import GoogleReviewButton from "~/components/GoogleReviewButton.vue";
 import ProductPhotoUpload from "~/components/ProductPhotoUpload.vue";
 import StarRating from "~/components/StarRating.vue";
 import { Camera, Gift, Heart, Mail, ShoppingBag, Stamp, Star } from "lucide-vue-next";
@@ -586,6 +589,7 @@ function statusLabel(status: string) {
 .order-row:last-child { border-bottom: none; }
 .order-review { flex-basis: 100%; }
 .review-summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.general-google { margin-top: 10px; }
 .review-comment { color: var(--text-muted); font-style: italic; min-width: 0; overflow-wrap: anywhere; }
 .link-button {
   border: none;

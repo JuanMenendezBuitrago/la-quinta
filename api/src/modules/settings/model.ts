@@ -27,6 +27,9 @@ export const DEFAULT_STAMPS_RULE = {
 export interface SiteSettingsDoc {
   address?: string;
   addressMapUrl?: string;
+  // Enlace para escribir una resena en la ficha de Google (Google Business Profile). Sin el, la
+  // cuenta del cliente no invita a dejarla tambien en Google.
+  googleReviewUrl?: string;
   // Un tramo por dia abierto; el dia que no aparece, la tienda esta cerrada. Las lineas de
   // horario del pie de pagina se generan a partir de aqui (ver scheduleLines).
   openingHours: OpeningHoursDoc[];
@@ -81,6 +84,7 @@ export interface SiteSettingsDoc {
 const siteSettingsSchema = new Schema<SiteSettingsDoc>({
   address: { type: String, trim: true, default: "Calle 00 # 00-00\nBarrio Ejemplo, Ciudad" },
   addressMapUrl: { type: String, trim: true },
+  googleReviewUrl: { type: String, trim: true },
   openingHours: {
     type: [openingHoursSchema],
     default: () => DEFAULT_OPENING_HOURS.map((h) => ({ ...h })),

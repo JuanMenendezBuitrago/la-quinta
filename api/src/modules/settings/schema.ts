@@ -35,6 +35,9 @@ export const settingsTypeDefs = /* GraphQL */ `
     address: String
     """URL del enlace "Cómo llegar" (Google Maps u otro). Sin ella, el enlace no se muestra."""
     addressMapUrl: String
+    """Enlace para escribir una reseña en Google (ficha de Google Business Profile). Sin el, la
+    cuenta del cliente no muestra el boton de dejar la opinion tambien en Google."""
+    googleReviewUrl: String
     """Dias abiertos; el dia que no aparece, la tienda esta cerrada. Limita las horas de recogida."""
     openingHours: [OpeningHours!]!
     """Lineas para mostrar, generadas a partir de openingHours ("Lun – Vie", "7:00 – 19:00")."""
@@ -104,6 +107,7 @@ export const settingsTypeDefs = /* GraphQL */ `
   input SiteSettingsInput {
     address: String
     addressMapUrl: String
+    googleReviewUrl: String
     openingHours: [OpeningHoursInput!]
     phone: String
     email: String

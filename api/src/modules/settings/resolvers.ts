@@ -90,7 +90,7 @@ function stampsCategories(ids: Types.ObjectId[]) {
   return MenuCategory.find({ _id: { $in: ids } }).sort({ order: 1, name: 1 }).select("name").lean();
 }
 
-const URL_SETTINGS = ["addressMapUrl", "socialInstagram", "socialFacebook", "socialTiktok", "socialWhatsapp"] as const;
+const URL_SETTINGS = ["addressMapUrl", "googleReviewUrl", "socialInstagram", "socialFacebook", "socialTiktok", "socialWhatsapp"] as const;
 
 export const settingsResolvers = {
   Query: {
@@ -124,12 +124,12 @@ export const settingsResolvers = {
   Mutation: {
     updateSiteSettings: async (_: unknown, args: { input: Record<string, unknown> }, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);
-      // Enlaces del pie de pagina: solo direcciones web. Un "javascript:..." en un href se
+      // Enlaces del pie de pagina y el de las resenas en Google: solo direcciones web. Un "javascript:..." en un href se
       // ejecutaria al pulsarlo en la pagina de cualquier visitante.
       for (const key of URL_SETTINGS) {
         const value = args.input[key];
         if (value != null && value !== "" && (typeof value !== "string" || !/^https?:\/\/[^\s"'<>]+$/i.test(value.trim()))) {
-          throw new Error("Los enlaces (mapa y redes sociales) tienen que empezar por https://");
+          throw new Error("Los enlaces (mapa, reseñas en Google y redes sociales) tienen que empezar por https://");
         }
       }
       if (args.input.openingHours) {
