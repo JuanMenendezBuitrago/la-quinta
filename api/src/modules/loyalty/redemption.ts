@@ -1,4 +1,6 @@
+import { randomUUID } from "crypto";
 import { Types } from "mongoose";
+import { redisClient } from "../../config/redis";
 import { LoyaltyTransaction, LOYALTY_RULES } from "./model";
 import { maxPhotoStampsPerCard, rewardThresholdStamps } from "../settings/resolvers";
 import { photoStampsInCard } from "./card";
@@ -46,16 +48,44 @@ export async function assertRewardAvailable(customerId: string) {
   }
 }
 
-/** Resta la recompensa a cuenta de ese pedido, si no la tiene ya. Comprobar antes el saldo. */
+/**
+ * Candado por cliente en Redis: dos canjes a la vez (doble toque, dos tablets) pasarian los dos la
+ * comprobacion del saldo y se canjearia dos veces. Con el candado van en fila: el segundo ya ve la
+ * tarjeta vacia. Caduca solo (PX) por si la API se cae a medias.
+ */
+async function withRedeemLock<T>(customerId: string, fn: () => Promise<T>): Promise<T> {
+  const key = `lock:canje:${customerId}`;
+  const token = randomUUID();
+  const deadline = Date.now() + 5000;
+  while ((await redisClient.set(key, token, "PX", 10000, "NX")) !== "OK") {
+    if (Date.now() > deadline) throw new Error("Hay otro canje de este cliente en curso: vuelve a intentarlo");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  try {
+    return await fn();
+  } finally {
+    // Solo se suelta si sigue siendo nuestro (si caduco, puede ser ya de otro).
+    await redisClient.eval(RELEASE_LOCK, 1, key, token);
+  }
+}
+const RELEASE_LOCK = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) else return 0 end`;
+
+/**
+ * Resta la recompensa a cuenta de ese pedido, si no la tiene ya. El saldo se mira aqui, dentro del
+ * candado (assertRewardAvailable antes sirve para fallar pronto, sin crear nada).
+ */
 export async function redeemForOrder(customerId: string, orderId: string, staffId: string) {
-  if ((await orderRedeemedStamps(orderId)) > 0) return;
-  await LoyaltyTransaction.create({
-    customerId,
-    stamps: -(await rewardThresholdStamps()),
-    reason: "canje",
-    orderId,
-    staffId,
-    note: "Canje en el pedido",
+  await withRedeemLock(customerId, async () => {
+    if ((await orderRedeemedStamps(orderId)) > 0) return;
+    await assertRewardAvailable(customerId);
+    await LoyaltyTransaction.create({
+      customerId,
+      stamps: -(await rewardThresholdStamps()),
+      reason: "canje",
+      orderId,
+      staffId,
+      note: "Canje en el pedido",
+    });
   });
 }
 

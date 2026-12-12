@@ -363,7 +363,15 @@ export const ordersResolvers = {
       });
 
       // Antes del cierre: al cerrar, el producto canjeado ya no suma sello (ver loyalty/listeners.ts).
-      if (redeems) await redeemForOrder(input.customerId!, order._id.toString(), staff.id);
+      if (redeems) {
+        try {
+          await redeemForOrder(input.customerId!, order._id.toString(), staff.id);
+        } catch (err) {
+          // Otro pedido se llevo la recompensa entretanto (ver redeemForOrder): este no se guarda.
+          await Order.deleteOne({ _id: order._id });
+          throw err;
+        }
+      }
       await ctx.pubsub.publish(EVENTS.ORDER_QUEUE_UPDATED, { orderQueueUpdated: order });
       // Como al entregarlo desde la cola: sale la mercancia y, ya cobrado, se cierra (sellos y hoja).
       if (servedNow) {
