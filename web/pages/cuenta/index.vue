@@ -179,13 +179,18 @@
 
         </div>
         <aside class="wide-aside">
-          <div style="order: 1" class="card customer-card">
-            <div>
-              <span class="customer-code-label">Código de cliente</span>
-              <div class="customer-code">{{ customer.customerCode }}</div>
+          <section style="order: 1">
+            <!-- En pantallas anchas, hueco del alto de un titular: la caja empieza a la altura de la
+                 de favoritos, que lleva el suyo encima -->
+            <p class="eyebrow eyebrow-spacer" aria-hidden="true">&nbsp;</p>
+            <div class="card customer-card">
+              <div>
+                <span class="customer-code-label">Código de cliente</span>
+                <div class="customer-code">{{ customer.customerCode }}</div>
+              </div>
+              <button class="button secondary" @click="logout">Cerrar sesión</button>
             </div>
-            <button class="button secondary" @click="logout">Cerrar sesión</button>
-          </div>
+          </section>
 
           <section style="order: 3" class="loyalty-section">
             <p class="eyebrow">Fidelización</p>
@@ -560,8 +565,10 @@ function statusLabel(status: string) {
 .avatar-section, .loyalty-section, .favorites-section, .orders-section, .review-section { margin-top: 32px; }
 .account-layout { row-gap: 0; }
 .account-layout .wide-main, .account-layout .wide-aside { gap: 0; }
+.eyebrow-spacer { display: none; }
 @media (min-width: 1000px) and (orientation: landscape) {
   .account-layout .wide-main > :first-child, .account-layout .wide-aside > :first-child { margin-top: 0; }
+  .eyebrow-spacer { display: block; visibility: hidden; }
 }
 
 .loyalty-card {
