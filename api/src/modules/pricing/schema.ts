@@ -252,6 +252,50 @@ export const pricingTypeDefs = /* GraphQL */ `
     categories: [MenuEngineeringCategory!]!
   }
 
+  """Una tarifa en la simulacion de ingresos."""
+  type PriceSimulationList {
+    priceListId: ID!
+    name: String!
+    """APLICADA | PROGRAMADA | BORRADOR (el de «Subida») | SIMULADA (la subida del % pedido). Las dos ultimas no son tarifas: su id es "borrador" o "simulada"."""
+    status: String!
+    """Null en BORRADOR y SIMULADA."""
+    effectiveAt: String
+    current: Boolean!
+    """Lo vendido en el periodo a los precios de esta tarifa (sin ofertas)."""
+    totalCents: Float!
+  }
+
+  type PriceSimulationCategory {
+    categoryId: ID!
+    categoryName: String!
+    units: Int!
+    chargedCents: Float!
+    """En el orden de PriceSimulation.priceLists."""
+    totals: [Float!]!
+  }
+
+  """Que se habria ingresado si lo vendido se hubiera cobrado con los precios de cada tarifa."""
+  type PriceSimulation {
+    """0: desde el principio."""
+    days: Int!
+    """Pedidos entregados del periodo."""
+    orders: Int!
+    units: Int!
+    """Lo cobrado por los productos (ofertas incluidas; sin empaque, canjes ni descuentos del pedido)."""
+    chargedCents: Float!
+    """Lo que rebajaron las ofertas por franja (precio sin oferta - cobrado)."""
+    offerDiscountCents: Float!
+    """Dias (hora de la tienda) con algun pedido entregado."""
+    salesDays: Int!
+    """Primer y ultimo pedido entregado del periodo (null: ninguno)."""
+    firstSaleAt: String
+    lastSaleAt: String
+    """Unidades de productos que ya no estan en la carta: cuentan al precio cobrado si la tarifa no los tiene."""
+    unpricedUnits: Int!
+    priceLists: [PriceSimulationList!]!
+    categories: [PriceSimulationCategory!]!
+  }
+
   extend type MenuItem {
     """Precio base con la oferta en marcha (null: sin oferta). Los suplementos no cambian."""
     offerPriceCents: Int
@@ -280,6 +324,14 @@ export const pricingTypeDefs = /* GraphQL */ `
     priceRevertPreview(priceListId: ID!): PricePreview!
     """Gestion: ingenieria de carta de los ultimos 7, 30, 90 o 365 dias."""
     menuEngineering(days: Int!): MenuEngineering!
+    """Gestion: lo vendido en los ultimos 7, 30, 90 o 365 dias (0: desde el principio) a los precios de cada tarifa."""
+    priceSimulation(
+      days: Int!
+      """Ademas, una subida hipotetica de este % sobre la carta actual (productos y suplementos)."""
+      percent: Float
+      """Redondeo hacia arriba de esa subida: 1, 100, 500 (por defecto) o 1000 pesos."""
+      roundTo: Int
+    ): PriceSimulation!
     """Gestion: cambios de precio de un producto, de una opcion, o los ultimos de todos."""
     priceHistory(menuItemId: ID, optionId: ID, limit: Int): [PriceChange!]!
   }

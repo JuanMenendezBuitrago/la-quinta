@@ -326,7 +326,10 @@
     </div>
 
     <!-- ===================== Analisis (ingenieria de carta) ===================== -->
-    <MenuEngineeringReport v-else-if="view === 'analisis'" />
+    <div v-else-if="view === 'analisis'" class="analysis">
+      <PriceSimulationReport />
+      <MenuEngineeringReport />
+    </div>
 
     <!-- ===================== Historial ===================== -->
     <div v-else class="stack">
@@ -372,6 +375,7 @@
 import { gql } from "graphql-tag";
 import { BadgePercent, ChartScatter, Check, ChevronRight, History, Layers, Pencil, Trash2, TrendingUp, Undo2 } from "lucide-vue-next";
 import MenuEngineeringReport from "~/components/MenuEngineeringReport.vue";
+import PriceSimulationReport from "~/components/PriceSimulationReport.vue";
 import EmptyState from "~/components/EmptyState.vue";
 import SegmentedControl from "~/components/SegmentedControl.vue";
 
@@ -1004,6 +1008,7 @@ function formatDate(iso: string) {
 .suffix-input { display: inline-flex; align-items: center; gap: 6px; }
 
 .table { padding: 0; overflow: hidden; }
+.analysis { display: flex; flex-direction: column; gap: 14px; }
 .tr {
   display: grid;
   grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);

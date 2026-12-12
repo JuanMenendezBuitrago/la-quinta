@@ -7,8 +7,9 @@ import { AppliedOffer, bestOffer, invalidateOffers, menuOffers, nextOfferChange,
 import { currentPriceList, optionLabel } from "./history";
 import { applyDuePriceLists } from "./apply";
 import { menuEngineering } from "./engineering";
+import { priceSimulation } from "./simulation";
+import { raisePrice, ROUNDINGS } from "./raise";
 
-const ROUNDINGS = [1, 100, 500, 1000];
 const MAX_PRICE_CENTS = 10_000_000;
 const MAX_DAYS_AHEAD = 400;
 
@@ -25,14 +26,6 @@ interface PriceListInput {
   applyNow?: boolean | null;
   items: { menuItemId: string; priceCents: number }[];
   options: { optionId: string; priceDeltaCents: number }[];
-}
-
-/** Precio subido un %, redondeado hacia arriba al multiplo elegido. */
-export function raisePrice(cents: number, percent: number, roundTo: number) {
-  if (cents <= 0) return cents;
-  // El redondeo de coma flotante (2000 * 1.1 = 2200.0000000000005) no debe saltar al siguiente.
-  const raw = Math.round(cents * (1 + percent / 100) * 1000) / 1000;
-  return Math.max(0, Math.ceil(raw / roundTo) * roundTo);
 }
 
 async function staffNameOf(id: unknown) {
@@ -268,6 +261,10 @@ export const pricingResolvers = {
     menuEngineering: async (_: unknown, args: { days: number }, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);
       return menuEngineering(args.days, ctx);
+    },
+    priceSimulation: async (_: unknown, args: { days: number; percent?: number | null; roundTo?: number | null }, ctx: GraphQLContext) => {
+      requireStaff(ctx, ["gestion"]);
+      return priceSimulation(args.days, args.percent ?? null, args.roundTo ?? 500);
     },
     priceRevertPreview: async (_: unknown, args: { priceListId: string }, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);
