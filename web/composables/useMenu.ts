@@ -22,6 +22,7 @@ export const MENU_QUERY = gql`
         imageUrl
         hasRealPhoto
         isCombo
+        pairingIds
         comboItems {
           label
           quantity
@@ -124,6 +125,8 @@ export interface MenuItem {
   isCombo: boolean;
   comboItems: ComboSlot[];
   modifiers: MenuItemModifier[];
+  /** «Va bien con»: productos que se sugieren al pedir este, en orden de preferencia. */
+  pairingIds: string[];
   /** Ficha del cafe si el producto es una bolsa de cafe en grano. */
   coffee: CoffeeDetails | null;
 }
@@ -161,6 +164,35 @@ export interface MenuCategory {
   id: string;
   name: string;
   items: MenuItem[];
+}
+
+/**
+ * «Va bien con» de lo que lleva el pedido: los de lo ultimo añadido primero, sin los que ya lleva
+ * y sin los que no estan en la carta (ocultos o agotados). Primero los de categorias que el pedido
+ * aun no tiene (a dos cafes con torta no se les sugiere otra torta antes que algo salado).
+ * `lines` puede ser el carrito o el ticket de «Tomar pedido».
+ */
+export function pairingSuggestions(menu: MenuCategory[], lines: { menuItemId: string }[], max = 3): MenuItem[] {
+  const categoryOf = new Map<string, string>();
+  const byId = new Map<string, MenuItem>();
+  for (const c of menu) for (const i of c.items) (categoryOf.set(i.id, c.id), byId.set(i.id, i));
+  const inCart = new Set(lines.map((l) => l.menuItemId));
+  const cartCategories = new Set(lines.map((l) => categoryOf.get(l.menuItemId)));
+  const seen = new Set<string>();
+  const candidates: MenuItem[] = [];
+  for (const line of [...lines].reverse()) {
+    const lineItem = byId.get(line.menuItemId);
+    // Lo que ya se pide como opcion del producto (la Chantilly del Frappe) no se sugiere suelto.
+    const asOption = new Set(lineItem?.modifiers.flatMap((m) => m.group.options.map((o) => o.name.trim().toLowerCase())) ?? []);
+    for (const id of lineItem?.pairingIds ?? []) {
+      const item = byId.get(id);
+      if (!item || inCart.has(id) || seen.has(id) || asOption.has(item.name.trim().toLowerCase())) continue;
+      seen.add(id);
+      candidates.push(item);
+    }
+  }
+  const fresh = (i: MenuItem) => (cartCategories.has(categoryOf.get(i.id)) ? 1 : 0);
+  return candidates.sort((a, b) => fresh(a) - fresh(b)).slice(0, max);
 }
 
 /** Opcion de un grupo como la guarda el carrito (isDefault: la que lleva el producto sin pedirla). */

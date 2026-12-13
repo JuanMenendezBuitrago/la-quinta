@@ -68,7 +68,28 @@ async function validateItemModifiers(modifiers: { groupId: string; defaultOption
   });
 }
 
-async function menuItemData(input: any) {
+const MAX_PAIRINGS = 4;
+
+/** «Va bien con»: productos que existen, sin repetir, sin el propio y como mucho MAX_PAIRINGS. */
+async function cleanPairings(ids: string[], itemId?: string) {
+  const unique = [...new Set(ids)];
+  if (unique.length > MAX_PAIRINGS) throw new Error(`Como mucho ${MAX_PAIRINGS} productos en «Va bien con»`);
+  if (unique.some((id) => !Types.ObjectId.isValid(id))) throw new Error("Producto de «Va bien con» no valido");
+  if (itemId && unique.includes(itemId)) throw new Error("Un producto no puede sugerirse a si mismo");
+  const found = await MenuItem.countDocuments({ _id: { $in: unique } });
+  if (found !== unique.length) throw new Error("Un producto de «Va bien con» ya no existe en la carta");
+  return unique.map((id) => new Types.ObjectId(id));
+}
+
+async function menuItemData(input: any, itemId?: string) {
+  // Omitido o null: no cambian.
+  if (input.pairingIds === undefined || input.pairingIds === null) {
+    const { pairingIds: _keep, ...rest } = input;
+    input = rest;
+  } else {
+    const { pairingIds, ...rest } = input;
+    input = { ...rest, pairings: await cleanPairings(pairingIds, itemId) };
+  }
   // Omitido o null: no cambia (no se borra el campo).
   if (input.onlyInCombos === undefined || input.onlyInCombos === null) {
     const { onlyInCombos: _keep, ...rest } = input;
@@ -117,6 +138,7 @@ export const menuResolvers = {
     isCombo: (doc: any) => !!doc.comboItems?.length,
     onlyInCombos: (doc: any) => !!doc.onlyInCombos,
     featured: (doc: any) => !!doc.featured,
+    pairingIds: (doc: any) => (doc.pairings ?? []).map((id: Types.ObjectId) => id.toString()),
     comboItems: async (doc: any) => {
       const slots: { label?: string; quantity: number; menuItemIds: Types.ObjectId[] }[] = doc.comboItems ?? [];
       if (!slots.length) return [];
@@ -211,7 +233,7 @@ export const menuResolvers = {
         const current = slots ?? (await MenuItem.findById(args.id).select("comboItems").lean())?.comboItems ?? [];
         if (current.length) throw new Error(ONLY_IN_COMBOS_COMBO_ERROR);
       }
-      const previous = await MenuItem.findByIdAndUpdate(args.id, await menuItemData(input)).select("imageUrl priceCents").lean();
+      const previous = await MenuItem.findByIdAndUpdate(args.id, await menuItemData(input, args.id)).select("imageUrl priceCents").lean();
       if (!previous) throw new Error("Producto no encontrado");
       const item = await saveCombo(previous._id, slots);
       await recordPriceChanges(
@@ -231,7 +253,11 @@ export const menuResolvers = {
       requireStaff(ctx, ["gestion"]);
       const result = await MenuItem.findByIdAndDelete(args.id);
       await removeImageIfUnused(result?.imageUrl);
-      if (result) await deleteComboGroups(result._id);
+      if (result) {
+        await deleteComboGroups(result._id);
+        // Que no quede sugerido en el «Va bien con» de otros productos.
+        await MenuItem.updateMany({ pairings: result._id }, { $pull: { pairings: result._id } });
+      }
       return !!result;
     },
     setMenuItemAvailability: async (

@@ -268,6 +268,29 @@
         <span class="muted">La opción "normal" es la de la receta: se sirve si no piden otra y no suma suplemento aparte del suyo. En las opcionales suele ser "ninguna".</span>
       </details>
 
+      <!-- «Va bien con»: lo que se sugiere al pedirlo, en «Tomar pedido» y en el carrito de la web -->
+      <div class="field">
+        <span class="muted">Va bien con (se sugiere al pedirlo en «Tomar pedido» y en el carrito; como mucho {{ MAX_PAIRINGS }})</span>
+        <div class="combo-products">
+          <span v-for="(id, i) in form.pairingIds" :key="id" class="modifier-chip">
+            {{ i + 1 }}. {{ productName(id) }}<template v-if="!isOnMenu(id)"> · no se sugiere (oculto)</template>
+            <button type="button" class="chip-remove" :aria-label="`Quitar ${productName(id)}`" @click="form.pairingIds.splice(i, 1)">×</button>
+          </span>
+          <select v-if="form.pairingIds.length < MAX_PAIRINGS" aria-label="Añadir un producto que va bien con este" @change="addPairing($event)">
+            <option value="">{{ form.pairingIds.length ? "+ Otro…" : "Elige producto…" }}</option>
+            <optgroup v-for="category in categories" :key="category.id" :label="category.name">
+              <option
+                v-for="p in category.items.filter((x) => x.id !== form.id && !x.onlyInCombos && !form.pairingIds.includes(x.id))"
+                :key="p.id"
+                :value="p.id"
+              >
+                {{ p.name }} ({{ formatPrice(p.priceCents) }}){{ p.available ? "" : " · oculto" }}
+              </option>
+            </optgroup>
+          </select>
+        </div>
+      </div>
+
       <label class="field-inline">
         <input v-model="form.available" type="checkbox" role="switch" />
         <span class="muted">Disponible (desmárcalo si se agota o para ocultarlo)</span>
@@ -460,6 +483,7 @@ interface MenuItemAdmin {
   isCombo: boolean;
   onlyInCombos: boolean;
   comboItems: { label: string | null; quantity: number; products: { id: string; name: string }[] }[];
+  pairingIds: string[];
   /** Bolsa de cafe en grano: se edita desde su cafe, no aqui. */
   coffee: { id: string } | null;
 }
@@ -490,6 +514,7 @@ const ADMIN_MENU_QUERY = gql`
         }
         isCombo
         onlyInCombos
+        pairingIds
         comboItems {
           label
           quantity
@@ -859,6 +884,21 @@ function productName(id: string) {
   return allItems.value.find((i) => i.id === id)?.name ?? "Producto borrado";
 }
 
+// Como en la API (menu/resolvers.ts).
+const MAX_PAIRINGS = 4;
+
+function addPairing(event: Event) {
+  const select = event.target as HTMLSelectElement;
+  if (select.value && !form.pairingIds.includes(select.value)) form.pairingIds.push(select.value);
+  select.value = "";
+}
+
+// En la carta (y por tanto sugerible): disponible y que se vende suelto.
+function isOnMenu(id: string) {
+  const item = allItems.value.find((i) => i.id === id);
+  return !!item && item.available && !item.onlyInCombos;
+}
+
 function addToSlot(slot: { menuItemIds: string[] }, event: Event) {
   const select = event.target as HTMLSelectElement;
   if (select.value) slot.menuItemIds.push(select.value);
@@ -907,6 +947,7 @@ function emptyForm() {
     isCombo: false,
     onlyInCombos: false,
     comboSlots: [] as { label: string; quantity: number | ""; menuItemIds: string[] }[],
+    pairingIds: [] as string[],
   };
 }
 
@@ -963,6 +1004,7 @@ function startEdit(item: MenuItemAdmin, categoryId: string) {
     isCombo: item.isCombo,
     onlyInCombos: item.onlyInCombos,
     comboSlots: item.comboItems.map((s) => ({ label: s.label ?? "", quantity: s.quantity, menuItemIds: s.products.map((p) => p.id) })),
+    pairingIds: [...item.pairingIds],
   });
   formError.value = "";
   formOpen.value = true;
@@ -1017,6 +1059,7 @@ async function submitForm() {
       onlyInCombos: !form.isCombo && form.onlyInCombos,
       modifiers: form.modifiers.map((m) => ({ groupId: m.groupId, defaultOptionId: m.defaultOptionId || null })),
       comboItems: comboSlots.map((s) => ({ label: s.label.trim() || null, quantity: Number(s.quantity) || 1, menuItemIds: s.menuItemIds })),
+      pairingIds: form.pairingIds,
     };
     if (form.id) {
       const { mutate } = useMutation(UPDATE_MENU_ITEM);

@@ -194,6 +194,8 @@
         </li>
         <li class="ticket-total"><span>Total</span><span>{{ formatPrice(finalCents) }}</span></li>
       </ul>
+      <!-- «Va bien con» lo que lleva el ticket: para ofrecerlo y añadirlo con un toque -->
+      <PairingSuggestions v-if="lines.length" class="ticket-pairings" :menu="menu" :lines="lines" @add="addItem" />
       <p v-if="discountIssue" class="muted" style="color: var(--danger)">{{ discountIssue }}</p>
       <button v-if="lines.length && !discount && !redeeming" type="button" class="link-button add-discount" @click="openDiscounts()">
         <Percent :size="15" :stroke-width="1.8" aria-hidden="true" />
@@ -324,6 +326,7 @@ import { Banknote, CameraOff, Layers, Percent, Printer, Receipt, Search, SearchX
 import { useTicketPrinter } from "~/composables/useTicketPrinter";
 import EmptyState from "~/components/EmptyState.vue";
 import { gql } from "graphql-tag";
+import PairingSuggestions from "~/components/PairingSuggestions.vue";
 import { cartLineKey, orderLinesInput, useCart, type CartLine } from "~/composables/useCart";
 import { MENU_QUERY, comboSummary, defaultCartOptions, missingModifiers, priceNow, useMenuPrices, type MenuCategory, type MenuItem } from "~/composables/useMenu";
 import CashChangeDialog from "~/components/CashChangeDialog.vue";
@@ -980,6 +983,7 @@ input {
 .ticket-lines li.ticket-discount { align-items: baseline; color: var(--accent); }
 .link-button { border: none; background: none; padding: 2px 0; color: var(--accent); font: inherit; font-size: 14px; text-decoration: underline; text-align: left; cursor: pointer; }
 .add-discount { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; }
+.ticket-pairings { margin-top: 10px; }
 .ticket-total { border-top: 1px solid var(--border); padding-top: 6px; font-weight: 700; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 /* Dos filas: las 6 mesas (solo el numero) y debajo barra, para llevar y la casilla "para llevar" */

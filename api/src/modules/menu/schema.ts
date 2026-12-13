@@ -30,6 +30,9 @@ export const menuTypeDefs = /* GraphQL */ `
     comboItems: [ComboSlot!]!
     """Personalizaciones que admite (p. ej. tipo de leche), en orden de visualizacion."""
     modifiers: [MenuItemModifier!]!
+    """«Va bien con»: productos que se sugieren al pedir este, en orden de preferencia. Puede incluir
+    productos ocultos o agotados: quien los muestra se salta los que no estan en la carta."""
+    pairingIds: [ID!]!
   }
 
   type ComboSlot {
@@ -116,6 +119,8 @@ export const menuTypeDefs = /* GraphQL */ `
     modifiers: [MenuItemModifierInput!]
     """Partes del combo. Si se omite, no cambian; lista vacia: deja de ser combo."""
     comboItems: [ComboSlotInput!]
+    """«Va bien con» (como mucho 4). Si se omite, no cambian."""
+    pairingIds: [ID!]
   }
 
   extend type Query {

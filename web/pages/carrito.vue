@@ -57,6 +57,8 @@
           <span>Total</span>
           <span class="total-amount price">{{ formatPrice(totalCents + packagingCents) }}</span>
         </div>
+        <!-- «Va bien con» lo que lleva el pedido: se añade con un toque -->
+        <PairingSuggestions class="cart-pairings" :menu="menuResult?.menu ?? []" :lines="lines" @add="addSuggestion" />
       </div>
 
       </div>
@@ -149,8 +151,10 @@
 import EmptyState from "~/components/EmptyState.vue";
 import { ChevronLeft, Clock, ShoppingBag } from "lucide-vue-next";
 import { gql } from "graphql-tag";
+import PairingSuggestions from "~/components/PairingSuggestions.vue";
+import { useImageUrl } from "~/composables/useImageUrl";
 import { orderLinesInput, useCart } from "~/composables/useCart";
-import { MENU_QUERY, missingModifiers, useMenuPrices, type MenuCategory } from "~/composables/useMenu";
+import { MENU_QUERY, defaultCartOptions, missingModifiers, priceNow, useMenuPrices, type MenuCategory, type MenuItem } from "~/composables/useMenu";
 import LineOptionsPicker from "~/components/LineOptionsPicker.vue";
 import { useAuth } from "~/composables/useAuth";
 import { useLightbox } from "~/composables/useLightbox";
@@ -171,7 +175,13 @@ const CREATE_ORDER = gql`
   }
 `;
 
-const { lines, setQuantity, setOptions, totalCents, clear } = useCart();
+const { lines, add, setQuantity, setOptions, totalCents, clear } = useCart();
+
+const { resolveImageUrl } = useImageUrl();
+// Como el «+» de la carta: con sus opciones por defecto y la foto ya resuelta.
+function addSuggestion(item: MenuItem) {
+  add({ id: item.id, name: item.name, priceCents: priceNow(item), imageUrl: resolveImageUrl(item.imageUrl) }, defaultCartOptions(item));
+}
 
 // Personalizaciones de cada producto (p. ej. Leche): mismo query que la carta, sale de la cache.
 const { result: menuResult, refetch: refetchMenu } = useQuery<{ menu: MenuCategory[]; menuPricesChangeAt: string | null }>(MENU_QUERY);
@@ -342,6 +352,7 @@ async function submitOrder() {
   font-family: var(--font-serif);
   font-size: 18px;
 }
+.cart-pairings { margin-top: 14px; }
 .total-amount { color: var(--accent); font-weight: 600; }
 
 .pickup-card { margin-top: 4px; }

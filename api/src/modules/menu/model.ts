@@ -94,6 +94,9 @@ export interface MenuItemDoc {
   // Combo de precio cerrado: los productos que incluye (vacio = producto normal). Al entregarlo se
   // descuentan sus recetas.
   comboItems: ComboSlotDoc[];
+  // «Va bien con»: productos que se sugieren al pedir este (en «Tomar pedido» y en el carrito), en
+  // orden de preferencia. Los que esten ocultos o agotados no se sugieren.
+  pairings: Types.ObjectId[];
 }
 
 const menuItemModifierSchema = new Schema<MenuItemModifierDoc>(
@@ -127,6 +130,7 @@ const menuItemSchema = new Schema<MenuItemDoc>({
   realPhoto: { type: Boolean, default: false },
   modifiers: { type: [menuItemModifierSchema], default: [] },
   comboItems: { type: [comboSlotSchema], default: [] },
+  pairings: { type: [Schema.Types.ObjectId], ref: "MenuItem", default: [] },
 });
 
 export const MenuItem = model<MenuItemDoc>("MenuItem", menuItemSchema);
