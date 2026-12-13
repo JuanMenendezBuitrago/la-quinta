@@ -7,6 +7,7 @@ import { nextPartAmount, paidCents, paidUnits, remainingCents } from "./split";
 import { buildOrderLines, createWithUniqueCode, type OrderLineRequest } from "./create";
 import { buildDiscount, buildRedemption, rebaseDiscount, type OrderDiscountInput, type OrderRedemptionInput } from "./discount";
 import { assertRewardAvailable, redeemForOrder, refundOrderRedemption } from "../loyalty/redemption";
+import { checkRedeemCode, consumeRedeemCode } from "../loyalty/redeemCode";
 import { MenuItem } from "../menu/model";
 import { StaffUser, User } from "../users/model";
 import { EVENTS } from "../../config/pubsub";
@@ -331,6 +332,8 @@ export const ordersResolvers = {
       if (redeems) {
         if (!input.customerId) throw new Error("Para canjear sellos, identifica antes al cliente");
         await assertRewardAvailable(input.customerId);
+        // Que sea el dueño de la tarjeta: el codigo temporal de su cuenta (ver loyalty/redeemCode.ts).
+        await checkRedeemCode(input.customerId, input.redemption?.code);
       }
       const order = await createWithUniqueCode({
         customerId: (input.customerId || null) as any,
@@ -366,6 +369,7 @@ export const ordersResolvers = {
       if (redeems) {
         try {
           await redeemForOrder(input.customerId!, order._id.toString(), staff.id);
+          await consumeRedeemCode(input.customerId!);
         } catch (err) {
           // Otro pedido se llevo la recompensa entretanto (ver redeemForOrder): este no se guarda.
           await Order.deleteOne({ _id: order._id });
@@ -455,6 +459,7 @@ export const ordersResolvers = {
       if (redeems && !wasRedeemed) {
         if (!customerId) throw new Error("Para canjear sellos, asocia antes el pedido a un cliente");
         await assertRewardAvailable(customerId);
+        await checkRedeemCode(customerId, args.redemption?.code);
         await redeemForOrder(customerId, args.id, staff.id);
       }
 
@@ -479,6 +484,8 @@ export const ordersResolvers = {
         if (redeems && !wasRedeemed) await refundOrderRedemption(customerId!, args.id, "Canje no aplicado: devuelto", staff.id);
         throw new Error("El pedido acaba de cambiar: vuelve a intentarlo");
       }
+      // Canje hecho: el codigo ya no vale para otro.
+      if (redeems && !wasRedeemed) await consumeRedeemCode(customerId!);
       if (wasRedeemed && !redeems && customerId) {
         await refundOrderRedemption(customerId, args.id, "Canje quitado: sellos devueltos", staff.id);
       }

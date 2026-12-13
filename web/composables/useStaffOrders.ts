@@ -42,6 +42,8 @@ export interface DiscountInput {
 /** Canje de sellos: sale gratis una unidad de la linea lineIndex; la API resta los sellos al cliente. */
 export interface RedemptionInput {
   lineIndex: number | null;
+  /** Codigo de canje temporal de la cuenta del cliente: la API lo exige al canjear de nuevo. */
+  code?: string | null;
 }
 
 /** Lo que se fija de una vez en un pedido: canje y descuento (null: sin el). */

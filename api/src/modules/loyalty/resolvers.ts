@@ -1,7 +1,8 @@
 import { GraphQLContext, requireCustomer, requireStaff } from "../../graphql/context";
 import { User } from "../users/model";
 import { LoyaltyTransaction } from "./model";
-import { stampsBalance } from "./redemption";
+import { assertRewardAvailable, stampsBalance } from "./redemption";
+import { checkRedeemCode, issueRedeemCode } from "./redeemCode";
 import { cardStampsView } from "./card";
 import { rewardThresholdStamps } from "../settings/resolvers";
 
@@ -41,6 +42,16 @@ export const loyaltyResolvers = {
     createdAt: (doc: any) => doc.createdAt.toISOString(),
   },
   Mutation: {
+    requestRedeemCode: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
+      const customerId = requireCustomer(ctx);
+      await assertRewardAvailable(customerId);
+      return issueRedeemCode(customerId);
+    },
+    checkRedeemCode: async (_: unknown, args: { customerId: string; code: string }, ctx: GraphQLContext) => {
+      requireStaff(ctx, ["barra", "gestion"]);
+      await checkRedeemCode(args.customerId, args.code);
+      return true;
+    },
     adjustCustomerStamps: async (
       _: unknown,
       args: { customerId: string; stamps: number; note: string },

@@ -14,6 +14,7 @@ export interface OrderDiscountInput {
 /** Canje de sellos: la linea (posicion en items) del producto gratis; sin ella, la mas barata. */
 export interface OrderRedemptionInput {
   lineIndex?: number | null;
+  code?: string | null;
 }
 
 /**

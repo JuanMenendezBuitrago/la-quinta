@@ -101,6 +101,8 @@ export const ordersTypeDefs = /* GraphQL */ `
   input OrderRedemptionInput {
     """Posicion en items del producto gratis; sin ella, el mas barato."""
     lineIndex: Int
+    """Codigo de canje temporal del cliente (su cuenta): obligatorio al canjear de nuevo."""
+    code: String
   }
 
   """Unidades de una linea del pedido (posicion en items) que paga una persona."""

@@ -28,6 +28,21 @@
             <span class="muted">{{ formatPrice(line.priceCents) }}</span>
           </label>
         </fieldset>
+        <!-- Que lo pida el dueño de la tarjeta: el codigo temporal que genera en su cuenta (no basta
+             con su codigo de cliente, que cualquiera puede saber). Solo al canjear de nuevo. -->
+        <label v-if="needsCode" class="field">
+          <span class="muted">Código de canje del cliente (en su cuenta, «Canjear en el local»)</span>
+          <input
+            v-model="code"
+            class="redeem-code"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="7"
+            placeholder="000000"
+            @input="codeError = ''"
+          />
+        </label>
       </section>
 
       <p v-if="customer" class="section-title">
@@ -79,10 +94,10 @@
         <div class="final"><dt>A cobrar</dt><dd>{{ formatPrice(Math.max(baseCents - amount, 0)) }}</dd></div>
       </dl>
 
-      <p v-if="shownProblem" class="muted error" role="alert">{{ shownProblem }}</p>
+      <p v-if="codeError || shownProblem" class="muted error" role="alert">{{ codeError || shownProblem }}</p>
 
       <div class="actions">
-        <button class="button" type="submit" :disabled="busy || !!problem">{{ busy ? "Guardando…" : "Aplicar" }}</button>
+        <button class="button" type="submit" :disabled="busy || checking || !!problem">{{ checking ? "Comprobando…" : busy ? "Guardando…" : "Aplicar" }}</button>
         <button v-if="hadAny" class="button secondary cancel" type="button" :disabled="busy" @click="emit('apply', { redemption: null, discount: null })">
           Quitar {{ hadRedeem && hadDiscount ? "todo" : hadRedeem ? "canje" : "descuento" }}
         </button>
@@ -93,6 +108,7 @@
 </template>
 
 <script setup lang="ts">
+import { gql } from "graphql-tag";
 import { useStaffAuth } from "~/composables/useAuth";
 import { useRewardLabel, useRewardProduct } from "~/composables/useSiteSettings";
 import {
@@ -113,7 +129,7 @@ import {
 const props = defineProps<{
   grossCents: number;
   lines?: DiscountLine[];
-  customer?: { rewardAvailable?: boolean | null } | null;
+  customer?: { id: string; rewardAvailable?: boolean | null } | null;
   busy?: boolean;
   error?: string | null;
 }>();
@@ -160,7 +176,20 @@ function onAmountInput(event: Event) {
   el.value = amountText.value;
 }
 
-const redemption = computed(() => (redeem.value ? { lineIndex: lineIndex.value } : null));
+// Codigo de canje temporal: solo al canjear de nuevo (si el pedido ya lo tenia, los sellos ya se restaron).
+const CHECK_REDEEM_CODE = gql`
+  mutation CheckRedeemCode($customerId: ID!, $code: String!) {
+    checkRedeemCode(customerId: $customerId, code: $code)
+  }
+`;
+const { mutate: checkRedeemCode } = useMutation(CHECK_REDEEM_CODE);
+const code = ref("");
+const codeError = ref("");
+const checking = ref(false);
+const needsCode = computed(() => redeem.value && !hadRedeem.value);
+const cleanCode = computed(() => code.value.replace(/\D/g, ""));
+
+const redemption = computed(() => (redeem.value ? { lineIndex: lineIndex.value, ...(needsCode.value ? { code: cleanCode.value } : {}) } : null));
 const redeemCents = computed(() => (redemption.value ? redemptionAmount(redemption.value, lines.value) : 0));
 // El descuento se calcula sobre lo que queda tras el canje, como en la API.
 const baseCents = computed(() => Math.max(props.grossCents - redeemCents.value, 0));
@@ -198,6 +227,7 @@ const sizeProblem = computed(() => {
 const redeemProblem = computed(() => {
   if (!redemption.value) return null;
   if (!canRedeem.value) return "El cliente todavía no tiene sellos suficientes para canjear";
+  if (needsCode.value && cleanCode.value.length !== 6) return "Escribe el código de canje de 6 cifras que el cliente tiene en su cuenta";
   return redemptionProblem(redemption.value, lines.value, lineAllowed, reward.value ? rewardLabel.value : null);
 });
 const problem = computed(() => {
@@ -238,6 +268,8 @@ function open(
   amountCents.value = d && !d.percent ? d.amountCents ?? null : null;
   reason.value = d?.reason ?? null;
   note.value = d?.note ?? "";
+  code.value = "";
+  codeError.value = "";
   dialog.value?.showModal();
 }
 function clearDiscount() {
@@ -249,9 +281,22 @@ function clearDiscount() {
 function close() {
   dialog.value?.close();
 }
-function apply() {
+async function apply() {
   tried.value = true;
-  if (props.busy || problem.value) return;
+  if (props.busy || checking.value || problem.value) return;
+  // El codigo se comprueba ya (los fallos cuentan en la API); al guardar el pedido se vuelve a mirar.
+  if (needsCode.value && props.customer) {
+    checking.value = true;
+    codeError.value = "";
+    try {
+      await checkRedeemCode({ customerId: props.customer.id, code: cleanCode.value });
+    } catch (err: any) {
+      codeError.value = err?.message ?? "No se pudo comprobar el código";
+      return;
+    } finally {
+      checking.value = false;
+    }
+  }
   emit("apply", { redemption: redemption.value, discount: discount.value });
 }
 
@@ -320,6 +365,7 @@ function formatPrice(priceCents: number) {
 .redeem.active { border-color: var(--accent); background: var(--accent-soft); color: var(--on-accent-soft); }
 .redeem-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .redeem-toggle input { margin: 0; flex-shrink: 0; }
+.redeem-code { font-size: 22px; letter-spacing: 0.3em; font-variant-numeric: tabular-nums; text-align: center; }
 .redeem-toggle > span { display: flex; flex-direction: column; gap: 2px; }
 .redeem-toggle .muted { font-size: 13px; }
 .section-title { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }

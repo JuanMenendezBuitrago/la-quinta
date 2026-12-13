@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { revertConsumption } from "../inventory/stock";
 import { consumeForOrder } from "../inventory/listeners";
 import { assertRewardAvailable, redeemForOrder, refundOrderRedemption } from "../loyalty/redemption";
+import { checkRedeemCode, consumeRedeemCode } from "../loyalty/redeemCode";
 import { packagingFeeCents, rewardMenuItem } from "../settings/resolvers";
 import { User } from "../users/model";
 import type { StaffRole } from "../users/model";
@@ -99,6 +100,8 @@ export async function updateStaffOrder(
   if (redeems && !customerId) throw new Error("Para canjear sellos, identifica antes al cliente");
   const releaseOld = wasRedeemed && oldCustomer && (!redeems || oldCustomer !== customerId);
   const takeNew = redeems && (!wasRedeemed || oldCustomer !== customerId);
+  // El codigo temporal del cliente, antes de tocar nada (ver loyalty/redeemCode.ts).
+  if (takeNew) await checkRedeemCode(customerId!, input.redemption?.code);
   if (releaseOld) await refundOrderRedemption(oldCustomer!, id, "Pedido modificado: canje devuelto", staff.id);
   if (takeNew) {
     try {
@@ -146,6 +149,8 @@ export async function updateStaffOrder(
     if (releaseOld) await redeemForOrder(oldCustomer!, id, staff.id);
     throw new Error("El pedido acaba de cambiar: vuelve a intentarlo");
   }
+  // Canje hecho: el codigo ya no vale para otro (si no se guardaba, seguia valiendo).
+  if (takeNew) await consumeRedeemCode(customerId!);
 
   // Ya servido: el consumo de insumos se rehace con los productos nuevos.
   if (order.status === "ENTREGADO") {

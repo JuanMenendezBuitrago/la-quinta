@@ -237,12 +237,12 @@
         <span class="muted">Cliente</span>
         <div class="customer-chip">
           <span><strong>{{ customer.name }}</strong> · <span class="code">{{ customer.customerCode }}</span></span>
-          <button class="button secondary" type="button" @click="customer = null">Quitar</button>
+          <button class="button secondary" type="button" @click="setCustomer(null)">Quitar</button>
         </div>
       </div>
       <div v-else-if="showCustomer" class="field">
         <span class="muted">Cliente (para sumar sus sellos)</span>
-        <CustomerLookup @found="customer = $event" />
+        <CustomerLookup @found="setCustomer($event)" />
       </div>
       <label v-if="showNote || note" class="field">
         <span class="muted">Nota</span>
@@ -567,13 +567,15 @@ async function openNote() {
 const { staff } = useStaffAuth();
 const redeeming = ref(false);
 const redeemLineKey = ref<string | null>(null);
+// Codigo de canje temporal que dio el cliente (comprobado en el dialogo); la API lo vuelve a mirar al guardar.
+const redeemCode = ref<string | null>(null);
 const discount = ref<DiscountInput | null>(null);
 const discountDialog = ref<InstanceType<typeof DiscountDialog> | null>(null);
 const grossCents = computed(() => totalCents.value + packagingCents.value);
 const redemption = computed<RedemptionInput | null>(() => {
   if (!redeeming.value) return null;
   const lineIndex = lines.value.findIndex((l) => l.key === redeemLineKey.value);
-  return { lineIndex: lineIndex === -1 ? null : lineIndex };
+  return { lineIndex: lineIndex === -1 ? null : lineIndex, code: redeemCode.value };
 });
 const redeemLine = computed(() => lines.value.find((l) => l.key === redeemLineKey.value) ?? null);
 const redemptionCents = computed(() => (redemption.value ? redemptionAmount(redemption.value, lines.value) : 0));
@@ -600,8 +602,19 @@ function openDiscounts(withRedeem = false) {
 function onDiscount(value: OrderDiscounts) {
   redeeming.value = !!value.redemption;
   redeemLineKey.value = value.redemption ? lines.value[value.redemption.lineIndex ?? -1]?.key ?? null : null;
+  // Al cambiar solo el producto del canje no se vuelve a pedir el codigo: se conserva.
+  redeemCode.value = value.redemption ? value.redemption.code ?? redeemCode.value : null;
   discount.value = value.discount;
   discountDialog.value?.close();
+}
+// El canje es de un cliente: si se quita o se cambia por otro, se quita (el nuevo tendria que dar su codigo).
+function setCustomer(next: CustomerMatch | null) {
+  if (next?.id !== customer.value?.id) {
+    redeeming.value = false;
+    redeemLineKey.value = null;
+    redeemCode.value = null;
+  }
+  customer.value = next;
 }
 const ticketEl = ref<HTMLElement | null>(null);
 
@@ -636,6 +649,7 @@ function reset() {
   discount.value = null;
   redeeming.value = false;
   redeemLineKey.value = null;
+  redeemCode.value = null;
   search.value = "";
   choosingPayment.value = false;
 }

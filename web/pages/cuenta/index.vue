@@ -203,8 +203,9 @@
               <!-- El canje se hace en el local, como descuento del pedido (asi el producto gratis
                    queda ligado al ticket y los sellos vuelven si se cancela). -->
               <p v-if="loyalty.rewardAvailable" class="reward-hint">
-                ¡Tienes {{ rewardLabel }} gratis! Pídelo en el local y da tu código de cliente al hacer el pedido. Hasta que lo canjees, tu tarjeta está llena y no suma más sellos.
+                ¡Tienes {{ rewardLabel }} gratis! Pídelo en el local y, al pedir, pulsa «Canjear en el local» y dile el código a quien te atiende. Hasta que lo canjees, tu tarjeta está llena y no suma más sellos.
               </p>
+              <RedeemCodePanel v-if="loyalty.rewardAvailable" />
             </div>
           </section>
 
@@ -233,6 +234,7 @@ import { useLightbox } from "~/composables/useLightbox";
 import ImageLightbox from "~/components/ImageLightbox.vue";
 import UserAvatar from "~/components/UserAvatar.vue";
 import AvatarPicker from "~/components/AvatarPicker.vue";
+import RedeemCodePanel from "~/components/RedeemCodePanel.vue";
 import FavoritesList from "~/components/FavoritesList.vue";
 import ReviewForm, { type MyReview } from "~/components/ReviewForm.vue";
 import GoogleReviewButton from "~/components/GoogleReviewButton.vue";
