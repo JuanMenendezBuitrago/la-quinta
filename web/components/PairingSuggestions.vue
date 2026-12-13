@@ -35,9 +35,11 @@ function formatPrice(pesos: number) {
 </script>
 
 <style scoped>
-/* Una sola fila (en la tablet el ticket no crece hacia abajo): lo que no cabe se desliza de lado */
-.pairings { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
-.pairings-label { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 13px; font-weight: 600; margin-right: 2px; }
+/* Excepcion a «que no crezca en vertical» (lo pidio Juan): aqui las pildoras pasan a la linea
+   siguiente al llegar al borde, para verlas todas sin deslizar. */
+.pairings { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+/* El titulo, en su propia fila encima de las pildoras */
+.pairings-label { flex: 0 0 100%; display: flex; align-items: center; gap: 4px; color: var(--accent); font-size: 13px; font-weight: 600; }
 .pairing {
   display: inline-flex;
   align-items: center;
@@ -51,10 +53,11 @@ function formatPrice(pesos: number) {
   font: inherit;
   font-size: 13.5px;
   cursor: pointer;
-  flex: none;
+  max-width: 100%;
+  min-width: 0;
   white-space: nowrap;
 }
 .pairing:hover { background: var(--accent-soft); }
-.pairing-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pairing-price { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.pairing-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pairing-price { flex: none; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 </style>
