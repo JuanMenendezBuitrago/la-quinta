@@ -194,8 +194,10 @@
         </li>
         <li class="ticket-total"><span>Total</span><span>{{ formatPrice(finalCents) }}</span></li>
       </ul>
-      <!-- «Va bien con» lo que lleva el ticket: para ofrecerlo y añadirlo con un toque -->
-      <PairingSuggestions v-if="lines.length" class="ticket-pairings" :menu="menu" :lines="lines" @add="addItem" />
+      <!-- «Va bien con» lo que lleva el ticket, solo para llevar: el cliente sigue en la barra y se le
+           puede ofrecer. En mesa, cuando se mira el ticket ya ha terminado de pedir (en el celular
+           se sugiere al marcar cada producto, en la barra superior). -->
+      <PairingSuggestions v-if="lines.length && isTakeaway" class="ticket-pairings" :menu="menu" :lines="lines" @add="addItem" />
       <p v-if="discountIssue" class="muted" style="color: var(--danger)">{{ discountIssue }}</p>
       <button v-if="lines.length && !discount && !redeeming" type="button" class="link-button add-discount" @click="openDiscounts()">
         <Percent :size="15" :stroke-width="1.8" aria-hidden="true" />
