@@ -77,9 +77,13 @@ export async function authFromToken(token: string | null): Promise<Pick<GraphQLC
 
   // Un token de cliente sigue siendo valido tras suprimir su cuenta (dura hasta 30 dias):
   // se comprueba aqui que la cuenta existe y no esta suprimida.
-  let customerId = payload?.kind === "customer" ? payload.sub : null;
-  if (customerId && !(await User.exists({ _id: customerId, deletedAt: { $exists: false } }))) {
-    customerId = null;
+  // Y al cerrar sesion: las sesiones firmadas antes dejan de valer (sessionsValidFrom), tambien
+  // las de otros dispositivos o la que alguien hubiera copiado.
+  let customerId = payload?.kind === "customer" && Types.ObjectId.isValid(payload.sub) ? payload.sub : null;
+  if (customerId) {
+    const user = await User.findOne({ _id: customerId, deletedAt: { $exists: false } }).select("sessionsValidFrom").lean();
+    const issuedAt = (payload?.iat ?? 0) * 1000;
+    if (!user || (user.sessionsValidFrom && issuedAt < user.sessionsValidFrom.getTime())) customerId = null;
   }
 
   // Igual con el personal: al desactivar una cuenta, su sesion abierta deja de valer al momento.

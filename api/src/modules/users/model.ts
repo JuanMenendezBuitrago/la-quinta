@@ -36,6 +36,8 @@ export interface UserDoc {
   // el documento se conserva para que sus pedidos, que hay que guardar por obligaciones
   // contables, sigan apuntando a un cliente. Ver modules/privacy.
   deletedAt?: Date;
+  /** Al cerrar sesion: las sesiones firmadas antes dejan de valer (ver graphql/context.ts). */
+  sessionsValidFrom?: Date;
   createdAt: Date;
 }
 
@@ -58,6 +60,7 @@ const userSchema = new Schema<UserDoc>({
     type: new Schema<NewsletterConsentDoc>({ acceptedAt: { type: Date, required: true } }, { _id: false }),
   },
   deletedAt: { type: Date },
+  sessionsValidFrom: { type: Date },
   createdAt: { type: Date, default: () => new Date() },
 });
 

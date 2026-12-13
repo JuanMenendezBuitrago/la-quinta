@@ -160,6 +160,11 @@ export function useAuth() {
   );
   const { mutate: requestOtp } = useMutation(REQUEST_OTP);
   const { mutate: verifyOtp } = useMutation(VERIFY_OTP);
+  const { mutate: customerLogout } = useMutation(gql`
+    mutation CustomerLogout {
+      customerLogout
+    }
+  `);
 
   /** Envia el codigo y devuelve que hay que pedir en el paso siguiente: el nombre (solo a
    * clientes nuevos) y la autorizacion de datos (nuevos o sin la version vigente de la politica). */
@@ -192,6 +197,9 @@ export function useAuth() {
   }
 
   async function logout() {
+    // Primero en la API, para que la sesion deje de valer aunque alguien la hubiera copiado; si
+    // falla (sin conexion), se cierra igual en este dispositivo.
+    await customerLogout().catch(() => {});
     await onLogout();
     customer.value = null;
   }

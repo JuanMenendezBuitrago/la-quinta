@@ -1,5 +1,5 @@
 import { randomInt } from "crypto";
-import { Schema, model, Types } from "mongoose";
+import { Schema, model, Types, type QueryFilter } from "mongoose";
 
 export type OrderStatus = "NUEVO" | "EN_PREPARACION" | "LISTO" | "ENTREGADO" | "CANCELADO";
 
@@ -350,10 +350,9 @@ const orderSchema = new Schema<OrderDoc>({
 // Historial de un cliente (Mis pedidos, ficha de cliente en el panel).
 orderSchema.index({ customerId: 1, createdAt: -1 });
 
-orderSchema.pre("save", function (next) {
+orderSchema.pre("save", function () {
   // Al crearlo, el mismo instante que createdAt (guardar y pagar fija todos sus pasos a uno solo).
   this.updatedAt = this.isNew ? this.createdAt : new Date();
-  next();
 });
 
 export const Order = model<OrderDoc>("Order", orderSchema);
@@ -397,11 +396,12 @@ const PAYMENT_TRACKING_SINCE = new Date("2026-09-24T00:00:00Z");
  * Solo los de antes del cobro: corre en cada arranque (cada despliegue) y, sin ese limite, cerraba
  * los de mesa servidos y aun sin cobrar, que desaparecian de la cola sin pago.
  */
+// updatePipeline: mongoose 9 rechaza las actualizaciones con pipeline (array) si no se piden asi.
 export async function backfillCompletedOrders() {
-  const filter = { status: "ENTREGADO", completedAt: { $exists: false }, createdAt: { $lt: PAYMENT_TRACKING_SINCE } };
+  const filter: QueryFilter<OrderDoc> = { status: "ENTREGADO", completedAt: { $exists: false }, createdAt: { $lt: PAYMENT_TRACKING_SINCE } };
   const result = await Order.updateMany(filter, [
     { $set: { completedAt: "$updatedAt", deliveredAt: { $ifNull: ["$deliveredAt", "$updatedAt"] } } },
-  ]);
+  ], { updatePipeline: true });
   if (result.modifiedCount) console.log(`[orders] ${result.modifiedCount} pedidos entregados marcados como cerrados`);
 }
 
@@ -430,7 +430,7 @@ export async function backfillStatusHistory() {
         },
       },
     },
-  ]);
+  ], { updatePipeline: true });
   if (result.modifiedCount) console.log(`[orders] historial de estados reconstruido en ${result.modifiedCount} pedidos`);
 }
 
@@ -452,7 +452,7 @@ export async function backfillRedemptions() {
       },
     },
     { $unset: "discount" },
-  ]);
+  ], { updatePipeline: true });
   if (result.modifiedCount) console.log(`[orders] ${result.modifiedCount} canjes de sellos pasados a su propio campo`);
 }
 
@@ -460,16 +460,16 @@ export async function backfillRedemptions() {
 const ACTIVE_STATUSES: OrderStatus[] = ["NUEVO", "EN_PREPARACION", "LISTO"];
 // De mesa o barra, ya servido pero sin cobrar: sigue en la cola, en "Por cobrar".
 /** Sin partes cobradas (filtro): modificar, descontar, cancelar o cobrar entero solo asi. */
-export const NO_PARTIAL_PAYMENTS = { "payments.0": { $exists: false } };
+export const NO_PARTIAL_PAYMENTS: QueryFilter<OrderDoc> = { "payments.0": { $exists: false } };
 
-export const AWAITING_PAYMENT = {
+export const AWAITING_PAYMENT: QueryFilter<OrderDoc> = {
   status: "ENTREGADO",
   serviceType: "MESA",
   paidAt: { $exists: false },
   completedAt: { $exists: false },
 };
 /** Lo que esta en la cola: activo o servido en mesa sin cobrar. */
-export const OPEN_ORDER = { $or: [{ status: { $in: ACTIVE_STATUSES } }, AWAITING_PAYMENT] };
+export const OPEN_ORDER: QueryFilter<OrderDoc> = { $or: [{ status: { $in: ACTIVE_STATUSES } }, AWAITING_PAYMENT] };
 
 export function isTakeaway(order: Pick<OrderDoc, "takeaway" | "serviceType">) {
   return order.takeaway ?? (order.serviceType ? order.serviceType === "LLEVAR" : true);

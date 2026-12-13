@@ -151,6 +151,8 @@ export const usersTypeDefs = /* GraphQL */ `
   }
 
   extend type Mutation {
+    """Cliente: cierra sesion en todos sus dispositivos (sus sesiones anteriores dejan de valer)."""
+    customerLogout: Boolean!
     """Paso 1 del login: envia un codigo de un solo uso al email (identifier; solo se acepta email)."""
     requestOtp(identifier: String!): Boolean!
     """Paso 2 del login: valida el codigo y devuelve un token de sesion. acceptPrivacyPolicy es

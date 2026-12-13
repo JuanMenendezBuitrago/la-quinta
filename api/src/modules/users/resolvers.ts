@@ -138,6 +138,12 @@ export const usersResolvers = {
       await requestOtp(args.identifier, ctx.clientIp);
       return true;
     },
+    customerLogout: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
+      // Sin sesion valida no hay nada que cerrar: la web borra la cookie igualmente.
+      if (!ctx.customerId) return true;
+      await User.updateOne({ _id: ctx.customerId }, { sessionsValidFrom: sessionsCutoff() });
+      return true;
+    },
     verifyOtp: async (
       _: unknown,
       args: { identifier: string; code: string; name?: string; acceptPrivacyPolicy?: boolean; subscribeNewsletter?: boolean },

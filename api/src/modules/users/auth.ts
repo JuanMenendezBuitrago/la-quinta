@@ -236,13 +236,23 @@ export async function verifyOtpAndIssueToken(
  * - Por cuenta y conexion (IP): pocos fallos y un rato de espera. Contarlo solo por cuenta dejaba
  *   que cualquiera bloqueara a un compañero fallando a proposito.
  * - Por cuenta, de todas las conexiones juntas: un tope mas alto, para quien lo reparte entre
- *   muchas IPs.
+ *   muchas IPs. No frena a las conexiones desde las que ya se entro bien en esa cuenta (p. ej. la
+ *   tablet del local): si no, cualquiera podia dejar a todo el personal sin poder entrar fallando
+ *   a proposito desde fuera.
+ * - Por conexion, de todas las cuentas juntas: que una misma IP no vaya probando cuenta tras cuenta.
  * El intento se cuenta antes de comparar (atomico): muchos a la vez no se saltan el limite.
  */
 const STAFF_LOGIN_MAX_FAILS = 5;
 const STAFF_LOGIN_LOCK_SECONDS = 5 * 60;
 const STAFF_LOGIN_MAX_FAILS_ALL = 30;
 const STAFF_LOGIN_ALL_WINDOW_SECONDS = 15 * 60;
+const STAFF_LOGIN_MAX_FAILS_PER_IP = 20;
+const STAFF_LOGIN_TRUSTED_SECONDS = 60 * 24 * 60 * 60;
+
+/** Conexion desde la que ya se entro bien en esa cuenta (los ultimos 60 dias). */
+function staffLoginTrustedKey(staffId: string, clientIp: string) {
+  return `staff-login-trusted:${staffId}:${clientIp}`;
+}
 
 function staffLoginFailsKey(staffId: string, clientIp: string | null) {
   return clientIp ? `staff-login-fails:${staffId}:${clientIp}` : `staff-login-fails:${staffId}`;
@@ -257,16 +267,21 @@ async function issueStaffToken(staff: StaffUserDoc | null, password: string, cli
   const failsKey = staffLoginFailsKey(id, clientIp);
   const allKey = staffLoginAllFailsKey(id);
 
-  const counted = await redisClient
+  const ipKey = clientIp ? `rl:staff-login-fail:ip:${clientIp}` : null;
+  const trusted = clientIp ? (await redisClient.exists(staffLoginTrustedKey(id, clientIp))) === 1 : false;
+
+  const tx = redisClient
     .multi()
     .incr(failsKey)
     .expire(failsKey, STAFF_LOGIN_LOCK_SECONDS, "NX")
     .incr(allKey)
-    .expire(allKey, STAFF_LOGIN_ALL_WINDOW_SECONDS, "NX")
-    .exec();
+    .expire(allKey, STAFF_LOGIN_ALL_WINDOW_SECONDS, "NX");
+  if (ipKey) tx.incr(ipKey).expire(ipKey, STAFF_LOGIN_ALL_WINDOW_SECONDS, "NX");
+  const counted = await tx.exec();
   const fails = Number(counted?.[0]?.[1] ?? Infinity);
   const allFails = Number(counted?.[2]?.[1] ?? Infinity);
-  if (fails > STAFF_LOGIN_MAX_FAILS || allFails > STAFF_LOGIN_MAX_FAILS_ALL) {
+  const ipFails = ipKey ? Number(counted?.[4]?.[1] ?? Infinity) : 0;
+  if (fails > STAFF_LOGIN_MAX_FAILS || (!trusted && allFails > STAFF_LOGIN_MAX_FAILS_ALL) || (!trusted && ipFails > STAFF_LOGIN_MAX_FAILS_PER_IP)) {
     throw new Error("Demasiados intentos fallidos. Espera unos minutos y vuelve a probar.");
   }
 
@@ -275,8 +290,13 @@ async function issueStaffToken(staff: StaffUserDoc | null, password: string, cli
   // Despues de la contraseña: asi solo quien la sabe se entera de que la cuenta existe.
   if (staff.active === false) throw new Error("Esta cuenta esta desactivada. Habla con gestion.");
 
-  // Acierto: ese intento no era un fallo.
-  await redisClient.del(failsKey, allKey);
+  // Acierto: ese intento no era un fallo, y la conexion queda como conocida para esta cuenta. El
+  // contador global no se borra: si no, quien ataca desde fuera lo veria reiniciarse con cada
+  // entrada buena del local. Se resta solo este intento.
+  const done = redisClient.multi().del(failsKey).decr(allKey);
+  if (ipKey) done.decr(ipKey);
+  if (clientIp) done.set(staffLoginTrustedKey(id, clientIp), "1", "EX", STAFF_LOGIN_TRUSTED_SECONDS);
+  await done.exec();
   return { token: signStaffToken(staff), staff };
 }
 

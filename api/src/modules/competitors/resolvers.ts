@@ -153,7 +153,7 @@ export const competitorsResolvers = {
         mimeType: s.mimeType ?? null,
       })),
     items: async (doc: CompetitorDoc) => {
-      const ids = doc.items.map((i) => i.menuItemId).filter(Boolean);
+      const ids = doc.items.map((i) => i.menuItemId).filter((id): id is Types.ObjectId => !!id);
       const names = new Map((await MenuItem.find({ _id: { $in: ids } }).select("name").lean()).map((m) => [m._id.toString(), m.name]));
       return doc.items.map((i) => ({
         id: i._id.toString(),

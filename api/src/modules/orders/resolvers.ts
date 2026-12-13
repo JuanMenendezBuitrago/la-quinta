@@ -1,7 +1,7 @@
 import { withFilter } from "graphql-subscriptions";
-import { Types } from "mongoose";
+import { Types, type QueryFilter } from "mongoose";
 import { GraphQLContext, requireCustomer, requireStaff, wsSessionStillValid } from "../../graphql/context";
-import { ALLOWED_FROM, AWAITING_PAYMENT, CUSTOMER_TABLES, NO_PARTIAL_PAYMENTS, OPEN_ORDER, checkCashReceived, isTakeaway, Order, OrderDiscountDoc, OrderStatus, PAYMENT_METHODS, PaymentMethod, STATUS_LABELS, ServiceType } from "./model";
+import { ALLOWED_FROM, AWAITING_PAYMENT, CUSTOMER_TABLES, NO_PARTIAL_PAYMENTS, OPEN_ORDER, checkCashReceived, isTakeaway, Order, OrderDiscountDoc, OrderDoc, OrderStatus, PAYMENT_METHODS, PaymentMethod, STATUS_LABELS, ServiceType } from "./model";
 import { tryComplete } from "./complete";
 import { nextPartAmount, paidCents, paidUnits, remainingCents } from "./split";
 import { buildOrderLines, createWithUniqueCode, type OrderLineRequest } from "./create";
@@ -419,7 +419,7 @@ export const ordersResolvers = {
       const staff = requireStaff(ctx, ["barra", "gestion"]);
       // Solo antes de cobrarlo: lo cobrado ya cuenta en la caja tal cual.
       // Ni con partes ya cobradas: cambiaria lo que le toca a cada uno.
-      const unpaid = { paidAt: { $exists: false }, completedAt: { $exists: false }, status: { $ne: "CANCELADO" }, ...NO_PARTIAL_PAYMENTS };
+      const unpaid: QueryFilter<OrderDoc> = { paidAt: { $exists: false }, completedAt: { $exists: false }, status: { $ne: "CANCELADO" }, ...NO_PARTIAL_PAYMENTS };
       const current = await Order.findOne({ _id: args.id, ...unpaid })
         .select("totalCents discount redemption customerId items")
         .lean();

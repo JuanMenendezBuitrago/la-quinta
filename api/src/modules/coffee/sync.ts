@@ -155,7 +155,9 @@ export async function syncPresentations(coffee: CleanCoffee, existing: CoffeePre
       );
     } else {
       // Nuevo, o su producto se borro desde la carta: se vuelve a crear.
-      menuItemId = (await MenuItem.create({ ...fields, realPhoto, allergens: [], modifiers: [] }))._id;
+      // Como objeto suelto: los tipos de mongoose 9 no admiten null en description/imageUrl al crear.
+      const created = await MenuItem.create({ ...fields, realPhoto, allergens: [], modifiers: [] } as Record<string, unknown>);
+      menuItemId = created._id as Types.ObjectId;
     }
     await ensureBagRecipe(menuItemId, supplyId);
     result.push({ grams: p.grams, available: p.available, menuItemId, supplyId });

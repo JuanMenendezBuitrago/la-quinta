@@ -204,8 +204,8 @@ export const inventoryResolvers = {
         .lean();
 
       // Codigos de pedido y nombres del personal en dos consultas, no una por movimiento.
-      const orderIds = movements.map((m) => m.orderId).filter(Boolean);
-      const staffIds = movements.map((m) => m.staffId).filter(Boolean);
+      const orderIds = movements.map((m) => m.orderId).filter((id): id is Types.ObjectId => !!id);
+      const staffIds = movements.map((m) => m.staffId).filter((id): id is Types.ObjectId => !!id);
       const [orders, staff] = await Promise.all([
         orderIds.length ? Order.find({ _id: { $in: orderIds } }).select("code").lean() : [],
         staffIds.length ? StaffUser.find({ _id: { $in: staffIds } }).select("name").lean() : [],

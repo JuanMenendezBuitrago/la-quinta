@@ -71,9 +71,8 @@ coffeeSchema.index({ name: 1 }, { unique: true, collation: { locale: "es", stren
 // De un producto de la carta a su cafe (p. ej. para mostrar la ficha en la vista del producto).
 coffeeSchema.index({ "presentations.menuItemId": 1 });
 
-coffeeSchema.pre("save", function (next) {
+coffeeSchema.pre("save", function () {
   this.updatedAt = new Date();
-  next();
 });
 
 export const Coffee = model<CoffeeDoc>("Coffee", coffeeSchema);

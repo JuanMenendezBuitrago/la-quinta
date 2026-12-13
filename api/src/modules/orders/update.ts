@@ -1,4 +1,4 @@
-import { Types } from "mongoose";
+import { Types, type QueryFilter } from "mongoose";
 import { revertConsumption } from "../inventory/stock";
 import { consumeForOrder } from "../inventory/listeners";
 import { assertRewardAvailable, redeemForOrder, refundOrderRedemption } from "../loyalty/redemption";
@@ -9,7 +9,7 @@ import type { StaffRole } from "../users/model";
 import { buildClosedPayload } from "./closed";
 import { buildOrderLines, type OrderLineRequest } from "./create";
 import { buildDiscount, buildRedemption, rebaseDiscount, type OrderDiscountInput, type OrderRedemptionInput } from "./discount";
-import { isTakeaway, NO_PARTIAL_PAYMENTS, Order, type OrderDiscountDoc, type ServiceType } from "./model";
+import { isTakeaway, NO_PARTIAL_PAYMENTS, Order, type OrderDiscountDoc, type OrderDoc, type ServiceType } from "./model";
 
 export interface StaffOrderUpdateInput {
   items: OrderLineRequest[];
@@ -48,7 +48,7 @@ export async function updateStaffOrder(
 ) {
   if (!Types.ObjectId.isValid(id)) throw new Error("Pedido no encontrado");
   // Ni con partes ya cobradas (cuenta dividida): cambiaria lo que le toca a cada uno.
-  const unpaid = { paidAt: { $exists: false }, completedAt: { $exists: false }, status: { $ne: "CANCELADO" }, ...NO_PARTIAL_PAYMENTS };
+  const unpaid: QueryFilter<OrderDoc> = { paidAt: { $exists: false }, completedAt: { $exists: false }, status: { $ne: "CANCELADO" }, ...NO_PARTIAL_PAYMENTS };
   const current = await Order.findOne({ _id: id, ...unpaid }).lean();
   if (!current) {
     const order = await Order.findById(id).select("code status paidAt payments").lean();
