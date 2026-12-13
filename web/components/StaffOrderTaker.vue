@@ -962,6 +962,8 @@ input {
 .ticket { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 80px; }
 .ticket h3 { text-transform: uppercase; margin: 0; }
 .ticket-lines { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+/* Por si algo de una linea no cabe en un movil (letra del sistema grande): que no ensanche la pagina */
+.ticket { min-width: 0; overflow-x: clip; }
 .ticket-lines li { display: flex; justify-content: space-between; gap: 12px; }
 .ticket-lines li.ticket-line { flex-direction: column; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .ticket-line-main { display: flex; align-items: center; gap: 10px; }

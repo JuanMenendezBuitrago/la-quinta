@@ -50,11 +50,18 @@ function formatPrice(priceCents: number) {
 
 <style scoped>
 .line-options { display: flex; flex-direction: column; gap: 6px; }
-.line-option { display: flex; align-items: center; gap: 10px; }
+.line-option { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* El nombre del grupo puede ser largo ("Leche almendra / deslactosada / avena"): como mucho la
+   mitad, partido en lineas, para que el desplegable se lea. */
+.line-option > span { flex: 0 1 auto; max-width: 50%; min-width: 0; overflow-wrap: anywhere; }
+/* width: 0 + flex-grow: el ancho lo da la fila y no la opcion mas larga. Sin esto, en Android el
+   select no baja de lo que mide su opcion mas larga y ensancha la pagina (el emulador no lo hace). */
 .line-option select {
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
-  width: auto;
+  width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
   padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid var(--field-border);
