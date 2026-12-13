@@ -57,7 +57,7 @@
         class="shortcut"
         :class="{ selected: quantityOf(item.id) }"
         :aria-label="`Añadir ${item.name}`"
-        @click="addItem(item)"
+        @click="markItem(item)"
       >
         <Layers v-if="item.isCombo" class="combo-icon" :size="14" :stroke-width="2" aria-label="Combo" />
         <span class="shortcut-name">{{ item.name }}</span>
@@ -107,7 +107,7 @@
       @touchend.passive="onGridTouchEnd"
     >
       <li v-for="item in visibleItems" :key="item.id" class="tile" :class="{ selected: quantityOf(item.id), combo: item.isCombo }">
-        <button type="button" class="tile-add" :aria-label="`Añadir ${item.isCombo ? 'el combo ' : ''}${item.name}`" @click="addItem(item)">
+        <button type="button" class="tile-add" :aria-label="`Añadir ${item.isCombo ? 'el combo ' : ''}${item.name}`" @click="markItem(item)">
           <span class="tile-head">
             <!-- Combos: destacados, con lo que llevan (lo que se elige se pide luego en el ticket) -->
             <span v-if="item.isCombo" class="tile-combo-badge">
@@ -328,7 +328,8 @@ import EmptyState from "~/components/EmptyState.vue";
 import { gql } from "graphql-tag";
 import PairingSuggestions from "~/components/PairingSuggestions.vue";
 import { cartLineKey, orderLinesInput, useCart, type CartLine } from "~/composables/useCart";
-import { MENU_QUERY, comboSummary, defaultCartOptions, missingModifiers, priceNow, useMenuPrices, type MenuCategory, type MenuItem } from "~/composables/useMenu";
+import { MENU_QUERY, comboSummary, defaultCartOptions, itemPairings, missingModifiers, priceNow, useMenuPrices, type MenuCategory, type MenuItem } from "~/composables/useMenu";
+import { PHONE_QUERY, useTopbarPairings } from "~/composables/useTopbarPairings";
 import CashChangeDialog from "~/components/CashChangeDialog.vue";
 import StaffActingPicker from "~/components/StaffActingPicker.vue";
 import DiscountDialog from "~/components/DiscountDialog.vue";
@@ -488,6 +489,36 @@ function quantityOf(menuItemId: string) {
 function addItem(item: MenuItem) {
   add({ id: item.id, name: item.name, priceCents: priceNow(item) }, defaultCartOptions(item));
 }
+
+// Celular: al marcar un producto, sus «Va bien con» en la barra superior (el ticket queda lejos).
+const topbarPairings = useTopbarPairings();
+const isPhone = ref(false);
+let phoneQuery: MediaQueryList | null = null;
+const onPhoneChange = () => {
+  isPhone.value = !!phoneQuery?.matches;
+  if (!isPhone.value) topbarPairings.hide();
+};
+onMounted(() => {
+  phoneQuery = window.matchMedia(PHONE_QUERY);
+  onPhoneChange();
+  phoneQuery.addEventListener("change", onPhoneChange);
+});
+onBeforeUnmount(() => {
+  phoneQuery?.removeEventListener("change", onPhoneChange);
+  topbarPairings.hide();
+});
+
+/** Producto marcado en la carta (cuadricula o atajos): se añade y, en el celular, se sugiere lo que va con el. */
+function markItem(item: MenuItem) {
+  addItem(item);
+  if (isPhone.value) topbarPairings.show(item.name, itemPairings(menu.value, item.id));
+}
+// Lo que se toca en la barra va a este ticket (sin abrir otra tanda de sugerencias).
+watch(topbarPairings.picked, (item) => {
+  if (!item) return;
+  topbarPairings.picked.value = null;
+  addItem(item);
+});
 // El "−" de la tarjeta quita primero de la linea sin personalizar; si no la hay, de la ultima.
 function removeOne(menuItemId: string) {
   const itemLines = lines.value.filter((l) => l.menuItemId === menuItemId);

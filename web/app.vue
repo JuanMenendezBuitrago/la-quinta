@@ -1,7 +1,9 @@
 <template>
   <!-- Al menos todo el alto de la pantalla: con poco contenido, el pie queda pegado abajo -->
   <div class="app-shell">
-    <header class="topbar">
+    <header class="topbar" :class="{ 'pairings-on': inStaff && !!topbarPairings }">
+      <!-- Movil, Tomar pedido: «Va bien con» lo que se acaba de marcar, deslizandose sobre la barra -->
+      <TopbarPairings v-if="inStaff && staff" />
       <NuxtLink :to="inStaff && staff ? '/staff' : '/'" class="brand" aria-label="La Quinta">
         <!-- En movil, el logotipo compacto "La 5ta"; en el resto, el horizontal "laquintaesencia" -->
         <img src="/logo-laquintaesencia.png" alt="La Quinta" class="brand-logo brand-logo--wide" width="694" height="76" />
@@ -70,6 +72,8 @@ import StaffActingSwitcher from "~/components/StaffActingSwitcher.vue";
 import StaffQuickBar from "~/components/StaffQuickBar.vue";
 import UserAvatar from "~/components/UserAvatar.vue";
 import UpdateBanner from "~/components/UpdateBanner.vue";
+import TopbarPairings from "~/components/TopbarPairings.vue";
+import { useTopbarPairings } from "~/composables/useTopbarPairings";
 
 const { cartCount, clear: clearCart } = useCart();
 // Si se activa "solo el personal crea pedidos", el carrito deja de existir para el cliente.
@@ -79,6 +83,7 @@ watch(canOrder, (enabled) => {
 });
 
 const { staff } = useStaffAuth();
+const { current: topbarPairings } = useTopbarPairings();
 const { customer } = useAuth();
 const route = useRoute();
 const inStaff = computed(() => route.path === "/staff" || route.path.startsWith("/staff/"));
@@ -125,6 +130,17 @@ await useAsyncData("session", async () => {
   background: var(--bg);
   flex-wrap: nowrap;
   gap: 10px;
+  /* Lo que se aparta de lado al entrar las sugerencias no saca barra horizontal (clip, y no hidden:
+     los menus desplegables siguen saliendo por debajo) */
+  overflow-x: clip;
+}
+/* Sugerencias en la barra (TopbarPairings): el contenido se va a la derecha mientras entran.
+   Solo lleva transform mientras tanto: con transform, el panel lateral del menu (position: fixed)
+   dejaria de ocupar la pantalla. */
+.topbar > :not(.topbar-pairings) { transition: transform 0.28s ease; }
+.topbar.pairings-on > :not(.topbar-pairings) { transform: translateX(100vw); }
+@media (prefers-reduced-motion: reduce) {
+  .topbar > :not(.topbar-pairings) { transition: none; }
 }
 .brand {
   font-family: var(--font-serif);

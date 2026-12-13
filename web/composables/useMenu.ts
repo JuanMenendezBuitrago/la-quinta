@@ -181,18 +181,33 @@ export function pairingSuggestions(menu: MenuCategory[], lines: { menuItemId: st
   const seen = new Set<string>();
   const candidates: MenuItem[] = [];
   for (const line of [...lines].reverse()) {
-    const lineItem = byId.get(line.menuItemId);
-    // Lo que ya se pide como opcion del producto (la Chantilly del Frappe) no se sugiere suelto.
-    const asOption = new Set(lineItem?.modifiers.flatMap((m) => m.group.options.map((o) => o.name.trim().toLowerCase())) ?? []);
-    for (const id of lineItem?.pairingIds ?? []) {
-      const item = byId.get(id);
-      if (!item || inCart.has(id) || seen.has(id) || asOption.has(item.name.trim().toLowerCase())) continue;
-      seen.add(id);
+    for (const item of pairingsOf(byId, line.menuItemId)) {
+      if (inCart.has(item.id) || seen.has(item.id)) continue;
+      seen.add(item.id);
       candidates.push(item);
     }
   }
   const fresh = (i: MenuItem) => (cartCategories.has(categoryOf.get(i.id)) ? 1 : 0);
   return candidates.sort((a, b) => fresh(a) - fresh(b)).slice(0, max);
+}
+
+/**
+ * «Va bien con» de un producto, en el orden de Carta: solo los que estan en la carta y sin lo que
+ * ya se pide como opcion suya (la Chantilly del Frappe). No mira el pedido: en una mesa, el
+ * segundo que pide un Capuccino puede querer el mismo Palito de Queso que el primero.
+ */
+function pairingsOf(byId: Map<string, MenuItem>, itemId: string): MenuItem[] {
+  const item = byId.get(itemId);
+  if (!item) return [];
+  const asOption = new Set(item.modifiers.flatMap((m) => m.group.options.map((o) => o.name.trim().toLowerCase())));
+  return item.pairingIds
+    .map((id) => byId.get(id))
+    .filter((p): p is MenuItem => !!p && !asOption.has(p.name.trim().toLowerCase()));
+}
+
+/** Lo que va con el producto que se acaba de marcar (barra superior del celular en Tomar pedido). */
+export function itemPairings(menu: MenuCategory[], itemId: string, max = 3): MenuItem[] {
+  return pairingsOf(new Map(menu.flatMap((c) => c.items).map((i) => [i.id, i])), itemId).slice(0, max);
 }
 
 /** Opcion de un grupo como la guarda el carrito (isDefault: la que lleva el producto sin pedirla). */
