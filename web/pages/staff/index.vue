@@ -412,6 +412,11 @@
         <InventoryAdmin />
       </section>
 
+      <!-- Recetario: como se elabora cada producto (barra y gestion, solo lectura) -->
+      <section v-else-if="activeTab === 'recetario'">
+        <RecipeBook />
+      </section>
+
       <!-- Carta (solo gestion) -->
       <section v-else-if="activeTab === 'carta'">
         <MenuAdmin />
@@ -552,6 +557,7 @@ import CoffeeAdmin from "~/components/CoffeeAdmin.vue";
 import StaffAdmin from "~/components/StaffAdmin.vue";
 import CompetitorsAdmin from "~/components/CompetitorsAdmin.vue";
 import PricingAdmin from "~/components/PricingAdmin.vue";
+import RecipeBook from "~/components/RecipeBook.vue";
 import NewsletterAdmin from "~/components/NewsletterAdmin.vue";
 import SiteSettingsAdmin from "~/components/SiteSettingsAdmin.vue";
 import CustomersAdmin from "~/components/CustomersAdmin.vue";

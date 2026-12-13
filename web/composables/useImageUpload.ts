@@ -16,13 +16,24 @@ export function useImageUpload() {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return null;
+    try {
+      return await uploadFile(file);
+    } finally {
+      input.value = "";
+    }
+  }
 
+  /**
+   * Sube un archivo (o una imagen ya reescalada, ver shrinkImage) y devuelve su ruta, o null si no
+   * se pudo (el motivo queda en uploadError).
+   */
+  async function uploadFile(file: Blob, filename = "imagen.jpg"): Promise<string | null> {
     uploading.value = true;
     uploadError.value = "";
     try {
       const uploadsBase = String(config.public.graphqlHttp).replace(/\/graphql\/?$/, "");
       const body = new FormData();
-      body.append("file", file);
+      body.append("file", file, file instanceof File ? file.name : filename);
 
       const res = await fetch(`${uploadsBase}/uploads`, {
         method: "POST",
@@ -40,9 +51,8 @@ export function useImageUpload() {
       return null;
     } finally {
       uploading.value = false;
-      input.value = "";
     }
   }
 
-  return { uploading, uploadError, uploadFromInput };
+  return { uploading, uploadError, uploadFromInput, uploadFile };
 }

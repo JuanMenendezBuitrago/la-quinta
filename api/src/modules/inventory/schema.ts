@@ -87,9 +87,26 @@ export const inventoryTypeDefs = /* GraphQL */ `
     onlyTakeaway: Boolean!
   }
 
+  """Un paso de la preparacion, con su foto opcional."""
+  type RecipeStep {
+    text: String!
+    """Ruta de la foto (/uploads/...)."""
+    imageUrl: String
+  }
+
+  input RecipeStepInput {
+    text: String!
+    """Ruta devuelta por POST /uploads."""
+    imageUrl: String
+  }
+
   type Recipe {
     menuItemId: ID!
     lines: [RecipeLine!]!
+    """Como se prepara una unidad, en orden."""
+    steps: [RecipeStep!]!
+    """Tiempo estimado de preparacion de una unidad, en minutos."""
+    estimatedMinutes: Float
   }
 
   type PreparationLine {
@@ -104,6 +121,10 @@ export const inventoryTypeDefs = /* GraphQL */ `
     """Lo que sale de una tanda, en la unidad base del insumo producido."""
     yieldQty: Float!
     lines: [PreparationLine!]!
+    """Como se prepara una tanda, en orden."""
+    steps: [RecipeStep!]!
+    """Tiempo estimado de una tanda, en minutos."""
+    estimatedMinutes: Float
   }
 
   """Insumo que es una opcion de la carta (p. ej. Leche "Avena" = "Leche de avena")."""
@@ -153,7 +174,7 @@ export const inventoryTypeDefs = /* GraphQL */ `
     supplies(includeInactive: Boolean): [Supply!]!
     """Historial de un insumo, del mas reciente al mas antiguo."""
     supplyMovements(supplyId: ID!, limit: Int, offset: Int): [StockMovement!]!
-    """Gestion: recetas de todos los productos que tienen una."""
+    """Barra y Gestion: recetas de todos los productos que tienen una (el Recetario las muestra a la barra)."""
     recipes: [Recipe!]!
     """Barra y Gestion: elaboraciones (para producirlas) con su receta por tanda."""
     preparations: [Preparation!]!
@@ -172,10 +193,16 @@ export const inventoryTypeDefs = /* GraphQL */ `
     deleteSupply(id: ID!): Boolean!
     """Personal (barra y gestion): correccion manual del saldo, con motivo."""
     adjustStock(supplyId: ID!, delta: Float!, note: String!): Supply!
-    """Gestion: lines vacio borra la receta."""
-    setRecipe(menuItemId: ID!, lines: [RecipeLineInput!]!): Recipe
-    """Gestion: receta de una tanda de una elaboracion. lines vacio la deja de ser."""
-    setPreparation(supplyId: ID!, yieldQty: Float!, lines: [PreparationLineInput!]!): Preparation
+    """
+    Gestion: sin ingredientes ni pasos ni tiempo, borra la receta. steps y estimatedMinutes sin
+    enviar se quedan como estaban; estimatedMinutes null lo quita.
+    """
+    setRecipe(menuItemId: ID!, lines: [RecipeLineInput!]!, steps: [RecipeStepInput!], estimatedMinutes: Float): Recipe
+    """
+    Gestion: receta de una tanda de una elaboracion. lines vacio la deja de ser. steps y
+    estimatedMinutes, como en setRecipe.
+    """
+    setPreparation(supplyId: ID!, yieldQty: Float!, lines: [PreparationLineInput!]!, steps: [RecipeStepInput!], estimatedMinutes: Float): Preparation
     """
     Gestion: el insumo que es una opcion de la carta. Al pedirla en lugar de la de por defecto,
     la receta cambia un insumo por otro en la misma cantidad; si no hay nada que cambiar, se

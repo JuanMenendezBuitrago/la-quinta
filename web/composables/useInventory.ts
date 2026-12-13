@@ -39,9 +39,19 @@ export interface RecipeLine {
   onlyTakeaway: boolean;
 }
 
+/** Un paso de la preparacion, con su foto opcional (/uploads/...). */
+export interface RecipeStep {
+  text: string;
+  imageUrl: string | null;
+}
+
 export interface Recipe {
   menuItemId: string;
   lines: RecipeLine[];
+  /** Como se prepara una unidad, en orden. */
+  steps: RecipeStep[];
+  /** Minutos que se tarda en preparar una unidad. */
+  estimatedMinutes: number | null;
 }
 
 export interface PreparationLine {
@@ -54,6 +64,10 @@ export interface Preparation {
   supply: Supply;
   yieldQty: number;
   lines: PreparationLine[];
+  /** Como se prepara una tanda, en orden. */
+  steps: RecipeStep[];
+  /** Minutos que lleva una tanda. */
+  estimatedMinutes: number | null;
 }
 
 /** Datos editables de un insumo (alta y edicion). minStock null mientras no sea un numero. */
@@ -98,6 +112,8 @@ export const RECIPES_QUERY = gql`
     recipes {
       menuItemId
       lines { supply { ${SUPPLY_FIELDS} } qty onlyTakeaway }
+      steps { text imageUrl }
+      estimatedMinutes
     }
   }
 `;
@@ -152,8 +168,8 @@ export const RECORD_COUNT = gql`
   }
 `;
 export const SET_RECIPE = gql`
-  mutation SetRecipe($menuItemId: ID!, $lines: [RecipeLineInput!]!) {
-    setRecipe(menuItemId: $menuItemId, lines: $lines) { menuItemId }
+  mutation SetRecipe($menuItemId: ID!, $lines: [RecipeLineInput!]!, $steps: [RecipeStepInput!], $estimatedMinutes: Float) {
+    setRecipe(menuItemId: $menuItemId, lines: $lines, steps: $steps, estimatedMinutes: $estimatedMinutes) { menuItemId }
   }
 `;
 
@@ -163,12 +179,14 @@ export const PREPARATIONS_QUERY = gql`
       supply { ${SUPPLY_FIELDS} }
       yieldQty
       lines { supply { ${SUPPLY_FIELDS} } qty }
+      steps { text imageUrl }
+      estimatedMinutes
     }
   }
 `;
 export const SET_PREPARATION = gql`
-  mutation SetPreparation($supplyId: ID!, $yieldQty: Float!, $lines: [PreparationLineInput!]!) {
-    setPreparation(supplyId: $supplyId, yieldQty: $yieldQty, lines: $lines) { yieldQty }
+  mutation SetPreparation($supplyId: ID!, $yieldQty: Float!, $lines: [PreparationLineInput!]!, $steps: [RecipeStepInput!], $estimatedMinutes: Float) {
+    setPreparation(supplyId: $supplyId, yieldQty: $yieldQty, lines: $lines, steps: $steps, estimatedMinutes: $estimatedMinutes) { yieldQty }
   }
 `;
 export const RECORD_PRODUCTION = gql`
@@ -346,4 +364,27 @@ export function preparationCost(prep: Preparation, supplies: Supply[]) {
   const missing = lines.filter((l) => l.cost == null).map((l) => l.name);
   const total = lines.reduce((sum, l) => sum + (l.cost ?? 0), 0);
   return { lines, total, missing, yieldQty: prep.yieldQty, unitCost: !missing.length && prep.yieldQty > 0 ? total / prep.yieldQty : null };
+}
+
+/** "3 min", "1 h 30 min", "45 s" (medio minuto = 30 s). */
+export function formatMinutes(minutes: number) {
+  if (minutes < 1) return `${Math.round(minutes * 60)} s`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes - h * 60;
+  const mText = Number.isInteger(m) ? `${m}` : m.toLocaleString("es-CO", { maximumFractionDigits: 1 });
+  if (!h) return `${mText} min`;
+  return m ? `${h} h ${mText} min` : `${h} h`;
+}
+
+/** "4 pasos · 3 min" (vacio si no hay ninguno de los dos). */
+export function howToSummary(how: { steps: unknown[]; estimatedMinutes: number | null }) {
+  const parts: string[] = [];
+  if (how.steps.length) parts.push(`${how.steps.length} ${how.steps.length === 1 ? "paso" : "pasos"}`);
+  if (how.estimatedMinutes != null) parts.push(formatMinutes(how.estimatedMinutes));
+  return parts.join(" · ");
+}
+
+/** Copia editable de los pasos guardados (sin __typename, que la mutacion no acepta). */
+export function editableSteps(steps: RecipeStep[] | null | undefined): RecipeStep[] {
+  return (steps ?? []).map((s) => ({ text: s.text, imageUrl: s.imageUrl ?? null }));
 }

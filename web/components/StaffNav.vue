@@ -143,6 +143,7 @@ import {
   Camera,
   Scale,
   Tags,
+  ChefHat,
 } from "lucide-vue-next";
 import type { Component } from "vue";
 import { useStaffAuth } from "~/composables/useAuth";
@@ -172,6 +173,7 @@ const ENTRY_ICONS: Record<Entry["id"], Component> = {
   tomar: SquarePen,
   historial: History,
   inventario: Package,
+  recetario: ChefHat,
   caja: Calculator,
   horarios: CalendarClock,
   opiniones: MessageSquareHeart,

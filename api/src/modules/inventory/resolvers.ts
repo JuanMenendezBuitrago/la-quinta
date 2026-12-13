@@ -11,6 +11,7 @@ import {
   Preparation,
   PreparationDoc,
   Recipe,
+  RecipeStepDoc,
   StockMovement,
   Supply,
   SupplyDoc,
@@ -19,6 +20,7 @@ import {
 } from "./model";
 import { buildCostIndex, comboCost, CostModifier, productCost, ProductCostResult } from "./cost";
 import { applyMovement, assertEnoughStock, MAX_QTY, positiveQty, roundQty } from "./stock";
+import { removeImageIfUnused } from "../uploads/cleanup";
 
 const ANY_STAFF = ["barra", "gestion"] as const;
 
@@ -32,6 +34,51 @@ interface SupplyInput {
 }
 
 const MAX_PACK_PRICE = 100_000_000;
+
+const MAX_STEPS = 30;
+const MAX_STEP_LENGTH = 500;
+const MAX_MINUTES = 24 * 60;
+// Imagenes subidas por gestion (POST /uploads/), como las de la carta.
+const STEP_IMAGE_PATTERN = /^\/uploads\/[\w.-]+$/;
+
+/**
+ * Pasos y tiempo estimado de una receta o elaboracion. Lo que no se envia (undefined) se queda
+ * como estaba; el texto se recorta y los pasos sin texto ni foto se quitan; estimatedMinutes null
+ * lo quita. Las fotos son rutas de POST /uploads.
+ */
+function howToPrepare(
+  args: { steps?: { text: string; imageUrl?: string | null }[] | null; estimatedMinutes?: number | null },
+  saved: { steps?: RecipeStepDoc[]; estimatedMinutes?: number | null } | null
+) {
+  const steps: RecipeStepDoc[] =
+    args.steps === undefined || args.steps === null
+      ? (saved?.steps ?? []).map((s) => ({ text: s.text, imageUrl: s.imageUrl ?? null }))
+      : args.steps
+          .map((s) => ({ text: s.text.trim(), imageUrl: s.imageUrl?.trim() || null }))
+          .filter((s) => s.text || s.imageUrl);
+  if (steps.length > MAX_STEPS) throw new Error(`Como mucho ${MAX_STEPS} pasos`);
+  steps.forEach((s, i) => {
+    if (s.text.length > MAX_STEP_LENGTH) throw new Error(`El paso ${i + 1} es demasiado largo (maximo ${MAX_STEP_LENGTH} caracteres)`);
+    if (s.imageUrl && !STEP_IMAGE_PATTERN.test(s.imageUrl)) throw new Error(`La foto del paso ${i + 1} no es valida`);
+  });
+
+  let estimatedMinutes = args.estimatedMinutes === undefined ? saved?.estimatedMinutes ?? null : args.estimatedMinutes;
+  if (estimatedMinutes != null) {
+    if (!Number.isFinite(estimatedMinutes) || estimatedMinutes <= 0 || estimatedMinutes > MAX_MINUTES) {
+      throw new Error("El tiempo estimado tiene que estar entre 0 y 24 horas");
+    }
+    estimatedMinutes = Math.round(estimatedMinutes * 2) / 2; // de medio en medio minuto
+  }
+  return { steps, estimatedMinutes };
+}
+
+/** Fotos de pasos que ya no estan tras guardar: se borran si nadie mas las usa. */
+async function removeDroppedStepImages(before: RecipeStepDoc[] | undefined, after: RecipeStepDoc[]) {
+  const kept = new Set(after.map((s) => s.imageUrl).filter(Boolean));
+  for (const s of before ?? []) {
+    if (s.imageUrl && !kept.has(s.imageUrl)) await removeImageIfUnused(s.imageUrl);
+  }
+}
 
 function checkId(id: string, what: string) {
   if (!Types.ObjectId.isValid(id)) throw new Error(`${what} no encontrado`);
@@ -179,7 +226,7 @@ export const inventoryResolvers = {
     },
 
     recipes: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
-      requireStaff(ctx, ["gestion"]);
+      requireStaff(ctx, [...ANY_STAFF]);
       return Recipe.find().lean();
     },
     optionSupplies: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
@@ -408,15 +455,24 @@ export const inventoryResolvers = {
 
     setRecipe: async (
       _: unknown,
-      args: { menuItemId: string; lines: { supplyId: string; qty: number; onlyTakeaway: boolean }[] },
+      args: {
+        menuItemId: string;
+        lines: { supplyId: string; qty: number; onlyTakeaway: boolean }[];
+        steps?: { text: string; imageUrl?: string | null }[] | null;
+        estimatedMinutes?: number | null;
+      },
       ctx: GraphQLContext
     ) => {
       requireStaff(ctx, ["gestion"]);
       checkId(args.menuItemId, "Producto");
       if (!(await MenuItem.exists({ _id: args.menuItemId }))) throw new Error("Producto no encontrado");
+      const saved = await Recipe.findOne({ menuItemId: args.menuItemId }).select("steps estimatedMinutes").lean();
+      const how = howToPrepare(args, saved);
 
-      if (!args.lines.length) {
+      // Sin ingredientes, la receta sigue si tiene pasos o tiempo (no descuenta nada).
+      if (!args.lines.length && !how.steps.length && how.estimatedMinutes == null) {
         await Recipe.deleteOne({ menuItemId: args.menuItemId });
+        await removeDroppedStepImages(saved?.steps, []);
         return null;
       }
       if (args.lines.length > 30) throw new Error("Demasiados ingredientes en la receta");
@@ -435,22 +491,33 @@ export const inventoryResolvers = {
         });
       }
 
-      return Recipe.findOneAndUpdate(
+      const recipe = await Recipe.findOneAndUpdate(
         { menuItemId: args.menuItemId },
-        { $set: { lines, updatedAt: new Date() } },
+        { $set: { lines, ...how, updatedAt: new Date() } },
         { new: true, upsert: true }
       ).lean();
+      await removeDroppedStepImages(saved?.steps, how.steps);
+      return recipe;
     },
 
     setPreparation: async (
       _: unknown,
-      args: { supplyId: string; yieldQty: number; lines: { supplyId: string; qty: number }[] },
+      args: {
+        supplyId: string;
+        yieldQty: number;
+        lines: { supplyId: string; qty: number }[];
+        steps?: { text: string; imageUrl?: string | null }[] | null;
+        estimatedMinutes?: number | null;
+      },
       ctx: GraphQLContext
     ) => {
       requireStaff(ctx, ["gestion"]);
       const made = await findSupply(args.supplyId);
+      const saved = await Preparation.findOne({ supplyId: made._id }).select("steps estimatedMinutes").lean();
+      const how = howToPrepare(args, saved);
       if (!args.lines.length) {
         await Preparation.deleteOne({ supplyId: made._id });
+        await removeDroppedStepImages(saved?.steps, []);
         return null;
       }
       if (!made.active) throw new Error(`«${made.name}» esta desactivado`);
@@ -474,11 +541,13 @@ export const inventoryResolvers = {
         throw new Error(`Las elaboraciones quedarian en circulo: ${cycle.map((id) => nameOf.get(id)).join(" → ")}`);
       }
 
-      return Preparation.findOneAndUpdate(
+      const prep = await Preparation.findOneAndUpdate(
         { supplyId: made._id },
-        { $set: { yieldQty, lines, updatedAt: new Date() } },
+        { $set: { yieldQty, lines, ...how, updatedAt: new Date() } },
         { new: true, upsert: true }
       ).lean();
+      await removeDroppedStepImages(saved?.steps, how.steps);
+      return prep;
     },
 
     recordProduction: async (
@@ -633,6 +702,7 @@ export const inventoryResolvers = {
   },
   Preparation: {
     supply: (doc: PreparationDoc) => Supply.findById(doc.supplyId).lean().exec(),
+    steps: (doc: PreparationDoc) => doc.steps ?? [],
     lines: async (doc: PreparationDoc) => {
       const supplies = await Supply.find({ _id: { $in: doc.lines.map((l) => l.supplyId) } }).lean();
       const byId = new Map(supplies.map((s) => [s._id.toString(), s]));
@@ -643,6 +713,7 @@ export const inventoryResolvers = {
   },
   Recipe: {
     menuItemId: (doc: { menuItemId: Types.ObjectId }) => doc.menuItemId.toString(),
+    steps: (doc: { steps?: RecipeStepDoc[] }) => doc.steps ?? [],
     lines: async (doc: { lines: { supplyId: Types.ObjectId; qty: number; onlyTakeaway: boolean }[] }) => {
       const supplies = await Supply.find({ _id: { $in: doc.lines.map((l) => l.supplyId) } }).lean();
       const byId = new Map(supplies.map((s) => [s._id.toString(), s]));

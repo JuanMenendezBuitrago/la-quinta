@@ -21,6 +21,10 @@
           <span class="prep-name">{{ row.supply.name }}</span>
           <span v-if="row.prep" class="muted summary">{{ summary(row.prep) }}</span>
           <span v-else class="muted summary">Nueva elaboración</span>
+          <span v-if="row.prep && howToSummary(row.prep)" class="muted how-summary">
+            <ListOrdered :size="13" :stroke-width="2" aria-hidden="true" class="inline-icon" />
+            {{ howToSummary(row.prep) }}
+          </span>
         </button>
         <button v-if="editingId === row.supply.id" class="close-editor" type="button" aria-label="Cerrar sin guardar" title="Cerrar sin guardar" :disabled="saving" @click="close">
           <X :size="22" :stroke-width="2" aria-hidden="true" />
@@ -50,6 +54,8 @@
           </div>
           <button class="button secondary small add-line" type="button" @click="addLine">+ Ingrediente</button>
 
+          <RecipeSteps v-model:steps="draftSteps" v-model:estimated-minutes="draftMinutes" per="de una tanda" />
+
           <p v-if="error" class="error">{{ error }}</p>
           <div class="actions">
             <button class="button" type="submit" :disabled="saving || !canSave">{{ saving ? "Guardando…" : "Guardar" }}</button>
@@ -70,10 +76,20 @@
 </template>
 
 <script setup lang="ts">
-import { X } from "lucide-vue-next";
-import { formatQty, PREPARATIONS_QUERY, SET_PREPARATION, type Preparation, type Supply } from "~/composables/useInventory";
+import { ListOrdered, X } from "lucide-vue-next";
+import {
+  editableSteps,
+  formatQty,
+  howToSummary,
+  PREPARATIONS_QUERY,
+  SET_PREPARATION,
+  type Preparation,
+  type RecipeStep,
+  type Supply,
+} from "~/composables/useInventory";
 import QtyInput from "~/components/QtyInput.vue";
 import CollapsibleGroup from "~/components/CollapsibleGroup.vue";
+import RecipeSteps from "~/components/RecipeSteps.vue";
 
 const props = defineProps<{ supplies: Supply[] }>();
 
@@ -124,6 +140,8 @@ let nextKey = 0;
 const editingId = ref("");
 const yieldQty = ref<number | null>(null);
 const draft = ref<DraftLine[]>([]);
+const draftSteps = ref<RecipeStep[]>([]);
+const draftMinutes = ref<number | null>(null);
 const saving = ref(false);
 const error = ref("");
 
@@ -133,6 +151,8 @@ function startEdit(supplyId: string) {
   error.value = "";
   yieldQty.value = prep?.yieldQty ?? null;
   draft.value = (prep?.lines ?? []).map((l) => ({ key: nextKey++, supplyId: l.supply.id, qty: l.qty }));
+  draftSteps.value = editableSteps(prep?.steps);
+  draftMinutes.value = prep?.estimatedMinutes ?? null;
   if (!draft.value.length) addLine();
 }
 // «Editar receta» desde Stock: abre esta elaboracion (en cuanto esten cargadas) y la muestra.
@@ -177,6 +197,8 @@ async function save(supplyId: string, remove = false) {
       supplyId,
       yieldQty: remove ? 1 : yieldQty.value,
       lines: remove ? [] : draft.value.map((l) => ({ supplyId: l.supplyId, qty: l.qty })),
+      steps: remove ? [] : draftSteps.value,
+      estimatedMinutes: remove ? null : draftMinutes.value,
     });
     await refetch();
     close();
@@ -212,6 +234,8 @@ async function save(supplyId: string, remove = false) {
 .prep-head:disabled { cursor: default; }
 .prep-name { font-weight: 600; overflow-wrap: anywhere; }
 .summary { font-size: 13.5px; overflow-wrap: anywhere; }
+.how-summary { font-size: 13px; }
+.inline-icon { vertical-align: -2px; }
 .close-editor {
   position: absolute;
   top: 4px;

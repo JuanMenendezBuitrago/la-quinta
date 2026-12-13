@@ -55,6 +55,10 @@
               </span>
               <span v-if="recipeFor(item.id)" class="muted summary">{{ summary(recipeFor(item.id)!) }}</span>
               <span v-else class="missing">Sin receta</span>
+              <span v-if="recipeFor(item.id) && howToSummary(recipeFor(item.id)!)" class="muted how-summary">
+                <ListOrdered :size="13" :stroke-width="2" aria-hidden="true" class="inline-icon" />
+                {{ howToSummary(recipeFor(item.id)!) }}
+              </span>
             </span>
             <template v-if="recipeFor(item.id) && editingId !== item.id">
               <FoodCostChip
@@ -107,6 +111,8 @@
             </div>
             <button class="button secondary small add-line" type="button" @click="addLine">+ Ingrediente</button>
 
+            <RecipeSteps v-model:steps="draftSteps" v-model:estimated-minutes="draftMinutes" />
+
             <!-- Coste con lo que hay en el editor (sin guardar): se ve al cambiar una cantidad. Las
                  personalizaciones (lo que añade o cambia cada opcion) salen de la receta guardada. -->
             <p v-if="draftCost.cents > 0 || draftCost.missing.length || optionExtra(item.id).max" class="cost-summary">
@@ -148,18 +154,21 @@
 
 <script setup lang="ts">
 import EmptyState from "~/components/EmptyState.vue";
-import { ClipboardCheck, ClipboardX, CupSoda, SearchX, X } from "lucide-vue-next";
+import { ClipboardCheck, ClipboardX, CupSoda, ListOrdered, SearchX, X } from "lucide-vue-next";
 import {
   foodCostPct,
   formatCop,
   PRODUCT_COSTS_QUERY,
   type ProductCost,
   formatQty,
+  editableSteps,
+  howToSummary,
   RECIPE_MENU_QUERY,
   RECIPES_QUERY,
   SET_RECIPE,
   SUPPLIES_QUERY,
   type Recipe,
+  type RecipeStep,
   type Supply,
 } from "~/composables/useInventory";
 import QtyInput from "~/components/QtyInput.vue";
@@ -167,6 +176,7 @@ import FoodCostChip from "~/components/FoodCostChip.vue";
 import CollapsibleGroup from "~/components/CollapsibleGroup.vue";
 import InventoryOptionSupplies from "~/components/InventoryOptionSupplies.vue";
 import InventoryPreparations from "~/components/InventoryPreparations.vue";
+import RecipeSteps from "~/components/RecipeSteps.vue";
 import { fuzzyScore } from "~/composables/useFuzzySearch";
 
 interface RecipeMenuCategory {
@@ -192,10 +202,15 @@ const supplies = computed(() => suppliesResult.value?.supplies ?? []);
 function recipeFor(menuItemId: string) {
   return recipes.value.find((r) => r.menuItemId === menuItemId) ?? null;
 }
+/** Sin ingredientes no descuenta nada: cuenta como «sin receta» aunque tenga pasos. */
+function hasIngredients(menuItemId: string) {
+  return !!recipeFor(menuItemId)?.lines.length;
+}
 function supplyById(id: string) {
   return supplies.value.find((s) => s.id === id) ?? null;
 }
 function summary(recipe: Recipe) {
+  if (!recipe.lines.length) return "Sin ingredientes";
   return recipe.lines
     .map((l) => `${formatQty(l.qty, l.supply.unit)} ${l.supply.name}${l.onlyTakeaway ? " (llevar)" : ""}`)
     .join(" · ");
@@ -246,7 +261,7 @@ function lineCostText(line: CostLine) {
 const search = ref("");
 const onlyMissing = ref(false);
 const missingCount = computed(
-  () => categories.value.flatMap((c) => c.items).filter((i) => !recipeFor(i.id)).length
+  () => categories.value.flatMap((c) => c.items).filter((i) => !hasIngredients(i.id)).length
 );
 
 // Sin tildes, palabras en cualquier orden y con alguna errata (ver useFuzzySearch).
@@ -256,11 +271,11 @@ const groups = computed(() => {
     .map((c) => ({
       ...c,
       items: c.items.filter(
-        (i) => (!q || fuzzyScore(q, i.name) !== null) && (!onlyMissing.value || !recipeFor(i.id))
+        (i) => (!q || fuzzyScore(q, i.name) !== null) && (!onlyMissing.value || !hasIngredients(i.id))
       ),
     }))
     .filter((c) => c.items.length)
-    .map((c) => ({ ...c, missing: c.items.filter((i) => !recipeFor(i.id)).length }));
+    .map((c) => ({ ...c, missing: c.items.filter((i) => !hasIngredients(i.id)).length }));
 });
 
 // Grupos desplegados (por defecto, ninguno).
@@ -291,6 +306,8 @@ interface DraftLine {
 let nextKey = 0;
 const editingId = ref("");
 const draft = ref<DraftLine[]>([]);
+const draftSteps = ref<RecipeStep[]>([]);
+const draftMinutes = ref<number | null>(null);
 const saving = ref(false);
 const error = ref("");
 
@@ -308,6 +325,8 @@ function startEdit(menuItemId: string) {
     qty: l.qty,
     onlyTakeaway: l.onlyTakeaway,
   }));
+  draftSteps.value = editableSteps(recipeFor(menuItemId)?.steps);
+  draftMinutes.value = recipeFor(menuItemId)?.estimatedMinutes ?? null;
   if (!draft.value.length) addLine();
 }
 function addLine() {
@@ -316,7 +335,9 @@ function addLine() {
 
 const draftCost = computed(() => costOf(draft.value));
 
-const canSave = computed(() => draft.value.every((l) => l.supplyId && l.qty !== null && l.qty > 0));
+// Una fila sin tocar (sin insumo ni cantidad) no cuenta: una receta puede tener solo pasos.
+const isBlank = (l: DraftLine) => !l.supplyId && l.qty === null;
+const canSave = computed(() => draft.value.every((l) => isBlank(l) || (l.supplyId && l.qty !== null && l.qty > 0)));
 
 const { mutate: setRecipe } = useMutation(SET_RECIPE);
 
@@ -326,8 +347,13 @@ async function save(menuItemId: string, removeRecipe = false) {
   try {
     const lines = removeRecipe
       ? []
-      : draft.value.map((l) => ({ supplyId: l.supplyId, qty: l.qty, onlyTakeaway: l.onlyTakeaway }));
-    await setRecipe({ menuItemId, lines });
+      : draft.value.filter((l) => !isBlank(l)).map((l) => ({ supplyId: l.supplyId, qty: l.qty, onlyTakeaway: l.onlyTakeaway }));
+    await setRecipe({
+      menuItemId,
+      lines,
+      steps: removeRecipe ? [] : draftSteps.value,
+      estimatedMinutes: removeRecipe ? null : draftMinutes.value,
+    });
     await Promise.all([refetchRecipes(), refetchCosts()]);
     editingId.value = "";
   } catch (err: any) {
@@ -396,6 +422,7 @@ async function save(menuItemId: string, removeRecipe = false) {
 .product-info { display: flex; flex-direction: column; min-width: 0; }
 .product-name { font-weight: 600; overflow-wrap: anywhere; }
 .summary { font-size: 13.5px; overflow-wrap: anywhere; }
+.how-summary { font-size: 13px; }
 .missing { font-size: 13px; color: var(--danger); }
 .button.small { padding: 6px 10px; font-size: 13px; min-height: 36px; flex-shrink: 0; }
 

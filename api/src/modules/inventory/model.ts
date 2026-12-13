@@ -83,6 +83,20 @@ stockMovementSchema.index(
 
 export const StockMovement = model<StockMovementDoc>("StockMovement", stockMovementSchema);
 
+/** Un paso de como se prepara una receta o una elaboracion, con su foto opcional (/uploads/...). */
+export interface RecipeStepDoc {
+  text: string;
+  imageUrl?: string | null;
+}
+
+const recipeStepSchema = new Schema<RecipeStepDoc>(
+  {
+    text: { type: String, default: "" },
+    imageUrl: { type: String, default: null },
+  },
+  { _id: false }
+);
+
 export interface RecipeLineDoc {
   supplyId: Types.ObjectId;
   qty: number; // en la unidad base del insumo, por unidad de producto
@@ -93,6 +107,9 @@ export interface RecipeDoc {
   _id: Types.ObjectId;
   menuItemId: Types.ObjectId;
   lines: RecipeLineDoc[];
+  // Como se prepara: los pasos en orden y el tiempo estimado (minutos) de una unidad.
+  steps: RecipeStepDoc[];
+  estimatedMinutes?: number | null;
   updatedAt: Date;
 }
 
@@ -113,6 +130,8 @@ const recipeSchema = new Schema<RecipeDoc>({
     ],
     default: [],
   },
+  steps: { type: [recipeStepSchema], default: [] },
+  estimatedMinutes: { type: Number, default: null },
   updatedAt: { type: Date, default: () => new Date() },
 });
 
@@ -135,6 +154,9 @@ export interface PreparationDoc {
   supplyId: Types.ObjectId; // el insumo que se produce
   yieldQty: number; // lo que sale de una tanda, en la unidad base del insumo producido
   lines: PreparationLineDoc[];
+  // Como se prepara: los pasos en orden y el tiempo estimado (minutos) de una tanda.
+  steps: RecipeStepDoc[];
+  estimatedMinutes?: number | null;
   updatedAt: Date;
 }
 
@@ -153,6 +175,8 @@ const preparationSchema = new Schema<PreparationDoc>({
     ],
     default: [],
   },
+  steps: { type: [recipeStepSchema], default: [] },
+  estimatedMinutes: { type: Number, default: null },
   updatedAt: { type: Date, default: () => new Date() },
 });
 

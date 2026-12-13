@@ -15,6 +15,8 @@ export const STAFF_SECTIONS = [
   { id: "tomar", label: "Tomar pedido", group: "pedidos", roles: ["barra", "gestion"] },
   { id: "historial", label: "Historial", group: "pedidos", roles: ["barra", "gestion"] },
   { id: "inventario", label: "Inventario", group: "local", roles: ["barra", "gestion"] },
+  // Como se elabora cada producto (ingredientes, pasos con fotos, tiempo): se edita en Inventario.
+  { id: "recetario", label: "Recetario", group: "local", roles: ["barra", "gestion"] },
   // Solo gestion: lo cobrado, los descuadres y los gastos son cifras del negocio.
   { id: "caja", label: "Cierre de caja", group: "local", roles: ["gestion"] },
   // Turnos del personal: todos los ven, solo gestion los cambia.
