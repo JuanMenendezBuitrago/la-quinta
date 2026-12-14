@@ -33,6 +33,7 @@ export const SITE_SETTINGS_QUERY = gql`
       menuPhotosEnabled
       menuPriceFormat
       packagingFeeCents
+      copPerEur
       ticketPrintingEnabled
       rewardThresholdStamps
       rewardMenuItemId
@@ -79,6 +80,7 @@ export const UPDATE_SITE_SETTINGS = gql`
       menuPhotosEnabled
       menuPriceFormat
       packagingFeeCents
+      copPerEur
       ticketPrintingEnabled
       rewardThresholdStamps
       rewardMenuItemId
@@ -137,6 +139,7 @@ export interface SiteSettings {
   menuPriceFormat: "NORMAL" | "SIN_SIMBOLO" | "ABREVIADO";
   /** Recargo por empaque de cada pedido para llevar (pesos). 0 = sin recargo. */
   packagingFeeCents: number;
+  copPerEur: number;
   /** Boton "Imprimir ticket" del panel (impresora termica por RawBT en la tablet Android). */
   ticketPrintingEnabled: boolean;
   /** Sellos que hacen falta para canjear la recompensa. */
@@ -223,6 +226,12 @@ export function useMenuPriceFormat() {
 export function usePackagingFee() {
   const { result } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
   return computed(() => result.value?.siteSettings.packagingFeeCents ?? 0);
+}
+
+/** Pesos por euro de la configuracion, para la referencia en euros de «Precios». */
+export function useCopPerEur() {
+  const { result } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
+  return computed(() => result.value?.siteSettings.copPerEur ?? 3800);
 }
 
 /**

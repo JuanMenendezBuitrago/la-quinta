@@ -12,6 +12,8 @@ const openingHoursSchema = new Schema<OpeningHoursDoc>(
 
 export const DEFAULT_PACKAGING_FEE_CENTS = 1000;
 export const DEFAULT_REWARD_THRESHOLD_STAMPS = 10;
+// Pesos por euro: solo para enseñar los precios en euros como referencia en «Precios».
+export const DEFAULT_COP_PER_EUR = 3800;
 
 // Como se ganan los sellos al cerrar un pedido: unos fijos por pedido, unos por cada producto,
 // o uno por cada tantos pesos pagados en productos (sin el recargo por empaque).
@@ -55,6 +57,8 @@ export interface SiteSettingsDoc {
   menuPriceFormat: "NORMAL" | "SIN_SIMBOLO" | "ABREVIADO";
   // Recargo fijo por pedido para llevar (personal "Para llevar" y web de recogida), en pesos. 0 = sin recargo.
   packagingFeeCents: number;
+  // Pesos por euro, para la referencia en euros de «Precios» (no se usa para cobrar nada).
+  copPerEur: number;
   // Boton "Imprimir ticket" del panel (impresora termica por RawBT en la tablet Android).
   ticketPrintingEnabled: boolean;
   // Sellos que hacen falta para canjear la recompensa (y los que se restan al canjearla).
@@ -104,6 +108,7 @@ const siteSettingsSchema = new Schema<SiteSettingsDoc>({
   menuPhotosEnabled: { type: Boolean, default: true },
   menuPriceFormat: { type: String, enum: ["NORMAL", "SIN_SIMBOLO", "ABREVIADO"], default: "ABREVIADO" },
   packagingFeeCents: { type: Number, default: DEFAULT_PACKAGING_FEE_CENTS, min: 0 },
+  copPerEur: { type: Number, default: DEFAULT_COP_PER_EUR, min: 1 },
   ticketPrintingEnabled: { type: Boolean, default: false },
   rewardThresholdStamps: { type: Number, default: DEFAULT_REWARD_THRESHOLD_STAMPS, min: 1 },
   rewardMenuItemId: { type: Schema.Types.ObjectId, ref: "MenuItem", default: null },

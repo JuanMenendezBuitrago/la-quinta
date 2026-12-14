@@ -75,6 +75,8 @@ export const settingsTypeDefs = /* GraphQL */ `
     """Recargo por empaque (pesos) que se suma una vez a cada pedido para llevar: los "Para llevar"
     del personal y los de recogida de la web (no los de mesa o barra). 0 = sin recargo."""
     packagingFeeCents: Int!
+    """Pesos por euro. Solo sirve para enseñar en «Precios» el valor aproximado en euros."""
+    copPerEur: Int!
     """Boton "Imprimir ticket" en el panel: imprime en la impresora termica a traves de RawBT
     (app Android de la tablet, que tiene configurada la impresora)."""
     ticketPrintingEnabled: Boolean!
@@ -126,6 +128,8 @@ export const settingsTypeDefs = /* GraphQL */ `
     """NORMAL, SIN_SIMBOLO o ABREVIADO."""
     menuPriceFormat: String
     packagingFeeCents: Int
+    """Entre 1.000 y 20.000."""
+    copPerEur: Int
     ticketPrintingEnabled: Boolean
     """Entre 1 y 50."""
     rewardThresholdStamps: Int

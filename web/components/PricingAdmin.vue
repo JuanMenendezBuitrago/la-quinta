@@ -73,10 +73,11 @@
               <strong>{{ row.name }}</strong>
               <span class="muted sub">{{ row.categoryName }}</span>
             </span>
-            <span role="cell" class="num tabular-nums"><span class="cell-label">Ahora</span>{{ formatPrice(row.currentCents) }}</span>
+            <span role="cell" class="num tabular-nums"><span class="cell-label">Ahora</span>{{ formatPrice(row.currentCents) }}<span v-if="row.currentCents" class="eur">{{ formatEur(row.currentCents) }}</span></span>
             <span role="cell" class="num">
               <span class="cell-label">Nuevo</span>
               <input v-model.number="row.newCents" class="price-input tabular-nums" type="number" min="0" step="100" :aria-label="`Precio nuevo de ${row.name}`" />
+              <span v-if="validCents(row.newCents) && row.newCents" class="eur">{{ formatEur(row.newCents) }}</span>
             </span>
             <span role="cell" class="num tabular-nums"><span class="cell-label">Cambio</span><span :class="diffClass(row)">{{ diffLabel(row) }}</span></span>
           </div>
@@ -84,10 +85,11 @@
             <div class="tr subhead" role="row"><span role="columnheader">Suplementos</span></div>
             <div v-for="row in preview.options" :key="row.optionId" class="tr" :class="{ same: row.newCents === row.currentCents }" role="row">
               <span role="cell" class="product"><strong>{{ row.name }}</strong></span>
-              <span role="cell" class="num tabular-nums"><span class="cell-label">Ahora</span>+{{ formatPrice(row.currentCents) }}</span>
+              <span role="cell" class="num tabular-nums"><span class="cell-label">Ahora</span>+{{ formatPrice(row.currentCents) }}<span v-if="row.currentCents" class="eur">{{ formatEur(row.currentCents, "+") }}</span></span>
               <span role="cell" class="num">
                 <span class="cell-label">Nuevo</span>
                 <input v-model.number="row.newCents" class="price-input tabular-nums" type="number" min="0" step="100" :aria-label="`Suplemento nuevo de ${row.name}`" />
+                <span v-if="validCents(row.newCents) && row.newCents" class="eur">{{ formatEur(row.newCents, "+") }}</span>
               </span>
               <span role="cell" class="num tabular-nums"><span class="cell-label">Cambio</span><span :class="diffClass(row)">{{ diffLabel(row) }}</span></span>
             </div>
@@ -299,12 +301,14 @@
               <span>{{ i.name }}</span>
               <span class="tabular-nums">
                 <template v-if="list.status !== 'APLICADA' && i.previousCents != null"><span class="muted">{{ formatPrice(i.previousCents) }} → </span></template>{{ formatPrice(i.priceCents) }}
+                <span v-if="i.priceCents" class="eur">{{ formatEur(i.priceCents) }}</span>
               </span>
             </li>
             <li v-for="o in list.options" :key="o.optionId">
               <span>{{ o.name }}</span>
               <span class="tabular-nums">
                 <template v-if="list.status !== 'APLICADA' && o.previousCents != null"><span class="muted">+{{ formatPrice(o.previousCents) }} → </span></template>+{{ formatPrice(o.priceDeltaCents) }}
+                <span v-if="o.priceDeltaCents" class="eur">{{ formatEur(o.priceDeltaCents, "+") }}</span>
               </span>
             </li>
           </ul>
@@ -378,6 +382,7 @@ import MenuEngineeringReport from "~/components/MenuEngineeringReport.vue";
 import PriceSimulationReport from "~/components/PriceSimulationReport.vue";
 import EmptyState from "~/components/EmptyState.vue";
 import SegmentedControl from "~/components/SegmentedControl.vue";
+import { useCopPerEur } from "~/composables/useSiteSettings";
 
 interface PreviewRow {
   name: string;
@@ -935,6 +940,11 @@ function validCents(n: unknown) {
 function formatPrice(cents: number) {
   return cents.toLocaleString("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 });
 }
+// Pesos por euro de la configuracion («Panel»): solo como referencia en «Subida» y «Tarifas».
+const copPerEur = useCopPerEur();
+function formatEur(cents: number, sign = "") {
+  return `≈ ${sign}${(cents / copPerEur.value).toLocaleString("es-ES", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 function pct(from: number, to: number) {
   if (!from) return "";
   const p = ((to - from) / from) * 100;
@@ -1094,6 +1104,7 @@ function formatDate(iso: string) {
   columns: 2 280px;
   column-gap: 32px;
 }
+.eur { color: var(--text-muted); opacity: 0.75; font-size: 12px; margin-left: 6px; white-space: nowrap; }
 .entries li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 14px; break-inside: avoid; border-bottom: 1px dashed var(--border); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* Editar / borrar oferta: solo el icono, sin borde (como en Carta) */
@@ -1125,6 +1136,7 @@ function formatDate(iso: string) {
   .product { grid-column: 1 / -1; }
   .num { text-align: left; }
   .cell-label { display: block; font-size: 11.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .price-input { width: 88px; }
   .save { grid-template-columns: 1fr; }
   .offer-card { flex-wrap: wrap; }
   .list-body { padding-left: 16px; }

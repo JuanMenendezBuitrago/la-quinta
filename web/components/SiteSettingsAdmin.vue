@@ -306,6 +306,11 @@
               </label>
               <span class="muted">En la sección «Personal». Ocultas, para reactivar una cuenta hay que volver a marcar esta opción.</span>
             </div>
+            <label class="field">
+              <span class="field-label">Cambio a euros (COP por 1 €)</span>
+              <input v-model.number="form.copPerEur" class="short" type="number" min="1000" max="20000" step="1" inputmode="numeric" required />
+              <span class="muted">Solo como referencia: en «Precios» (Subida y Tarifas) cada precio enseña al lado su valor aproximado en euros. No cambia nada de lo que se cobra.</span>
+            </label>
           </template>
 
           <footer class="form-actions">
@@ -340,7 +345,7 @@ const SECTIONS = [
   { id: "contacto", label: "Contacto", icon: Contact, description: "Teléfono, email y redes sociales del pie de página." },
   { id: "privacidad", label: "Privacidad", icon: ShieldCheck, description: "Responsable del tratamiento de datos: aparece en la política de privacidad, y la ley exige identificarlo." },
   { id: "sueldos", label: "Sueldos", icon: Wallet, description: "Pluses que se suman al sueldo por horas: habilidades, antigüedad, objetivos y fotos o vídeos de la carta." },
-  { id: "panel", label: "Panel", icon: PanelsTopLeft, description: "Opciones del panel del personal." },
+  { id: "panel", label: "Panel", icon: PanelsTopLeft, description: "Opciones del panel del personal y el cambio a euros de «Precios»." },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 const activeSection = ref<SectionId>("pedidos");
@@ -422,6 +427,7 @@ function emptyForm() {
     menuPhotosEnabled: true,
     menuPriceFormat: "ABREVIADO" as "NORMAL" | "SIN_SIMBOLO" | "ABREVIADO",
     packagingFeeCents: 0 as number | "",
+    copPerEur: 3800 as number | "",
     ticketPrintingEnabled: false,
     rewardThresholdStamps: 10 as number | "",
     rewardText: "",
@@ -461,6 +467,7 @@ watch(
       menuPhotosEnabled: val.menuPhotosEnabled,
       menuPriceFormat: val.menuPriceFormat,
       packagingFeeCents: val.packagingFeeCents,
+      copPerEur: val.copPerEur,
       ticketPrintingEnabled: val.ticketPrintingEnabled,
       rewardThresholdStamps: val.rewardThresholdStamps,
       rewardText: val.rewardMenuItemName ?? val.rewardText ?? "",
@@ -622,6 +629,7 @@ async function submit() {
         menuPhotosEnabled: form.menuPhotosEnabled,
         menuPriceFormat: form.menuPriceFormat,
         packagingFeeCents: Math.round(Number(form.packagingFeeCents) || 0),
+        copPerEur: Math.round(Number(form.copPerEur) || 0),
         ticketPrintingEnabled: form.ticketPrintingEnabled,
         rewardThresholdStamps: Math.round(Number(form.rewardThresholdStamps) || 0),
         rewardMenuItemId: rewardMatch.value?.id ?? null,

@@ -1,5 +1,5 @@
 import { GraphQLContext, requireStaff } from "../../graphql/context";
-import { DEFAULT_PACKAGING_FEE_CENTS, DEFAULT_REWARD_THRESHOLD_STAMPS, DEFAULT_STAMPS_RULE, STAMPS_MODES, SiteSettings, StampsMode } from "./model";
+import { DEFAULT_COP_PER_EUR, DEFAULT_PACKAGING_FEE_CENTS, DEFAULT_REWARD_THRESHOLD_STAMPS, DEFAULT_STAMPS_RULE, STAMPS_MODES, SiteSettings, StampsMode } from "./model";
 import { OPEN_ORDER, Order } from "../orders/model";
 import { MenuCategory, MenuItem } from "../menu/model";
 import { Types } from "mongoose";
@@ -85,6 +85,9 @@ function isIntBetween(value: unknown, min: number, max: number) {
 const MAX_PACKAGING_FEE_CENTS = 100_000;
 // Y para los sellos del canje: con mas, la tarjeta de la cuenta del cliente no se podria leer.
 const MAX_REWARD_THRESHOLD_STAMPS = 50;
+// Y para el cambio a euros (un error de un cero se nota enseguida).
+const MIN_COP_PER_EUR = 1_000;
+const MAX_COP_PER_EUR = 20_000;
 
 function stampsCategories(ids: Types.ObjectId[]) {
   return MenuCategory.find({ _id: { $in: ids } }).sort({ order: 1, name: 1 }).select("name").lean();
@@ -107,6 +110,7 @@ export const settingsResolvers = {
     // Sin valor (guardado antes de existir el campo): abreviado, como se pidio.
     menuPriceFormat: (doc: any) => (MENU_PRICE_FORMATS.includes(doc.menuPriceFormat) ? doc.menuPriceFormat : "ABREVIADO"),
     packagingFeeCents: (doc: any) => doc.packagingFeeCents ?? DEFAULT_PACKAGING_FEE_CENTS,
+    copPerEur: (doc: any) => doc.copPerEur ?? DEFAULT_COP_PER_EUR,
     ticketPrintingEnabled: (doc: any) => !!doc.ticketPrintingEnabled,
     rewardThresholdStamps: (doc: any) => doc.rewardThresholdStamps ?? DEFAULT_REWARD_THRESHOLD_STAMPS,
     rewardMenuItemId: async (doc: any) => (await rewardMenuItem(doc))?.id ?? null,
@@ -139,6 +143,12 @@ export const settingsResolvers = {
       const fee = args.input.packagingFeeCents;
       if (fee != null && (!Number.isInteger(fee) || (fee as number) < 0 || (fee as number) > MAX_PACKAGING_FEE_CENTS)) {
         throw new Error("Recargo por empaque no valido");
+      }
+      const copPerEur = args.input.copPerEur;
+      if (copPerEur != null && !isIntBetween(copPerEur, MIN_COP_PER_EUR, MAX_COP_PER_EUR)) {
+        throw new Error(
+          `El cambio a euros tiene que estar entre ${MIN_COP_PER_EUR.toLocaleString("es-CO")} y ${MAX_COP_PER_EUR.toLocaleString("es-CO")} pesos por euro`
+        );
       }
       const threshold = args.input.rewardThresholdStamps;
       if (
@@ -209,7 +219,7 @@ export const settingsResolvers = {
       for (const [key, value] of Object.entries(args.input)) {
         // null en un booleano no significa "borrar": se ignora como si no viniera.
         if (
-          (key === "staffOnlyOrders" || key === "orderQueueEnabled" || key === "showInactiveStaff" || key === "menuPhotosEnabled" || key === "menuPriceFormat" || key === "packagingFeeCents" || key === "ticketPrintingEnabled" || key === "rewardThresholdStamps" ||
+          (key === "staffOnlyOrders" || key === "orderQueueEnabled" || key === "showInactiveStaff" || key === "menuPhotosEnabled" || key === "menuPriceFormat" || key === "packagingFeeCents" || key === "copPerEur" || key === "ticketPrintingEnabled" || key === "rewardThresholdStamps" ||
             key === "stampsMode" || key === "stampsPerOrder" || key === "stampsPerItem" || key === "stampsAmountCents" || key === "stampsCategoryIds") &&
           value === null
         ) continue;
