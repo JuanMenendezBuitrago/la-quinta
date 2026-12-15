@@ -6,7 +6,7 @@
         <label class="button secondary upload" :class="{ disabled: saving }">
           <Camera :size="16" :stroke-width="1.8" />
           {{ isPhoto ? "Cambiar foto" : "Subir foto" }}
-          <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="saving" @change="uploadFromInput" />
+          <input type="file" accept="image/jpeg,image/png,image/webp" :disabled="saving" @change="pickPhoto" />
         </label>
         <button v-if="avatar" type="button" class="button secondary" :disabled="saving" @click="choosePreset(null)">
           <Trash2 :size="16" :stroke-width="1.8" />
@@ -14,7 +14,7 @@
         </button>
       </div>
     </div>
-    <p class="muted hint">La foto se recorta en cuadrado y se guarda sin los datos de ubicación de la cámara.</p>
+    <p class="muted hint">Al subirla eliges qué parte se ve; se guarda sin los datos de ubicación de la cámara.</p>
 
     <p class="muted presets-title" :id="`${uid}-presets`">O elige una ilustración:</p>
     <div class="presets" role="group" :aria-labelledby="`${uid}-presets`">
@@ -35,13 +35,16 @@
     </div>
 
     <p v-if="saving" class="muted" role="status">Guardando…</p>
-    <p v-if="error" class="muted" style="color: var(--danger)" role="alert">{{ error }}</p>
+    <p v-if="error && !cropping" class="muted" style="color: var(--danger)" role="alert">{{ error }}</p>
+
+    <AvatarCropDialog ref="cropDialog" :busy="saving" :error="cropping ? error : null" @confirm="saveCrop" @closed="cropping = false" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { Camera, Trash2 } from "lucide-vue-next";
-import { AVATAR_PRESETS, parseAvatar, useAvatarEditor } from "~/composables/useAvatar";
+import { AVATAR_PRESETS, loadAvatarImage, parseAvatar, useAvatarEditor, type AvatarCrop } from "~/composables/useAvatar";
+import AvatarCropDialog from "~/components/AvatarCropDialog.vue";
 import UserAvatar from "~/components/UserAvatar.vue";
 
 const props = defineProps<{
@@ -54,11 +57,39 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: "changed", avatar: string | null): void }>();
 
 const uid = useId();
-const { saving, error, choosePreset, uploadFromInput } = useAvatarEditor(props.who, {
+const { saving, error, choosePreset, uploadCrop } = useAvatarEditor(props.who, {
   staffId: () => props.staffId,
   onChange: (avatar) => emit("changed", avatar),
 });
 const isPhoto = computed(() => parseAvatar(props.avatar).kind === "image");
+
+// Foto: se abre en el dialogo de recorte y se sube la parte elegida al pulsar "Guardar".
+const cropDialog = ref<InstanceType<typeof AvatarCropDialog> | null>(null);
+const cropping = ref(false);
+
+async function pickPhoto(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = ""; // para poder volver a elegir el mismo archivo
+  if (!file) return;
+  error.value = "";
+  try {
+    const image = await loadAvatarImage(file);
+    cropping.value = true;
+    cropDialog.value?.open(image);
+  } catch (err: any) {
+    // createImageBitmap falla con formatos que el navegador no sabe abrir (p. ej. HEIC en Chrome)
+    error.value = err instanceof DOMException ? "No se pudo abrir esa imagen. Prueba con una JPG o PNG." : err?.message ?? "No se pudo abrir la foto";
+  }
+}
+
+async function saveCrop(crop: AvatarCrop) {
+  const image = cropDialog.value?.bitmap;
+  if (!image) return;
+  if (await uploadCrop(image, crop)) {
+    cropDialog.value?.close();
+  }
+}
 </script>
 
 <style scoped>

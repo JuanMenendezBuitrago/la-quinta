@@ -96,14 +96,33 @@ const SET_STAFF_AVATAR = gql`
 /** Lado del recorte: suficiente para verse nitido a 2x en el tamaño mas grande en que se muestra. */
 const AVATAR_SIDE = 256;
 
+/** Parte cuadrada de la foto que se guarda como avatar, en pixeles de la imagen. */
+export interface AvatarCrop {
+  x: number;
+  y: number;
+  side: number;
+}
+
 /**
- * Recorta la foto a un cuadrado centrado y la vuelve a codificar en el navegador. Ademas de
- * reducir el peso, al redibujarla se pierden los metadatos EXIF (ubicacion GPS, modelo del movil...).
+ * Abre la foto elegida para recortarla. imageOrientation: respeta la rotacion que indica el EXIF
+ * (luego, al redibujarla, se descarta). Falla con DOMException si el navegador no sabe abrirla.
  */
-async function squareJpeg(file: File): Promise<Blob> {
-  // imageOrientation: respeta la rotacion que indica el EXIF antes de descartarlo
-  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-  const side = Math.min(bitmap.width, bitmap.height);
+export async function loadAvatarImage(file: File): Promise<ImageBitmap> {
+  if (!file.type.startsWith("image/")) throw new Error("Elige una imagen (JPG, PNG o WEBP)");
+  return createImageBitmap(file, { imageOrientation: "from-image" });
+}
+
+/** Recorte por defecto: el cuadrado mas grande, centrado. */
+export function centeredCrop(width: number, height: number): AvatarCrop {
+  const side = Math.min(width, height);
+  return { x: (width - side) / 2, y: (height - side) / 2, side };
+}
+
+/**
+ * Recorta la foto y la vuelve a codificar en el navegador. Ademas de reducir el peso, al
+ * redibujarla se pierden los metadatos EXIF (ubicacion GPS, modelo del movil...).
+ */
+export async function cropAvatarJpeg(bitmap: ImageBitmap, crop: AvatarCrop): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = AVATAR_SIDE;
   canvas.height = AVATAR_SIDE;
@@ -112,18 +131,8 @@ async function squareJpeg(file: File): Promise<Blob> {
   // fondo crema: un PNG con transparencia no queda negro al pasarlo a JPEG
   ctx.fillStyle = "#faf6ce";
   ctx.fillRect(0, 0, AVATAR_SIDE, AVATAR_SIDE);
-  ctx.drawImage(
-    bitmap,
-    (bitmap.width - side) / 2,
-    (bitmap.height - side) / 2,
-    side,
-    side,
-    0,
-    0,
-    AVATAR_SIDE,
-    AVATAR_SIDE
-  );
-  bitmap.close();
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bitmap, crop.x, crop.y, crop.side, crop.side, 0, 0, AVATAR_SIDE, AVATAR_SIDE);
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
   if (!blob) throw new Error("No se pudo procesar la imagen");
   return blob;
@@ -184,17 +193,12 @@ export function useAvatarEditor(
     }
   }
 
-  /** Sube la foto elegida en un <input type="file"> y vacia el input para poder repetir archivo. */
-  async function uploadFromInput(event: Event) {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-
+  /** Sube la parte elegida de la foto (ver cropAvatarJpeg). Devuelve si se guardo. */
+  async function uploadCrop(bitmap: ImageBitmap, crop: AvatarCrop): Promise<boolean> {
     saving.value = true;
     error.value = "";
     try {
-      if (!file.type.startsWith("image/")) throw new Error("Elige una imagen (JPG, PNG o WEBP)");
-      const blob = await squareJpeg(file);
+      const blob = await cropAvatarJpeg(bitmap, crop);
       const body = new FormData();
       body.append("file", blob, "avatar.jpg");
       const uploadsBase = String(config.public.graphqlHttp).replace(/\/graphql\/?$/, "");
@@ -208,14 +212,14 @@ export function useAvatarEditor(
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error ?? "No se pudo subir la foto");
       applyAvatar(data.avatar);
+      return true;
     } catch (err: any) {
-      // createImageBitmap falla con formatos que el navegador no sabe abrir (p. ej. HEIC en Chrome)
-      error.value = err instanceof DOMException ? "No se pudo abrir esa imagen. Prueba con una JPG o PNG." : err?.message ?? "No se pudo subir la foto";
+      error.value = err?.message ?? "No se pudo subir la foto";
+      return false;
     } finally {
       saving.value = false;
-      input.value = "";
     }
   }
 
-  return { saving, error, choosePreset, uploadFromInput };
+  return { saving, error, choosePreset, uploadCrop };
 }
