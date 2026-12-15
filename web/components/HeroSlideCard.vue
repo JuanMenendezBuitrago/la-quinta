@@ -1,7 +1,6 @@
 <template>
   <!-- Con foto: de fondo, oscurecida por abajo para que el texto se lea; sin ella, el color del tono -->
   <article class="slide" :class="[`tone-${slide.tone}`, { 'has-image': backgroundUrl }]" :style="backgroundStyle">
-    <span class="tag">{{ slide.tag }}</span>
     <h2 class="slide-title">{{ slide.title }}</h2>
     <p v-if="slide.text" class="slide-text">{{ slide.text }}</p>
     <template v-if="slide.linkUrl && slide.linkLabel">
@@ -18,7 +17,7 @@ import { useImageUrl } from "~/composables/useImageUrl";
 
 // Una sola forma de pintar una diapositiva: la usan la portada y la vista previa del panel.
 const props = defineProps<{
-  slide: Pick<HeroSlide, "tag" | "title" | "text" | "tone" | "linkUrl" | "linkLabel"> & { imageUrl?: string | null };
+  slide: Pick<HeroSlide, "title" | "text" | "tone" | "linkUrl" | "linkLabel"> & { imageUrl?: string | null };
 }>();
 
 const { resolveImageUrl } = useImageUrl();
@@ -54,16 +53,6 @@ const backgroundStyle = computed(() =>
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
-.tag {
-  align-self: flex-start;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  padding: 3px 10px;
-  border-radius: 999px;
-  border: 1px solid currentColor;
-}
 .slide-title { color: inherit; font-size: 24px; line-height: 1.1; margin: 0; overflow-wrap: anywhere; }
 .slide-text { margin: 0; font-size: 13.5px; opacity: 0.9; }
 .slide-link {
