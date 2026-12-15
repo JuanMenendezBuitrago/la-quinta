@@ -2,12 +2,29 @@
   <!-- Celular, al marcar en «Tomar pedido» un producto con personalizaciones: panel que sube desde
        abajo con sus opciones (las de por defecto ya elegidas) y "Añadir". Se abre con open(producto)
        y emite add(producto, opciones). Las personalizaciones se pueden seguir cambiando en el ticket. -->
-  <dialog ref="dialog" class="options-sheet" :aria-labelledby="`${uid}-title`" @click.self="close" @close="item = null">
+  <dialog
+    ref="dialog"
+    class="options-sheet"
+    :class="{ dragging: dragStartY !== null }"
+    :style="dragY ? { transform: `translateY(${dragY}px)` } : undefined"
+    :aria-labelledby="`${uid}-title`"
+    @click.self="close"
+    @close="onClosed"
+  >
     <form v-if="item" class="sheet-body" @submit.prevent="confirm">
-      <div class="sheet-handle" aria-hidden="true" />
-      <div class="sheet-head">
-        <h2 :id="`${uid}-title`">{{ item.name }}</h2>
-        <button type="button" class="sheet-close" aria-label="Cerrar" @click="close">×</button>
+      <!-- Asa: arrastrandola hacia abajo se cierra el panel -->
+      <div
+        class="sheet-grab"
+        @pointerdown="onDragStart"
+        @pointermove="onDragMove"
+        @pointerup="onDragEnd"
+        @pointercancel="onDragEnd"
+      >
+        <div class="sheet-handle" aria-hidden="true" />
+        <div class="sheet-head">
+          <h2 :id="`${uid}-title`">{{ item.name }}</h2>
+          <button type="button" class="sheet-close" aria-label="Cerrar" @click="close">×</button>
+        </div>
       </div>
 
       <fieldset v-for="m in groups" :key="m.group.id" class="sheet-group">
@@ -106,6 +123,41 @@ function open(target: MenuItem) {
 function close() {
   dialog.value?.close();
 }
+function onClosed() {
+  item.value = null;
+  dragY.value = 0;
+  dragStartY.value = null;
+}
+
+// --- Arrastrar hacia abajo para cerrar ---
+const dragY = ref(0);
+const dragStartY = ref<number | null>(null);
+let dragStartTime = 0;
+
+function onDragStart(event: PointerEvent) {
+  if ((event.target as HTMLElement).closest("button")) return; // la × cierra con su clic
+  dragStartY.value = event.clientY;
+  dragStartTime = event.timeStamp;
+  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+}
+function onDragMove(event: PointerEvent) {
+  if (dragStartY.value === null) return;
+  dragY.value = Math.max(0, event.clientY - dragStartY.value); // hacia arriba no se mueve
+}
+function onDragEnd(event: PointerEvent) {
+  if (dragStartY.value === null) return;
+  const distance = dragY.value;
+  const speed = distance / Math.max(event.timeStamp - dragStartTime, 1); // px/ms
+  const height = dialog.value?.offsetHeight ?? 400;
+  dragStartY.value = null;
+  // Se cierra si se baja una cuarta parte o con un gesto rapido; si no, vuelve a su sitio.
+  if (distance > Math.min(120, height / 4) || (distance > 30 && speed > 0.5)) {
+    dragY.value = height;
+    setTimeout(close, 180);
+  } else {
+    dragY.value = 0;
+  }
+}
 function confirm() {
   if (!item.value || missing.value) return;
   emit("add", item.value, options.value);
@@ -121,11 +173,18 @@ function formatPrice(priceCents: number) {
 
 <style scoped>
 .options-sheet {
-  /* Pegado abajo, a todo el ancho */
-  margin: auto 0 0;
+  /* Pegado abajo, a todo el ancho: posicion explicita, sin depender de los margenes del navegador */
+  position: fixed;
+  inset: auto 0 0 0;
+  margin: 0;
   width: 100%;
-  max-width: 100%;
+  max-width: none;
+  height: auto;
   max-height: 85dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  transition: transform 0.18s ease-out;
   padding: 0;
   border: none;
   border-top: 1px solid var(--field-border);
@@ -143,7 +202,10 @@ function formatPrice(priceCents: number) {
   .options-sheet[open] { animation: none; }
 }
 .sheet-body { display: flex; flex-direction: column; gap: 12px; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); }
-.sheet-handle { width: 40px; height: 4px; margin: 0 auto; border-radius: 2px; background: var(--field-border); }
+.options-sheet.dragging { transition: none; }
+/* Zona del asa: arrastrable con el dedo (sin que el navegador lo tome por scroll) */
+.sheet-grab { display: flex; flex-direction: column; gap: 8px; margin: -8px -16px 0; padding: 8px 16px 0; touch-action: none; cursor: grab; }
+.sheet-handle { width: 40px; height: 5px; margin: 4px auto 0; border-radius: 3px; background: var(--field-border); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .sheet-head h2 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
 .sheet-close {
