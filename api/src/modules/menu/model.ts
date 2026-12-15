@@ -97,6 +97,9 @@ export interface MenuItemDoc {
   // «Va bien con»: productos que se sugieren al pedir este (en «Tomar pedido» y en el carrito), en
   // orden de preferencia. Los que esten ocultos o agotados no se sugieren.
   pairings: Types.ObjectId[];
+  // timestamps de mongoose. Los productos anteriores los tienen rellenados desde el _id (backfillMenuTimestamps).
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 const menuItemModifierSchema = new Schema<MenuItemModifierDoc>(
@@ -131,7 +134,7 @@ const menuItemSchema = new Schema<MenuItemDoc>({
   modifiers: { type: [menuItemModifierSchema], default: [] },
   comboItems: { type: [comboSlotSchema], default: [] },
   pairings: { type: [Schema.Types.ObjectId], ref: "MenuItem", default: [] },
-});
+}, { timestamps: true });
 
 export const MenuItem = model<MenuItemDoc>("MenuItem", menuItemSchema);
 
@@ -142,4 +145,20 @@ export const MenuItem = model<MenuItemDoc>("MenuItem", menuItemSchema);
 export async function backfillRealPhotos() {
   const { modifiedCount } = await MenuItem.updateMany({ realPhoto: { $exists: false } }, { $set: { realPhoto: false } });
   if (modifiedCount) console.log(`[menu] ${modifiedCount} productos marcados con foto de IA`);
+}
+
+/**
+ * Una vez, al aparecer los timestamps: los productos de antes reciben como createdAt el momento que
+ * guarda su _id (el ObjectId lleva la fecha de creacion), y como updatedAt la misma (no se sabe si se
+ * editaron despues). Idempotente: solo toca los que no tienen createdAt.
+ */
+// timestamps: false: que mongoose no ponga updatedAt = ahora en esta actualizacion.
+// updatePipeline: mongoose 9 rechaza las actualizaciones con pipeline (array) si no se piden asi.
+export async function backfillMenuTimestamps() {
+  const result = await MenuItem.updateMany(
+    { createdAt: { $exists: false } },
+    [{ $set: { createdAt: { $toDate: "$_id" }, updatedAt: { $ifNull: ["$updatedAt", { $toDate: "$_id" }] } } }],
+    { updatePipeline: true, timestamps: false }
+  );
+  if (result.modifiedCount) console.log(`[menu] fecha de creacion rellenada en ${result.modifiedCount} productos`);
 }

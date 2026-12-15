@@ -21,7 +21,7 @@ import { seedHeroSlidesOnce } from "./modules/hero/model";
 import { backfillEmailKeys } from "./modules/users/emailKey";
 import { ensureCoffeeProcesses } from "./modules/coffee/model";
 import { fixNegativeStock } from "./modules/inventory/stock";
-import { backfillRealPhotos } from "./modules/menu/model";
+import { backfillMenuTimestamps, backfillRealPhotos } from "./modules/menu/model";
 import { seedPairingsOnce } from "./modules/menu/pairings-seed";
 import { PHOTO_DIR, uploadsRouter, UPLOAD_DIR } from "./modules/uploads/router";
 import { markInterruptedVideos } from "./modules/photos/video";
@@ -40,6 +40,7 @@ async function main() {
   await ensureCoffeeProcesses();
   await fixNegativeStock();
   await backfillRealPhotos();
+  await backfillMenuTimestamps();
   await seedPairingsOnce();
   await ensureInitialPriceList();
   await markInterruptedVideos(PHOTO_DIR);
