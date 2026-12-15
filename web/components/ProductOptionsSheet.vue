@@ -5,6 +5,8 @@
   <dialog
     ref="dialog"
     class="options-sheet"
+    tabindex="-1"
+    autofocus
     :class="{ dragging: dragStartY !== null }"
     :style="dragY ? { transform: `translateY(${dragY}px)` } : undefined"
     :aria-labelledby="`${uid}-title`"
@@ -203,6 +205,11 @@ function formatPrice(priceCents: number) {
 }
 .sheet-body { display: flex; flex-direction: column; gap: 12px; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); }
 .options-sheet.dragging { transition: none; }
+/* Al abrirse, el foco va al propio panel (autofocus): sin el anillo azul que el movil pinta
+   alrededor, ni sobre la primera opcion. Con teclado, las opciones si lo muestran. */
+.options-sheet:focus, .options-sheet:focus-visible { outline: none; }
+.options-sheet button { -webkit-tap-highlight-color: transparent; }
+.sheet-option:focus-visible, .sheet-close:focus-visible, .add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Zona del asa: arrastrable con el dedo (sin que el navegador lo tome por scroll) */
 .sheet-grab { display: flex; flex-direction: column; gap: 8px; margin: -8px -16px 0; padding: 8px 16px 0; touch-action: none; cursor: grab; }
 .sheet-handle { width: 40px; height: 5px; margin: 4px auto 0; border-radius: 3px; background: var(--field-border); }
