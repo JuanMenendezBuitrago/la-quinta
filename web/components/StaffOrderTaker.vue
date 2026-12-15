@@ -143,6 +143,8 @@
       </li>
     </ul>
     </Transition>
+    <!-- Celular: al marcar un producto con personalizaciones, se eligen en un panel desde abajo -->
+    <ProductOptionsSheet ref="optionsSheet" @add="addWithOptions" />
 
     <!-- Ticket -->
     </div>
@@ -329,7 +331,7 @@ import { useTicketPrinter } from "~/composables/useTicketPrinter";
 import EmptyState from "~/components/EmptyState.vue";
 import { gql } from "graphql-tag";
 import PairingSuggestions from "~/components/PairingSuggestions.vue";
-import { cartLineKey, orderLinesInput, useCart, type CartLine } from "~/composables/useCart";
+import { cartLineKey, orderLinesInput, useCart, type CartLine, type CartLineOption } from "~/composables/useCart";
 import { MENU_QUERY, comboSummary, defaultCartOptions, itemPairings, missingModifiers, priceNow, useMenuPrices, type MenuCategory, type MenuItem } from "~/composables/useMenu";
 import { PHONE_QUERY, useTopbarPairings } from "~/composables/useTopbarPairings";
 import CashChangeDialog from "~/components/CashChangeDialog.vue";
@@ -337,6 +339,7 @@ import StaffActingPicker from "~/components/StaffActingPicker.vue";
 import DiscountDialog from "~/components/DiscountDialog.vue";
 import { useStaffAuth } from "~/composables/useAuth";
 import LineOptionsPicker from "~/components/LineOptionsPicker.vue";
+import ProductOptionsSheet from "~/components/ProductOptionsSheet.vue";
 import UserAvatar from "~/components/UserAvatar.vue";
 import { useOrderQueueEnabled, usePackagingFee, useRewardLabel } from "~/composables/useSiteSettings";
 import {
@@ -512,8 +515,18 @@ onBeforeUnmount(() => {
 
 /** Producto marcado en la carta (cuadricula o atajos): se añade y, en el celular, se sugiere lo que va con el. */
 function markItem(item: MenuItem) {
+  // En el celular, con personalizaciones: primero se eligen (el ticket queda lejos para cambiarlas).
+  if (isPhone.value && optionsSheet.value?.hasChoices(item)) {
+    optionsSheet.value.open(item);
+    return;
+  }
   addItem(item);
   if (isPhone.value) topbarPairings.show(item.name, itemPairings(menu.value, item.id));
+}
+const optionsSheet = ref<InstanceType<typeof ProductOptionsSheet> | null>(null);
+function addWithOptions(item: MenuItem, options: CartLineOption[]) {
+  add({ id: item.id, name: item.name, priceCents: priceNow(item) }, options);
+  topbarPairings.show(item.name, itemPairings(menu.value, item.id));
 }
 // Lo que se toca en la barra va a este ticket (sin abrir otra tanda de sugerencias).
 watch(topbarPairings.picked, (item) => {
