@@ -5,6 +5,7 @@ import { Order } from "../orders/model";
 import { LoyaltyTransaction } from "../loyalty/model";
 import { rewardThresholdStamps } from "../settings/resolvers";
 import { fuzzyFilter } from "../../lib/fuzzy";
+import { validBirthday } from "../users/birthday";
 
 const MAX_PAGE_SIZE = 100;
 
@@ -58,6 +59,7 @@ function summary(user: UserDoc, stats: Awaited<ReturnType<typeof statsFor>>, thr
     phone: user.phone ?? null,
     customerCode: user.customerCode,
     avatar: user.avatar ?? null,
+    birthday: user.birthday ? { month: user.birthday.month, day: user.birthday.day } : null,
     createdAt: user.createdAt.toISOString(),
     ordersCount: o?.ordersCount ?? 0,
     deliveredCount: o?.deliveredCount ?? 0,
@@ -70,8 +72,9 @@ function summary(user: UserDoc, stats: Awaited<ReturnType<typeof statsFor>>, thr
 }
 
 /**
- * Vista de clientes para el personal (barra y gestion). Solo lectura: como "privacy", reune datos de varios modulos
- * (usuarios, pedidos, fidelizacion); las acciones sobre sellos viven en "loyalty".
+ * Vista de clientes para el personal (barra y gestion): como "privacy", reune datos de varios modulos
+ * (usuarios, pedidos, fidelizacion); las acciones sobre sellos viven en "loyalty". De los datos del
+ * cliente, el personal solo cambia el cumpleaños (el cliente lo indica una vez y no puede cambiarlo).
  */
 export const customersResolvers = {
   Query: {
@@ -152,6 +155,27 @@ export const customersResolvers = {
           createdAt: m.createdAt.toISOString(),
         })),
       };
+    },
+  },
+
+  Mutation: {
+    setCustomerBirthday: async (
+      _: unknown,
+      args: { customerId: string; month?: number | null; day?: number | null },
+      ctx: GraphQLContext
+    ) => {
+      requireStaff(ctx, ["barra", "gestion"]);
+      if (!Types.ObjectId.isValid(args.customerId)) throw new Error("Cliente no encontrado");
+      const clear = args.month == null && args.day == null;
+      if (!clear && (args.month == null || args.day == null)) throw new Error("Indica el dia y el mes");
+      const birthday = clear ? null : validBirthday(args.month!, args.day!);
+      const updated = await User.findOneAndUpdate(
+        { _id: args.customerId, deletedAt: { $exists: false } },
+        birthday ? { $set: { birthday } } : { $unset: { birthday: 1 } },
+        { new: true }
+      ).lean<UserDoc>();
+      if (!updated) throw new Error("Cliente no encontrado");
+      return birthday;
     },
   },
 };

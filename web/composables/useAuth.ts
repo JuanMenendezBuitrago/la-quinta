@@ -13,6 +13,7 @@ const VERIFY_OTP = gql`
     $name: String
     $acceptPrivacyPolicy: Boolean
     $subscribeNewsletter: Boolean
+    $birthday: BirthdayInput
   ) {
     verifyOtp(
       identifier: $identifier
@@ -20,6 +21,7 @@ const VERIFY_OTP = gql`
       name: $name
       acceptPrivacyPolicy: $acceptPrivacyPolicy
       subscribeNewsletter: $subscribeNewsletter
+      birthday: $birthday
     ) {
       token
       customer {
@@ -186,9 +188,10 @@ export function useAuth() {
     code: string,
     name?: string,
     acceptPrivacyPolicy?: boolean,
-    subscribeNewsletter?: boolean
+    subscribeNewsletter?: boolean,
+    birthday?: { month: number; day: number } | null
   ) {
-    const result = await verifyOtp({ identifier, code, name, acceptPrivacyPolicy, subscribeNewsletter });
+    const result = await verifyOtp({ identifier, code, name, acceptPrivacyPolicy, subscribeNewsletter, birthday });
     const payload = result?.data?.verifyOtp;
     if (!payload) throw new Error("No se pudo verificar el codigo");
     await onLogin(payload.token);

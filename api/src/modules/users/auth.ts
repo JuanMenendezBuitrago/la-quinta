@@ -8,6 +8,7 @@ import { redisClient } from "../../config/redis";
 import { currentCount, overLimit } from "../../config/rateLimit";
 import { Types } from "mongoose";
 import { User, StaffUser, StaffRole, StaffUserDoc, PRIVACY_POLICY_VERSION, hasCurrentConsent } from "./model";
+import { validBirthday, type Birthday } from "./birthday";
 
 async function sendOtpEmail(to: string, code: string): Promise<void> {
   const mailer = getTransporter();
@@ -169,9 +170,12 @@ export async function verifyOtpAndIssueToken(
   name?: string,
   acceptPrivacyPolicy = false,
   subscribeNewsletter = false,
-  clientIp: string | null = null
+  clientIp: string | null = null,
+  birthdayInput: Birthday | null = null
 ): Promise<{ token: string; user: InstanceType<typeof User> }> {
   const email = normalizeEmail(identifier);
+  // Antes de mirar el codigo: una fecha imposible no gasta un intento.
+  const birthday = birthdayInput ? validBirthday(birthdayInput.month, birthdayInput.day) : null;
   const ipFailsKey = clientIp ? `rl:otp-fail:ip:${clientIp}` : null;
   if (ipFailsKey && (await currentCount(ipFailsKey)) >= OTP_FAILS_PER_IP) {
     throw new Error("Demasiados intentos fallidos desde esta conexión. Espera unos minutos.");
@@ -220,6 +224,8 @@ export async function verifyOtpAndIssueToken(
       privacyConsent: consent,
       // Novedades: casilla aparte y desmarcada en el alta; solo si la marca.
       ...(subscribeNewsletter ? { newsletterConsent: { acceptedAt: consent.acceptedAt } } : {}),
+      // Cumpleaños (opcional) solo en el alta: a una cuenta que ya existe no se le cambia aqui.
+      ...(birthday ? { birthday } : {}),
     });
   } else if (!hasCurrentConsent(user)) {
     user.privacyConsent = consent;

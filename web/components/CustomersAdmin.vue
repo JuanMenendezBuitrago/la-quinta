@@ -79,6 +79,21 @@
             · {{ detail.customer.email || detail.customer.phone }}
             · cliente desde {{ formatDate(detail.customer.createdAt) }}
           </p>
+          <!-- Cumpleaños: el cliente lo indica una vez desde su cuenta; despues solo lo cambia el personal -->
+          <div class="birthday-row">
+            <Cake :size="16" :stroke-width="1.8" aria-hidden="true" />
+            <template v-if="!editingBirthday">
+              <span>{{ detail.customer.birthday ? formatBirthday(detail.customer.birthday) : "Sin cumpleaños" }}</span>
+              <button type="button" class="link-button" @click="startBirthday">{{ detail.customer.birthday ? "Cambiar" : "Añadir" }}</button>
+            </template>
+            <form v-else class="birthday-form" @submit.prevent="saveBirthday(birthdayDraft)">
+              <BirthdayInput v-model="birthdayDraft" label="Cumpleaños del cliente" :disabled="birthdayBusy" />
+              <button class="button secondary" type="submit" :disabled="birthdayBusy || !birthdayDraft">Guardar</button>
+              <button v-if="detail.customer.birthday" class="button secondary" type="button" :disabled="birthdayBusy" @click="saveBirthday(null)">Quitar</button>
+              <button class="button secondary" type="button" :disabled="birthdayBusy" @click="editingBirthday = false">Cancelar</button>
+            </form>
+          </div>
+          <p v-if="birthdayError" class="muted" style="color: var(--danger)" role="alert">{{ birthdayError }}</p>
         </header>
 
         <!-- Movil y vertical: una parte de la ficha cada vez (en pantalla ancha, todo a la vez) -->
@@ -159,7 +174,9 @@
 
 <script setup lang="ts">
 import MobileTabs from "~/components/MobileTabs.vue";
-import { ChevronLeft, SearchX, ShoppingBag, Stamp, UserSearch, Users, X } from "lucide-vue-next";
+import { Cake, ChevronLeft, SearchX, ShoppingBag, Stamp, UserSearch, Users, X } from "lucide-vue-next";
+import BirthdayInput from "~/components/BirthdayInput.vue";
+import { formatBirthday, type Birthday } from "~/composables/useBirthday";
 import EmptyState from "~/components/EmptyState.vue";
 import { gql } from "graphql-tag";
 import UserAvatar from "~/components/UserAvatar.vue";
@@ -171,6 +188,7 @@ interface CustomerSummary {
   phone: string | null;
   customerCode: string;
   avatar?: string | null;
+  birthday: Birthday | null;
   createdAt: string;
   ordersCount: number;
   deliveredCount: number;
@@ -182,7 +200,7 @@ interface CustomerSummary {
 }
 
 const SUMMARY_FIELDS = `
-  id name email phone customerCode avatar createdAt
+  id name email phone customerCode avatar birthday { month day } createdAt
   ordersCount deliveredCount cancelledCount spentCents lastOrderAt
   stampsBalance rewardAvailable
 `;
@@ -208,6 +226,12 @@ const DETAIL_QUERY = gql`
 const ADJUST = gql`
   mutation AdjustCustomerStamps($customerId: ID!, $stamps: Int!, $note: String!) {
     adjustCustomerStamps(customerId: $customerId, stamps: $stamps, note: $note) { balance }
+  }
+`;
+
+const SET_BIRTHDAY = gql`
+  mutation SetCustomerBirthday($customerId: ID!, $month: Int, $day: Int) {
+    setCustomerBirthday(customerId: $customerId, month: $month, day: $day) { month day }
   }
 `;
 
@@ -313,7 +337,42 @@ const detailTabs = computed(() => [
   { id: "sellos", label: "Sellos", count: detail.value?.stamps.length ?? null },
 ]);
 
+// --- Cumpleaños ---
+const editingBirthday = ref(false);
+const birthdayDraft = ref<Birthday | null>(null);
+const birthdayBusy = ref(false);
+const birthdayError = ref("");
+
+function startBirthday() {
+  birthdayDraft.value = detail.value?.customer.birthday ?? null;
+  birthdayError.value = "";
+  editingBirthday.value = true;
+}
+/** null lo quita. */
+async function saveBirthday(value: Birthday | null) {
+  if (!detail.value) return;
+  birthdayBusy.value = true;
+  birthdayError.value = "";
+  try {
+    const { data } = await apollo().mutate({
+      mutation: SET_BIRTHDAY,
+      variables: { customerId: detail.value.customer.id, month: value?.month ?? null, day: value?.day ?? null },
+    });
+    const birthday = data?.setCustomerBirthday ?? null;
+    detail.value = { ...detail.value, customer: { ...detail.value.customer, birthday } };
+    // Los resultados de Apollo son de solo lectura: se sustituye la fila del listado
+    customers.value = customers.value.map((c) => (c.id === detail.value.customer.id ? { ...c, birthday } : c));
+    editingBirthday.value = false;
+  } catch (err: any) {
+    birthdayError.value = err?.message ?? "No se pudo guardar el cumpleaños";
+  } finally {
+    birthdayBusy.value = false;
+  }
+}
+
 function openDetail(id: string) {
+  editingBirthday.value = false;
+  birthdayError.value = "";
   selectedId.value = id;
   detailTab.value = "resumen";
   detail.value = null;
@@ -512,4 +571,8 @@ input {
 .status-badge.status-LISTO,
 .status-badge.status-ENTREGADO { background: var(--accent-strong); }
 .status-badge.status-CANCELADO { background: var(--danger); }
+.birthday-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 6px; font-size: 14px; }
+.birthday-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.birthday-form > :first-child { flex: 1 1 220px; }
+.birthday-row .link-button { border: none; background: none; padding: 2px 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 </style>

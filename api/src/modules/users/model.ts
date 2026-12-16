@@ -29,6 +29,7 @@ export interface UserDoc {
   phone?: string;
   customerCode: string; // codigo corto que el cliente enseña en el mostrador
   avatar?: string; // ver avatar.ts
+  birthday?: { month: number; day: number }; // sin año; ver birthday.ts
   favoriteMenuItemIds: Types.ObjectId[]; // productos de la carta marcados como favoritos
   privacyConsent?: PrivacyConsentDoc;
   newsletterConsent?: NewsletterConsentDoc;
@@ -49,6 +50,12 @@ const userSchema = new Schema<UserDoc>({
   phone: { type: String, unique: true, sparse: true, trim: true },
   customerCode: { type: String, required: true, unique: true },
   avatar: { type: String },
+  birthday: {
+    type: new Schema(
+      { month: { type: Number, required: true, min: 1, max: 12 }, day: { type: Number, required: true, min: 1, max: 31 } },
+      { _id: false }
+    ),
+  },
   favoriteMenuItemIds: { type: [{ type: Schema.Types.ObjectId, ref: "MenuItem" }], default: [] },
   privacyConsent: {
     type: new Schema<PrivacyConsentDoc>(

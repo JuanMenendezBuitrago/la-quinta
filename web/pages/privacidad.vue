@@ -30,6 +30,10 @@
         <li>Tus pedidos: productos, importes, fechas, hora de recogida y estado.</li>
         <li>Tus sellos de fidelización y los canjes.</li>
         <li>Tu avatar, si eliges uno: una de nuestras ilustraciones o una foto que subas tú (opcional).</li>
+        <li>
+          El día y el mes de tu cumpleaños, sin el año, si nos lo indicas (opcional). Una vez guardado,
+          para cambiarlo o borrarlo pídeselo al personal del local.
+        </li>
         <li>Los productos de la carta que marques como favoritos.</li>
         <li>Las opiniones que nos dejes (estrellas y comentario): solo las lee el equipo del local.</li>
         <li>
@@ -46,6 +50,10 @@
         <li>Crear y mantener tu cuenta, y enviarte el código para iniciar sesión.</li>
         <li>Recibir, preparar y entregarte tus pedidos, y avisarte de su estado.</li>
         <li>Gestionar tu tarjeta de sellos y tus recompensas.</li>
+        <li>
+          Si nos indicas tu cumpleaños, felicitarte y tener un regalo para ti ese día. Es opcional:
+          sin él tu cuenta funciona igual.
+        </li>
         <li>
           Si nos envías fotos de tus pedidos y las aprobamos, mostrarlas en nuestra carta con tu nombre y
           la inicial de tu apellido. Puedes retirarlas cuando quieras desde «Mi cuenta». Si suprimes tu

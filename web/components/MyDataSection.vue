@@ -14,6 +14,24 @@
       <p v-if="contact" class="muted contact">Acceso con: {{ contact }}</p>
       <p v-if="nameSaved" class="muted ok">Nombre actualizado ✓</p>
 
+      <!-- Cumpleaños: el cliente lo indica una vez; despues solo lo cambia el personal del local -->
+      <div v-if="contactResult?.me" class="birthday">
+        <template v-if="savedBirthday">
+          <p class="birthday-saved"><span class="muted">Cumpleaños:</span> {{ formatBirthday(savedBirthday) }}</p>
+          <p class="muted contact">Para cambiarlo, pídelo en el local.</p>
+        </template>
+        <form v-else class="name-row" @submit.prevent="saveBirthday">
+          <div class="field">
+            <span class="muted">Cumpleaños (opcional)</span>
+            <BirthdayInput v-model="birthday" label="Cumpleaños" :disabled="savingBirthday" />
+          </div>
+          <button class="button secondary" type="submit" :disabled="savingBirthday || !birthday">
+            {{ savingBirthday ? "Guardando…" : "Guardar" }}
+          </button>
+        </form>
+        <p v-if="!savedBirthday" class="muted contact">Para felicitarte y tener un regalo para ti. Solo el día y el mes; una vez guardado, solo el personal del local puede cambiarlo.</p>
+      </div>
+
       <!-- Autorizacion aparte y opcional para las novedades: se marca y se desmarca cuando se quiera -->
       <label v-if="contactResult?.me?.email" class="newsletter">
         <input type="checkbox" role="switch" :checked="newsletterSubscribed" :disabled="savingNewsletter" @change="toggleNewsletter" />
@@ -67,6 +85,8 @@
 import { Trash2 } from "lucide-vue-next";
 import { gql } from "graphql-tag";
 import { useAuth } from "~/composables/useAuth";
+import BirthdayInput from "~/components/BirthdayInput.vue";
+import { formatBirthday, type Birthday } from "~/composables/useBirthday";
 
 const emit = defineEmits<{ (e: "deleted"): void }>();
 
@@ -77,6 +97,10 @@ const CONTACT_QUERY = gql`
       email
       phone
       newsletterSubscribed
+      birthday {
+        month
+        day
+      }
     }
   }
 `;
@@ -93,6 +117,17 @@ const SET_NEWSLETTER = gql`
     setMyNewsletterSubscription(subscribed: $subscribed) {
       id
       newsletterSubscribed
+    }
+  }
+`;
+const SET_BIRTHDAY = gql`
+  mutation SetMyBirthday($month: Int!, $day: Int!) {
+    setMyBirthday(month: $month, day: $day) {
+      id
+      birthday {
+        month
+        day
+      }
     }
   }
 `;
@@ -133,6 +168,25 @@ async function saveName() {
     error.value = err?.message ?? "No se pudo guardar el nombre";
   } finally {
     savingName.value = false;
+  }
+}
+
+// --- Cumpleaños (Apollo actualiza me.birthday en cache con la respuesta) ---
+const savedBirthday = computed<Birthday | null>(() => contactResult.value?.me?.birthday ?? null);
+const birthday = ref<Birthday | null>(null);
+const savingBirthday = ref(false);
+const { mutate: setBirthday } = useMutation(SET_BIRTHDAY);
+
+async function saveBirthday() {
+  if (!birthday.value) return;
+  savingBirthday.value = true;
+  error.value = "";
+  try {
+    await setBirthday({ month: birthday.value.month, day: birthday.value.day });
+  } catch (err: any) {
+    error.value = err?.message ?? "No se pudo guardar tu cumpleaños";
+  } finally {
+    savingBirthday.value = false;
   }
 }
 
@@ -212,6 +266,8 @@ async function deleteAccount() {
   font-family: inherit;
 }
 .contact, .ok, .legal-note { margin: 0; font-size: 13px; }
+.birthday { display: flex; flex-direction: column; gap: 6px; }
+.birthday-saved { margin: 0; font-size: 15px; }
 .newsletter { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.45; cursor: pointer; }
 .newsletter input { margin-top: 0; flex-shrink: 0; }
 .ok { color: var(--accent-strong); }

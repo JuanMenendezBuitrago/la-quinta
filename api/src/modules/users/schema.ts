@@ -7,6 +7,19 @@ export const usersTypeDefs = /* GraphQL */ `
     customerCode: String!
     """"preset:<id>" o ruta de una foto subida (/uploads/avatars/...); null: sin avatar."""
     avatar: String
+    """Dia y mes de cumpleaños (sin año); null si no lo ha indicado."""
+    birthday: Birthday
+  }
+
+  """Cumpleaños sin año."""
+  type Birthday {
+    month: Int!
+    day: Int!
+  }
+
+  input BirthdayInput {
+    month: Int!
+    day: Int!
   }
 
   type Staff {
@@ -157,16 +170,21 @@ export const usersTypeDefs = /* GraphQL */ `
     requestOtp(identifier: String!): Boolean!
     """Paso 2 del login: valida el codigo y devuelve un token de sesion. acceptPrivacyPolicy es
     obligatorio (true) si loginRequirements pidio la autorizacion. subscribeNewsletter (opcional)
-    solo cuenta al crear una cuenta nueva con email: autoriza recibir novedades."""
+    solo cuenta al crear una cuenta nueva con email: autoriza recibir novedades. birthday (opcional)
+    tambien solo cuenta en el alta; despues, setMyBirthday."""
     verifyOtp(
       identifier: String!
       code: String!
       name: String
       acceptPrivacyPolicy: Boolean
       subscribeNewsletter: Boolean
+      birthday: BirthdayInput
     ): AuthPayload!
     """Derecho de actualizacion: el cliente corrige su nombre."""
     updateMyProfile(name: String!): Customer!
+    """El cliente indica su cumpleaños (dia y mes). Solo una vez: si ya lo tiene, lo cambia el personal
+    (setCustomerBirthday)."""
+    setMyBirthday(month: Int!, day: Int!): Customer!
     """El cliente elige uno de los avatares ilustrados (su id, sin "preset:"), o null para quitarlo.
     Las fotos se suben por POST /uploads/avatar, que ya las guarda en la cuenta."""
     setMyAvatar(preset: String): Customer!

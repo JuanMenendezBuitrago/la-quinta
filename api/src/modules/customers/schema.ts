@@ -7,6 +7,8 @@ export const customersTypeDefs = /* GraphQL */ `
     phone: String
     customerCode: String!
     avatar: String
+    """Dia y mes de cumpleaños (sin año); null si no lo ha indicado."""
+    birthday: Birthday
     createdAt: String!
     """Pedidos de cualquier estado."""
     ordersCount: Int!
@@ -59,5 +61,11 @@ export const customersTypeDefs = /* GraphQL */ `
     customers(search: String, limit: Int, offset: Int): CustomerPage!
     """Personal (barra y gestion): ficha completa de un cliente."""
     customerDetail(id: ID!): CustomerDetail!
+  }
+
+  extend type Mutation {
+    """Personal (barra y gestion): pone, cambia o quita (month y day null) el cumpleaños de un cliente.
+    El cliente solo puede indicarlo una vez (setMyBirthday); despues lo cambia el personal."""
+    setCustomerBirthday(customerId: ID!, month: Int, day: Int): Birthday
   }
 `;

@@ -4,6 +4,7 @@ import { GraphQLContext, isActingCandidate, requireCustomer, requireOwnStaffSess
 import { User, StaffUser, DEFAULT_WEEKLY_HOURS } from "./model";
 import { requestOtp, verifyOtpAndIssueToken, loginStaff, loginStaffById, hashPassword, signStaffToken, requestStaffPasswordReset, resetStaffPassword, sessionsCutoff, loginRequirementsFor } from "./auth";
 import { presetAvatarValue, removeAvatarFile } from "./avatar";
+import { validBirthday } from "./birthday";
 import { UPLOAD_DIR } from "../uploads/router";
 import { MenuItem } from "../menu/model";
 import { Order } from "../orders/model";
@@ -146,7 +147,14 @@ export const usersResolvers = {
     },
     verifyOtp: async (
       _: unknown,
-      args: { identifier: string; code: string; name?: string; acceptPrivacyPolicy?: boolean; subscribeNewsletter?: boolean },
+      args: {
+        identifier: string;
+        code: string;
+        name?: string;
+        acceptPrivacyPolicy?: boolean;
+        subscribeNewsletter?: boolean;
+        birthday?: { month: number; day: number } | null;
+      },
       ctx: GraphQLContext
     ) => {
       const { token, user } = await verifyOtpAndIssueToken(
@@ -155,7 +163,8 @@ export const usersResolvers = {
         args.name,
         args.acceptPrivacyPolicy === true,
         args.subscribeNewsletter === true,
-        ctx.clientIp
+        ctx.clientIp,
+        args.birthday ?? null
       );
       return { token, customer: user };
     },
@@ -165,6 +174,19 @@ export const usersResolvers = {
       if (!name) throw new Error("El nombre no puede estar vacio");
       if (name.length > 80) throw new Error("El nombre es demasiado largo");
       return User.findByIdAndUpdate(customerId, { name }, { new: true }).exec();
+    },
+    setMyBirthday: async (_: unknown, args: { month: number; day: number }, ctx: GraphQLContext) => {
+      const customerId = requireCustomer(ctx);
+      const birthday = validBirthday(args.month, args.day);
+      // Solo si aun no lo tiene (en la misma consulta: dos envios a la vez no lo sobrescriben).
+      const updated = await User.findOneAndUpdate(
+        { _id: customerId, deletedAt: { $exists: false }, birthday: { $exists: false } },
+        { $set: { birthday } },
+        { new: true }
+      ).exec();
+      if (updated) return updated;
+      const exists = await User.exists({ _id: customerId, deletedAt: { $exists: false } });
+      throw new Error(exists ? "Tu cumpleaños ya está guardado: para cambiarlo, pídelo en el local" : "Cuenta no encontrada");
     },
     setMyAvatar: async (_: unknown, args: { preset?: string | null }, ctx: GraphQLContext) => {
       const customerId = requireCustomer(ctx);

@@ -17,6 +17,12 @@
         placeholder="Tu nombre (solo la primera vez)"
         style="margin-top: 8px"
       />
+      <!-- Alta: cumpleaños opcional. Despues solo lo cambia el personal (ver MyDataSection). -->
+      <div v-if="requirements.askName" class="birthday">
+        <span class="birthday-label">Tu cumpleaños (opcional)</span>
+        <BirthdayInput v-model="birthday" label="Tu cumpleaños" />
+        <span class="muted birthday-hint">Para felicitarte y tener un regalo para ti. Solo el día y el mes.</span>
+      </div>
       <label v-if="requirements.askPrivacyConsent" class="consent">
         <input v-model="acceptPrivacy" type="checkbox" role="switch" />
         <span>
@@ -52,6 +58,8 @@
 <script setup lang="ts">
 import { useAuth, type LoginRequirements } from "~/composables/useAuth";
 import CodeInput from "~/components/CodeInput.vue";
+import BirthdayInput from "~/components/BirthdayInput.vue";
+import type { Birthday } from "~/composables/useBirthday";
 
 const emit = defineEmits<{ (e: "logged-in"): void }>();
 
@@ -68,6 +76,7 @@ const error = ref("");
 const requirements = ref<LoginRequirements>({ askName: false, askPrivacyConsent: false });
 const acceptPrivacy = ref(false);
 const subscribeNewsletter = ref(false);
+const birthday = ref<Birthday | null>(null);
 const canVerify = computed(
   () => code.value.length === CODE_LENGTH && !verifying.value && (!requirements.value.askPrivacyConsent || acceptPrivacy.value)
 );
@@ -79,6 +88,7 @@ async function sendCode() {
     requirements.value = await requestCode(identifier.value);
     acceptPrivacy.value = false;
     subscribeNewsletter.value = false;
+    birthday.value = null;
     code.value = "";
     step.value = "code";
     await nextTick();
@@ -99,7 +109,8 @@ async function verify() {
       code.value,
       name.value || undefined,
       acceptPrivacy.value || undefined,
-      (requirements.value.askName && subscribeNewsletter.value) || undefined
+      (requirements.value.askName && subscribeNewsletter.value) || undefined,
+      requirements.value.askName ? birthday.value : null
     );
     emit("logged-in");
   } catch (err: any) {
@@ -115,4 +126,7 @@ async function verify() {
 .consent { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: 13px; line-height: 1.45; }
 .consent input { margin-top: 0; flex-shrink: 0; }
 .consent a { color: inherit; text-decoration: underline; }
+.birthday { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.birthday-label { font-size: 13px; }
+.birthday-hint { font-size: 12px; line-height: 1.4; }
 </style>
