@@ -222,8 +222,8 @@
                 </span>
               </p>
             </div>
-            <!-- Últimos cobrados: el importe, destacado abajo a la derecha -->
-            <span v-if="group.status === 'COBRADO'" class="ticket-total tabular-nums">{{ formatPrice(order.totalCents) }}</span>
+            <!-- El importe, destacado abajo a la derecha (en todas las columnas de la cola) -->
+            <span class="ticket-total tabular-nums">{{ formatPrice(order.totalCents) }}</span>
 
             <div v-if="assigningId === order.id" class="assign-box">
               <p class="assign-title">
@@ -1137,7 +1137,7 @@ watchEffect(() => {
 .order-card--closed .order-items { margin: 4px 0 0; }
 /* El importe, en su linea bajo los productos y a la derecha, como el total de un ticket (al lado
    se pisaba con los precios de cada producto) */
-.order-card--closed .ticket-total { display: block; margin-top: 6px; text-align: right; }
+.queue-cards .ticket-total { display: block; margin-top: 6px; text-align: right; }
 .order-actions .button { width: 100%; min-height: 44px; padding-left: 16px; padding-right: 16px; }
 /* En la cola: cobrar, servido y ticket en una sola fila, a partes iguales */
 .order-actions--row { flex-direction: row; gap: 6px; }
@@ -1189,7 +1189,7 @@ watchEffect(() => {
 .history-row { display: flex; align-items: stretch; justify-content: space-between; gap: 16px; }
 .history-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
 .history-status { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 8px; flex-shrink: 0; }
-/* Importe del ticket: destacado, abajo a la derecha (historial y "Últimos cobrados") */
+/* Importe del ticket: destacado, abajo a la derecha (historial y tarjetas de la cola) */
 .ticket-total {
   font-family: var(--font-futura-text);
   font-size: 20px;
