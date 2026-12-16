@@ -50,13 +50,17 @@ export default defineNuxtConfig({
     manifest: {
       name: "La Quinta",
       short_name: "La Quinta",
+      lang: "es",
       description: "Carta, pedidos para recoger y tarjeta de fidelización de La Quinta",
       theme_color: "#a85b2a",
       background_color: "#1c1712",
       display: "standalone",
+      // Logo «la5ta» sobre el fondo oscuro, dentro de la zona segura (80 % central): sirven tambien
+      // como "maskable" (Android los recorta en circulo o con esquinas redondeadas).
       icons: [
-        { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
-        { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+        { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+        { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+        { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
       ],
     },
     workbox: {
@@ -71,7 +75,7 @@ export default defineNuxtConfig({
       meta: [{ name: "description", content: "Café de especialidad — carta, pedidos y fidelización" }],
       link: [
         { rel: "icon", type: "image/png", href: "/favicon.png" },
-        { rel: "apple-touch-icon", href: "/favicon.png" },
+        { rel: "apple-touch-icon", sizes: "180x180", href: "/icons/apple-touch-icon.png" },
       ],
     },
   },
