@@ -1,7 +1,7 @@
 <template>
   <div class="login-inline">
     <template v-if="step === 'identifier'">
-      <input v-model="identifier" type="email" inputmode="email" autocomplete="email" placeholder="Email" />
+      <input ref="emailInput" v-model="identifier" type="email" inputmode="email" autocomplete="email" placeholder="Email" @keydown.enter="identifier && !sending && sendCode()" />
       <button class="button" style="margin-top: 8px" :disabled="!identifier || sending" @click="sendCode">
         {{ sending ? "Enviando…" : "Enviar código" }}
       </button>
@@ -49,6 +49,14 @@
       >
         {{ verifying ? "Comprobando…" : "Confirmar" }}
       </button>
+      <!-- No llega el codigo: pedir otro (la API manda uno por minuto como mucho) o corregir el email -->
+      <div class="code-actions">
+        <button type="button" class="link-button" :disabled="resendIn > 0 || sending" @click="resendCode">
+          {{ sending ? "Reenviando…" : resendIn > 0 ? `Reenviar código (${resendIn} s)` : "Reenviar código" }}
+        </button>
+        <button type="button" class="link-button" :disabled="sending || verifying" @click="useOtherEmail">Usar otro correo</button>
+      </div>
+      <p v-if="resent" class="muted resent" role="status">Te hemos enviado un código nuevo.</p>
     </template>
 
     <p v-if="error" class="muted" style="color: var(--danger)">{{ error }}</p>
@@ -77,6 +85,29 @@ const requirements = ref<LoginRequirements>({ askName: false, askPrivacyConsent:
 const acceptPrivacy = ref(false);
 const subscribeNewsletter = ref(false);
 const birthday = ref<Birthday | null>(null);
+const emailInput = ref<HTMLInputElement | null>(null);
+
+// Reenviar: la API solo manda un codigo nuevo pasado un minuto del anterior (OTP_RESEND_SECONDS);
+// antes, el boton espera con la cuenta atras.
+const RESEND_SECONDS = 60;
+const resendIn = ref(0);
+const resent = ref(false);
+let resendTimer: ReturnType<typeof setInterval> | null = null;
+function startResendCountdown() {
+  if (resendTimer) clearInterval(resendTimer);
+  const until = Date.now() + RESEND_SECONDS * 1000;
+  resendIn.value = RESEND_SECONDS;
+  resendTimer = setInterval(() => {
+    resendIn.value = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+    if (!resendIn.value && resendTimer) {
+      clearInterval(resendTimer);
+      resendTimer = null;
+    }
+  }, 1000);
+}
+onBeforeUnmount(() => {
+  if (resendTimer) clearInterval(resendTimer);
+});
 const canVerify = computed(
   () => code.value.length === CODE_LENGTH && !verifying.value && (!requirements.value.askPrivacyConsent || acceptPrivacy.value)
 );
@@ -90,7 +121,9 @@ async function sendCode() {
     subscribeNewsletter.value = false;
     birthday.value = null;
     code.value = "";
+    resent.value = false;
     step.value = "code";
+    startResendCountdown();
     await nextTick();
     codeInput.value?.focus();
   } catch (err: any) {
@@ -98,6 +131,35 @@ async function sendCode() {
   } finally {
     sending.value = false;
   }
+}
+
+/** Otro codigo al mismo email; lo ya rellenado (nombre, autorizaciones) se conserva. */
+async function resendCode() {
+  sending.value = true;
+  error.value = "";
+  resent.value = false;
+  try {
+    await requestCode(identifier.value);
+    code.value = "";
+    resent.value = true;
+    startResendCountdown();
+    codeInput.value?.focus();
+  } catch (err: any) {
+    error.value = err?.message ?? "No se pudo reenviar el código";
+  } finally {
+    sending.value = false;
+  }
+}
+
+/** Vuelve a pedir el email (p. ej. si estaba mal escrito), con el que habia para corregirlo. */
+async function useOtherEmail() {
+  step.value = "identifier";
+  code.value = "";
+  error.value = "";
+  resent.value = false;
+  await nextTick();
+  emailInput.value?.focus();
+  emailInput.value?.select();
 }
 
 async function verify() {
@@ -126,6 +188,10 @@ async function verify() {
 .consent { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: 13px; line-height: 1.45; }
 .consent input { margin-top: 0; flex-shrink: 0; }
 .consent a { color: inherit; text-decoration: underline; }
+.code-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
+.link-button { border: none; background: none; padding: 4px 0; color: var(--accent); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }
+.link-button:disabled { color: var(--text-muted); text-decoration: none; cursor: default; }
+.resent { margin: 0; font-size: 13px; }
 .birthday { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .birthday-label { font-size: 13px; }
 .birthday-hint { font-size: 12px; line-height: 1.4; }
