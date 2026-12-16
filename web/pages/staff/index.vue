@@ -462,6 +462,11 @@
         <CompetitorsAdmin />
       </section>
 
+      <!-- Proveedores: precios y archivos (solo gestion) -->
+      <section v-else-if="activeTab === 'proveedores'">
+        <SuppliersAdmin />
+      </section>
+
       <!-- Fotos de clientes: moderacion (solo gestion) -->
       <section v-else-if="activeTab === 'fotos'">
         <PhotosModeration />
@@ -556,6 +561,7 @@ import StaffProductPhotos from "~/components/StaffProductPhotos.vue";
 import CoffeeAdmin from "~/components/CoffeeAdmin.vue";
 import StaffAdmin from "~/components/StaffAdmin.vue";
 import CompetitorsAdmin from "~/components/CompetitorsAdmin.vue";
+import SuppliersAdmin from "~/components/SuppliersAdmin.vue";
 import PricingAdmin from "~/components/PricingAdmin.vue";
 import RecipeBook from "~/components/RecipeBook.vue";
 import NewsletterAdmin from "~/components/NewsletterAdmin.vue";
@@ -824,7 +830,7 @@ async function doCancel(order: any) {
 const activeTab = useStaffSection();
 // Secciones con diseño ancho de dos columnas en pantallas apaisadas (.wide-layout en assets/main.css):
 // su titulo se alinea con las columnas.
-const WIDE_SECTIONS: string[] = ["caja", "tomar", "opiniones", "personal", "portada", "cafe", "novedades", "clientes", "carta", "pie", "historial", "horarios", "competencia", "precios", "fotos", "mis-fotos"];
+const WIDE_SECTIONS: string[] = ["caja", "tomar", "opiniones", "personal", "portada", "cafe", "novedades", "clientes", "carta", "pie", "historial", "horarios", "competencia", "proveedores", "precios", "fotos", "mis-fotos"];
 const sectionLabel = computed(() => STAFF_SECTIONS.find((s) => s.id === activeTab.value)?.label ?? "");
 const selectTab = goToSection;
 

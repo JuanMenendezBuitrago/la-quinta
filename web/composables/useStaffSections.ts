@@ -28,6 +28,8 @@ export const STAFF_SECTIONS = [
   { id: "opiniones", label: "Opiniones", group: "local", roles: ["gestion"] },
   // Precios de otras cafeterias frente a los nuestros (menus leidos con Claude).
   { id: "competencia", label: "Competencia", group: "local", roles: ["gestion"] },
+  // Proveedores: contacto, precios de lo que les compramos y sus archivos (listas de precios...).
+  { id: "proveedores", label: "Proveedores", group: "local", roles: ["gestion"] },
   { id: "carta", label: "Carta", group: "web", roles: ["gestion"] },
   // Subidas de precios programadas, tarifas guardadas ("Precios 2026") e historial de cada precio.
   { id: "precios", label: "Precios", group: "web", roles: ["gestion"] },

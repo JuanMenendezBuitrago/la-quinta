@@ -22,6 +22,14 @@ import {
   removePhotoFile,
 } from "../photos/model";
 import { enqueueVideo, MAX_VIDEO_SECONDS, probeVideo, VIDEO_MAX_FILE_SIZE, VIDEO_MIME_TYPES } from "../photos/video";
+import {
+  MAX_SUPPLIER_FILES,
+  removeSupplierFile,
+  Supplier,
+  SUPPLIER_FILE_DIR,
+  SUPPLIER_FILE_MAX_SIZE,
+  SUPPLIER_FILE_TYPES,
+} from "../suppliers/model";
 
 export const UPLOAD_DIR = path.join(__dirname, "../../../uploads");
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -507,5 +515,114 @@ uploadsRouter.post("/competitor-menu", async (req, res) => {
       return;
     }
     res.json({ ok: true });
+  });
+});
+
+/**
+ * Archivos de un proveedor (ver modules/suppliers): listas de precios en PDF, hojas de calculo,
+ * catalogos, fotos... Solo gestion, en una carpeta que no se sirve como estatico. Como
+ * /competitor-menu, el propio endpoint lo añade al proveedor (?supplierId=<id>).
+ */
+/** Nombre original del archivo: multer lo da en latin1. */
+function originalName(file: Express.Multer.File) {
+  return Buffer.from(file.originalname, "latin1").toString("utf8").replace(/[\u0000-\u001f/\\]/g, "_").slice(0, 200);
+}
+
+const supplierUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, SUPPLIER_FILE_DIR),
+    filename: (_req, file, cb) => cb(null, `${crypto.randomUUID()}${path.extname(originalName(file)).toLowerCase()}`),
+  }),
+  limits: { fileSize: SUPPLIER_FILE_MAX_SIZE },
+  fileFilter: (_req, file, cb) => {
+    if (!SUPPLIER_FILE_TYPES[path.extname(originalName(file)).toLowerCase()]) {
+      cb(new Error("Formato no soportado (usa PDF, Excel, CSV, Word, texto o una foto)"));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+uploadsRouter.post("/supplier-file", async (req, res) => {
+  const { staff } = await sessionOf(req);
+  if (staff?.role !== "gestion") {
+    res.status(401).json({ error: "No autorizado" });
+    return;
+  }
+  const supplierId = String(req.query.supplierId ?? "");
+  if (!Types.ObjectId.isValid(supplierId) || !(await Supplier.exists({ _id: supplierId }))) {
+    res.status(404).json({ error: "Proveedor no encontrado" });
+    return;
+  }
+
+  supplierUpload.single("file")(req, res, async (err: unknown) => {
+    if (err) {
+      const tooBig = err instanceof multer.MulterError && err.code === "LIMIT_FILE_SIZE";
+      res.status(400).json({ error: tooBig ? "El archivo es demasiado grande (máximo 20 MB)" : err instanceof Error ? err.message : "No se pudo subir el archivo" });
+      return;
+    }
+    if (!req.file) {
+      res.status(400).json({ error: "No se envio ningun archivo" });
+      return;
+    }
+    const fileName = originalName(req.file);
+    const ext = path.extname(req.file.filename);
+    const member = await StaffUser.findById(staff.id).select("name").lean();
+    const updated = await Supplier.findOneAndUpdate(
+      { _id: supplierId, [`files.${MAX_SUPPLIER_FILES - 1}`]: { $exists: false } },
+      {
+        $push: {
+          files: {
+            storedName: req.file.filename,
+            fileName,
+            mimeType: SUPPLIER_FILE_TYPES[ext]!,
+            size: req.file.size,
+            uploadedAt: new Date(),
+            uploadedByName: member?.name,
+          },
+        },
+      },
+      { new: true }
+    );
+    if (!updated) {
+      removeSupplierFile(req.file.filename);
+      res.status(400).json({ error: `Como mucho ${MAX_SUPPLIER_FILES} archivos por proveedor` });
+      return;
+    }
+    res.json({ ok: true });
+  });
+});
+
+/**
+ * Descarga de un archivo de proveedor (solo gestion). La web lo pide con su sesion (cabecera
+ * Authorization) y lo abre o lo guarda desde el navegador. Se sirve con el tipo de la tabla (no el
+ * que declaro el navegador al subirlo), como adjunto y en un sandbox: nada de lo que traiga se
+ * ejecuta en el dominio de la web.
+ */
+uploadsRouter.get("/supplier-file/:supplierId/:fileId", async (req, res) => {
+  const { staff } = await sessionOf(req);
+  if (staff?.role !== "gestion") {
+    res.status(401).json({ error: "No autorizado" });
+    return;
+  }
+  const { supplierId, fileId } = req.params;
+  if (!Types.ObjectId.isValid(supplierId) || !Types.ObjectId.isValid(fileId)) {
+    res.status(404).json({ error: "Archivo no encontrado" });
+    return;
+  }
+  const supplier = await Supplier.findOne({ _id: supplierId, "files._id": fileId }, { "files.$": 1 }).lean();
+  const file = supplier?.files?.[0];
+  if (!file) {
+    res.status(404).json({ error: "Archivo no encontrado" });
+    return;
+  }
+  res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "private, no-store");
+  // Despues de attachment, que tambien pone un tipo (por la extension del nombre).
+  res.attachment(file.fileName);
+  res.type(SUPPLIER_FILE_TYPES[path.extname(file.storedName)] ?? "application/octet-stream");
+  res.sendFile(path.basename(file.storedName), { root: SUPPLIER_FILE_DIR }, (err) => {
+    if (err && !res.headersSent) res.status(404).json({ error: "Archivo no encontrado" });
   });
 });

@@ -1,5 +1,6 @@
 import http from "http";
 import express from "express";
+import path from "path";
 import cors from "cors";
 import bodyParser from "body-parser";
 import { ApolloServer } from "@apollo/server";
@@ -107,6 +108,25 @@ async function main() {
       context: async ({ req }: { req: express.Request }) => buildHttpContext(req),
     })
   );
+
+  // Archivos privados (p. ej. los de proveedores): nunca como estaticos, solo por su endpoint con
+  // sesion (ver modules/uploads/router.ts). Va antes del static para que este no llegue a verlos.
+  // Se mira la ruta ya decodificada (el static decodifica "%70rivate" a "private") y normalizada.
+  app.use("/uploads", (req, res, next) => {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(req.path);
+    } catch {
+      res.status(400).end();
+      return;
+    }
+    // normalize: "/./private" o "/x/../private" tambien son la carpeta privada.
+    if (/^\/*private(\/|$)/i.test(path.posix.normalize(decoded.replace(/\\/g, "/")))) {
+      res.status(404).end();
+      return;
+    }
+    next();
+  });
 
   // Archivos subidos: solo se sirven como imagenes. Si alguien colara otra cosa (el tipo se mira por
   // lo que declara el navegador), con esta politica no se ejecutaria nada al abrirlo.

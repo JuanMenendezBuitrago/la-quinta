@@ -144,6 +144,7 @@ import {
   Scale,
   Tags,
   ChefHat,
+  Truck,
 } from "lucide-vue-next";
 import type { Component } from "vue";
 import { useStaffAuth } from "~/composables/useAuth";
@@ -180,6 +181,7 @@ const ENTRY_ICONS: Record<Entry["id"], Component> = {
   clientes: Users,
   personal: IdCard,
   competencia: Scale,
+  proveedores: Truck,
   carta: BookOpen,
   precios: Tags,
   fotos: Camera,
