@@ -40,10 +40,10 @@
                 playsinline
               />
               <img v-else :src="shownPhoto ? shownPhoto.src : url" alt="" class="lightbox-image" />
-              <!-- Mirando una foto de cliente: quien la hizo y volver a la del local -->
+              <!-- Mirando otra foto: quien la hizo (si es de cliente o del personal) y volver a la principal -->
               <p v-if="shownPhoto" class="customer-photo-caption">
-                {{ shownPhoto.mediaType === "VIDEO" ? "Vídeo" : "Foto" }} de {{ shownPhoto.authorLabel ?? "un cliente" }}
-                <button type="button" class="link-button" @click="shownPhoto = null">Ver la foto del producto</button>
+                <template v-if="!shownPhoto.id.startsWith('extra:')">{{ shownPhoto.mediaType === "VIDEO" ? "Vídeo" : "Foto" }} de {{ shownPhoto.authorLabel ?? "un cliente" }}</template>
+                <button type="button" class="link-button" @click="shownPhoto = null">{{ shownPhoto.id.startsWith("extra:") ? "Ver la foto principal" : "Ver la foto del producto" }}</button>
               </p>
 
               <div v-if="product" class="lightbox-info">
@@ -63,7 +63,7 @@
                   </button>
                 </div>
                 <p v-if="product.description" class="lightbox-desc">{{ product.description }}</p>
-                <!-- Fotos de clientes aprobadas: un toque la muestra arriba, en grande -->
+                <!-- Mas fotos del producto y de clientes aprobadas: un toque la muestra arriba, en grande -->
                 <div v-if="customerPhotos.length" class="customer-photos">
                   <span class="lightbox-qty-label">Más fotos</span>
                   <!-- Deslizar la tira no debe pasar de producto (el swipe de la ficha) -->
@@ -264,9 +264,19 @@ const { result: photosResult } = useQuery<{
   () => ({ menuItemId: target.value?.id ?? "" }),
   () => ({ enabled: !!props.url && !!target.value?.id })
 );
-const customerPhotos = computed(() =>
-  (photosResult.value?.productPhotos ?? []).map((p) => ({ ...p, src: resolveImageUrl(p.url) ?? p.url, poster: resolveImageUrl(p.posterUrl) }))
-);
+// Primero las demas fotos del producto puestas en Carta (a nombre del local), luego las de clientes.
+const customerPhotos = computed(() => [
+  ...(props.product?.extraImageUrls ?? []).map((url) => ({
+    id: `extra:${url}`,
+    url,
+    mediaType: "FOTO" as const,
+    posterUrl: null,
+    authorLabel: "La Quinta",
+    src: resolveImageUrl(url) ?? url,
+    poster: null as string | null,
+  })),
+  ...(photosResult.value?.productPhotos ?? []).map((p) => ({ ...p, src: resolveImageUrl(p.url) ?? p.url, poster: resolveImageUrl(p.posterUrl) })),
+]);
 // La foto de cliente que se esta mirando en grande; al cambiar de producto, vuelve la del local.
 const shownPhoto = ref<(typeof customerPhotos.value)[number] | null>(null);
 watch(() => props.product?.id, () => (shownPhoto.value = null));

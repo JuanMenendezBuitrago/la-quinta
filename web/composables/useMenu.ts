@@ -20,6 +20,7 @@ export const MENU_QUERY = gql`
         featured
         allergens
         imageUrl
+        extraImageUrls
         hasRealPhoto
         isCombo
         pairingIds
@@ -119,6 +120,8 @@ export interface MenuItem {
   featured: boolean;
   allergens: string[];
   imageUrl: string | null;
+  /** Mas fotos del producto, ademas de la principal: salen en su ficha. */
+  extraImageUrls: string[];
   /** Tiene una foto de verdad (no una de las generadas con IA, ni ninguna). */
   hasRealPhoto: boolean;
   /** Combo de precio cerrado: lleva otros productos (fijos o uno a elegir de cada parte). */
@@ -337,6 +340,7 @@ export function menuEntries(items: MenuItem[]): MenuEntry[] {
       offerEndsAt: null,
       description: coffee.description ? `${presentations} ${coffee.description}` : presentations,
       imageUrl: group.find((i) => i.imageUrl)?.imageUrl ?? null,
+      extraImageUrls: [...new Set(group.flatMap((i) => i.extraImageUrls))],
       hasRealPhoto: group.some((i) => i.hasRealPhoto),
       featured: group.some((i) => i.featured),
       modifiers: [],

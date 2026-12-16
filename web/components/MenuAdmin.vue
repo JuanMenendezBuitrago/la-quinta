@@ -127,6 +127,22 @@
           <!-- text, no url: al subir un archivo queda una ruta relativa (/uploads/…), que type="url" rechaza -->
           <input v-model="form.imageUrl" type="text" inputmode="url" placeholder="o pega una URL" aria-label="URL de la imagen" class="image-url" />
           <span v-if="uploadError" class="muted" style="color: var(--danger)">{{ uploadError }}</span>
+          <!-- Mas fotos: salen en la ficha del producto, tras la principal. Un toque en una la hace principal -->
+          <div v-if="form.imageUrl" class="extra-images">
+            <div v-for="(url, i) in form.extraImageUrls" :key="url" class="extra-image">
+              <button type="button" class="extra-image-pick" title="Hacer principal" :aria-label="`Hacer principal la foto ${i + 2}`" @click="makeMainImage(i)">
+                <img :src="resolveImageUrl(url) ?? ''" alt="" loading="lazy" />
+              </button>
+              <button type="button" class="extra-image-remove" :aria-label="`Quitar la foto ${i + 2}`" @click="form.extraImageUrls.splice(i, 1)">
+                <X :size="12" :stroke-width="2.4" />
+              </button>
+            </div>
+            <label v-if="form.extraImageUrls.length < MAX_EXTRA_IMAGES" class="extra-image-add" :class="{ disabled: uploading }" title="Añadir más fotos">
+              <input type="file" multiple accept="image/png,image/jpeg,image/webp,image/gif" class="visually-hidden" :disabled="uploading" @change="handleExtraImagesUpload" />
+              <ImagePlus :size="18" :stroke-width="1.8" aria-hidden="true" />
+              <span class="visually-hidden">Añadir más fotos</span>
+            </label>
+          </div>
         </div>
         <div class="item-fields">
         <label class="field">
@@ -449,7 +465,7 @@ import { foodCostPct, PRODUCT_COSTS_QUERY, type ProductCost } from "~/composable
 import MobileTabs from "~/components/MobileTabs.vue";
 import EmptyState from "~/components/EmptyState.vue";
 import CollapsibleGroup from "~/components/CollapsibleGroup.vue";
-import { GripVertical, ImageOff, PackageOpen, Pencil, SlidersHorizontal, Star, Trash2, X } from "lucide-vue-next";
+import { GripVertical, ImageOff, ImagePlus, PackageOpen, Pencil, SlidersHorizontal, Star, Trash2, X } from "lucide-vue-next";
 import { gql } from "graphql-tag";
 
 interface ModifierOptionAdmin {
@@ -473,6 +489,7 @@ interface MenuItemAdmin {
   description: string | null;
   priceCents: number;
   imageUrl: string | null;
+  extraImageUrls: string[];
   available: boolean;
   featured: boolean;
   modifiers: {
@@ -507,6 +524,7 @@ const ADMIN_MENU_QUERY = gql`
         description
         priceCents
         imageUrl
+        extraImageUrls
         available
         featured
         coffee {
@@ -942,6 +960,7 @@ function emptyForm() {
     description: "",
     priceCents: 0,
     imageUrl: "",
+    extraImageUrls: [] as string[],
     available: true,
     modifiers: [] as { groupId: string; defaultOptionId: string }[],
     isCombo: false,
@@ -999,6 +1018,7 @@ function startEdit(item: MenuItemAdmin, categoryId: string) {
     description: item.description ?? "",
     priceCents: item.priceCents,
     imageUrl: item.imageUrl ?? "",
+    extraImageUrls: [...item.extraImageUrls],
     available: item.available,
     modifiers: normalModifiers(item).map((m) => ({ groupId: m.group.id, defaultOptionId: m.defaultOptionId ?? "" })),
     isCombo: item.isCombo,
@@ -1033,11 +1053,35 @@ function onItemDialogClose() {
   if (formOpen.value) cancelForm();
 }
 
-const { uploading, uploadError, uploadFromInput } = useImageUpload();
+const { uploading, uploadError, uploadFromInput, uploadFile } = useImageUpload();
 
 async function handleImageUpload(event: Event) {
   const url = await uploadFromInput(event);
   if (url) form.imageUrl = url;
+}
+
+// Como en la API (MAX_EXTRA_IMAGES): fotos ademas de la principal.
+const MAX_EXTRA_IMAGES = 8;
+
+/** Sube las fotos elegidas (varias a la vez) y las añade tras las que ya hay, hasta el maximo. */
+async function handleExtraImagesUpload(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const files = [...(input.files ?? [])].slice(0, MAX_EXTRA_IMAGES - form.extraImageUrls.length);
+  input.value = "";
+  for (const file of files) {
+    const url = await uploadFile(file);
+    if (!url) break; // el motivo queda en uploadError
+    form.extraImageUrls.push(url);
+  }
+}
+
+/** Cambia la foto principal por una de las demas (la principal pasa a su sitio). */
+function makeMainImage(index: number) {
+  const main = form.imageUrl.trim();
+  const picked = form.extraImageUrls[index];
+  if (main) form.extraImageUrls.splice(index, 1, main);
+  else form.extraImageUrls.splice(index, 1);
+  form.imageUrl = picked;
 }
 
 async function submitForm() {
@@ -1055,6 +1099,8 @@ async function submitForm() {
       description: form.description.trim() || null,
       priceCents: form.priceCents,
       imageUrl: form.imageUrl.trim() || null,
+      // Sin principal no hay ficha: las demas se quitan con ella.
+      extraImageUrls: form.imageUrl.trim() ? form.extraImageUrls : [],
       available: form.available,
       onlyInCombos: !form.isCombo && form.onlyInCombos,
       modifiers: form.modifiers.map((m) => ({ groupId: m.groupId, defaultOptionId: m.defaultOptionId || null })),
@@ -1255,6 +1301,14 @@ function formatPrice(priceCents: number) {
 .upload-button { position: relative; justify-content: center; text-align: center; cursor: pointer; padding: 8px 10px; font-size: 14px; }
 .upload-button.disabled { opacity: 0.6; pointer-events: none; }
 .image-url { width: 100%; min-width: 0; padding: 6px 8px; font-size: 13px; border-radius: 8px; border: 1px solid var(--field-border); }
+.extra-images { display: flex; flex-wrap: wrap; gap: 6px; }
+.extra-image { position: relative; width: 44px; height: 44px; }
+.extra-image-pick { width: 100%; height: 100%; padding: 0; border: none; border-radius: 6px; overflow: hidden; background: var(--surface-alt); cursor: pointer; }
+.extra-image-pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.extra-image-remove { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--field-border); border-radius: 50%; background: var(--surface); color: var(--text); cursor: pointer; }
+.extra-image-add { position: relative; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--field-border); border-radius: 6px; color: var(--text-muted); cursor: pointer; }
+.extra-image-add:hover { border-color: var(--accent); color: var(--accent); }
+.extra-image-add.disabled { opacity: 0.6; pointer-events: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .modifiers-details > summary { cursor: pointer; }
 .modifiers-details[open] > summary { margin-bottom: 6px; }
@@ -1263,6 +1317,7 @@ function formatPrice(priceCents: number) {
   .item-top { grid-template-columns: minmax(0, 1fr); }
   .item-image { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; }
   .item-image > .image-preview, .item-image > .image-placeholder { width: 96px; height: 96px; grid-row: span 3; }
+  .extra-images { grid-column: 1 / -1; }
 }
 .field-inline { display: flex; align-items: center; gap: 8px; }
 .form-actions { display: flex; gap: 8px; margin-top: 4px; }

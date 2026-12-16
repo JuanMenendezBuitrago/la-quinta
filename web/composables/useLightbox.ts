@@ -7,6 +7,8 @@ export interface LightboxProduct {
   priceCents: number;
   allergens?: string[];
   imageUrl?: string | null;
+  /** Mas fotos del producto (Carta): salen en la tira «Más fotos», antes de las de clientes. */
+  extraImageUrls?: string[];
   modifiers?: MenuItemModifier[];
   coffee?: CoffeeDetails | null;
   /** Cafe en grano con varios tamanos: se elige uno y se anade ese producto. */

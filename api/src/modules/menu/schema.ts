@@ -23,6 +23,8 @@ export const menuTypeDefs = /* GraphQL */ `
     imageUrl: String
     """Si tiene una foto de verdad, y no una de las generadas con IA (o ninguna), que hay que sustituir."""
     hasRealPhoto: Boolean!
+    """Mas fotos del producto, ademas de la principal (imageUrl), en orden. Salen en su ficha."""
+    extraImageUrls: [String!]!
     """Combo de precio cerrado: lleva otros productos de la carta (comboItems)."""
     isCombo: Boolean!
     """Partes del combo: un producto fijo o varios para elegir uno al pedir (la eleccion va como
@@ -115,6 +117,8 @@ export const menuTypeDefs = /* GraphQL */ `
     """Solo dentro de combos. Un combo no puede serlo."""
     onlyInCombos: Boolean
     imageUrl: String
+    """Mas fotos, ademas de la principal (como mucho 8). Si se omite, no cambian."""
+    extraImageUrls: [String!]
     """Si se omite, el producto conserva las personalizaciones que tenia."""
     modifiers: [MenuItemModifierInput!]
     """Partes del combo. Si se omite, no cambian; lista vacia: deja de ser combo."""

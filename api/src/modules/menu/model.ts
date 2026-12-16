@@ -90,6 +90,9 @@ export interface MenuItemDoc {
   // Si imageUrl es una foto de verdad (subida en Carta o Cafe, o una foto de cliente o del personal
   // elegida como principal) y no una de las generadas con IA, que hay que ir sustituyendo.
   realPhoto: boolean;
+  // Mas fotos del producto, ademas de la principal (imageUrl), puestas por gestion en Carta. Salen
+  // en la ficha del producto, antes de las de clientes. Como mucho MAX_EXTRA_IMAGES.
+  extraImageUrls: string[];
   modifiers: MenuItemModifierDoc[];
   // Combo de precio cerrado: los productos que incluye (vacio = producto normal). Al entregarlo se
   // descuentan sus recetas.
@@ -131,10 +134,13 @@ const menuItemSchema = new Schema<MenuItemDoc>({
   featured: { type: Boolean, default: false },
   imageUrl: { type: String },
   realPhoto: { type: Boolean, default: false },
+  extraImageUrls: { type: [String], default: [] },
   modifiers: { type: [menuItemModifierSchema], default: [] },
   comboItems: { type: [comboSlotSchema], default: [] },
   pairings: { type: [Schema.Types.ObjectId], ref: "MenuItem", default: [] },
 }, { timestamps: true });
+
+export const MAX_EXTRA_IMAGES = 8;
 
 export const MenuItem = model<MenuItemDoc>("MenuItem", menuItemSchema);
 

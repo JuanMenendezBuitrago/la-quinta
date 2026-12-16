@@ -1,6 +1,6 @@
 import { GraphQLContext, requireStaff } from "../../graphql/context";
 import { Types } from "mongoose";
-import { MenuCategory, MenuItem, ModifierGroup, ModifierGroupDoc } from "./model";
+import { MAX_EXTRA_IMAGES, MenuCategory, MenuItem, ModifierGroup, ModifierGroupDoc } from "./model";
 import { removeImageIfUnused } from "../uploads/cleanup";
 import { cleanComboSlots, ComboSlotInput, deleteComboGroups, effectiveModifiers, saveCombo } from "./combo";
 import { optionChanges, recordPriceChanges } from "../pricing/history";
@@ -81,8 +81,27 @@ async function cleanPairings(ids: string[], itemId?: string) {
   return unique.map((id) => new Types.ObjectId(id));
 }
 
+/** Mas fotos: sin vacias, sin repetir, sin la principal y como mucho MAX_EXTRA_IMAGES. */
+function cleanExtraImages(urls: string[], mainUrl: unknown) {
+  const main = typeof mainUrl === "string" ? mainUrl.trim() : "";
+  const unique = [...new Set(urls.map((u) => u.trim()).filter((u) => u && u !== main))];
+  if (unique.length > MAX_EXTRA_IMAGES) throw new Error(`Como mucho ${MAX_EXTRA_IMAGES} fotos además de la principal`);
+  return unique;
+}
+
+/** Todas las imagenes de un producto: la principal y las demas. */
+function imagesOf(item: { imageUrl?: string | null; extraImageUrls?: string[] | null } | null | undefined) {
+  return [item?.imageUrl, ...(item?.extraImageUrls ?? [])].filter((u): u is string => !!u);
+}
+
 async function menuItemData(input: any, itemId?: string) {
   // Omitido o null: no cambian.
+  if (input.extraImageUrls === undefined || input.extraImageUrls === null) {
+    const { extraImageUrls: _keep, ...rest } = input;
+    input = rest;
+  } else {
+    input = { ...input, extraImageUrls: cleanExtraImages(input.extraImageUrls, input.imageUrl) };
+  }
   if (input.pairingIds === undefined || input.pairingIds === null) {
     const { pairingIds: _keep, ...rest } = input;
     input = rest;
@@ -135,6 +154,7 @@ export const menuResolvers = {
     id: (doc: any) => doc._id.toString(),
     category: (doc: any) => MenuCategory.findById(doc.categoryId),
     hasRealPhoto: (doc: any) => !!doc.imageUrl && !!doc.realPhoto,
+    extraImageUrls: (doc: any) => doc.extraImageUrls ?? [],
     isCombo: (doc: any) => !!doc.comboItems?.length,
     onlyInCombos: (doc: any) => !!doc.onlyInCombos,
     featured: (doc: any) => !!doc.featured,
@@ -233,26 +253,30 @@ export const menuResolvers = {
         const current = slots ?? (await MenuItem.findById(args.id).select("comboItems").lean())?.comboItems ?? [];
         if (current.length) throw new Error(ONLY_IN_COMBOS_COMBO_ERROR);
       }
-      const previous = await MenuItem.findByIdAndUpdate(args.id, await menuItemData(input, args.id)).select("imageUrl priceCents").lean();
+      const previous = await MenuItem.findByIdAndUpdate(args.id, await menuItemData(input, args.id)).select("imageUrl extraImageUrls priceCents").lean();
       if (!previous) throw new Error("Producto no encontrado");
       const item = await saveCombo(previous._id, slots);
       await recordPriceChanges(
         [{ menuItemId: item._id, name: item.name, fromCents: previous.priceCents, toCents: item.priceCents }],
         { source: "carta", staffId: staff.id }
       );
-      // Imagen reemplazada o quitada: fuera el archivo si ya no lo usa nadie. La misma imagen
-      // conserva lo que fuera (IA o real).
+      // Imagen principal cambiada: la nueva es real; la misma conserva lo que fuera (IA o real).
       if (previous.imageUrl !== item.imageUrl) {
-        await removeImageIfUnused(previous.imageUrl);
         item.realPhoto = realPhotoAfter(item.imageUrl);
         await item.save();
+      }
+      // Imagenes reemplazadas o quitadas (la principal o las demas): fuera el archivo si ya no lo usa
+      // nadie. Una que pasa de las demas a principal (o al reves) sigue en el producto.
+      const kept = new Set(imagesOf(item));
+      for (const url of imagesOf(previous)) {
+        if (!kept.has(url)) await removeImageIfUnused(url);
       }
       return item;
     },
     deleteMenuItem: async (_: unknown, args: { id: string }, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);
       const result = await MenuItem.findByIdAndDelete(args.id);
-      await removeImageIfUnused(result?.imageUrl);
+      for (const url of imagesOf(result)) await removeImageIfUnused(url);
       if (result) {
         await deleteComboGroups(result._id);
         // Que no quede sugerido en el «Va bien con» de otros productos.
