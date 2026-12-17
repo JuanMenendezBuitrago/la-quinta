@@ -409,7 +409,7 @@
           <Pencil :size="16" :stroke-width="1.8" aria-hidden="true" />
         </button>
       </template>
-      <template v-for="item in category.items" :key="item.id">
+      <template v-for="item in availableFirst(category.items)" :key="item.id">
       <div class="card item-row" :class="{ unavailable: !item.available, editing: formOpen && form.id === item.id }">
         <MenuPhoto v-if="item.imageUrl" :src="resolveImageUrl(item.imageUrl)" :name="item.name" alt="" class="thumb" />
         <div class="item-info">
@@ -889,6 +889,11 @@ const comboPartModifiers = computed(() => {
 });
 
 // Las elecciones de un combo van como personalizaciones, pero se editan en su parte del formulario.
+// Los ocultos al final de su categoria; el resto conserva el orden de la carta (sort estable)
+function availableFirst(items: MenuItemAdmin[]) {
+  return [...items].sort((a, b) => Number(!a.available) - Number(!b.available));
+}
+
 function normalModifiers(item: MenuItemAdmin) {
   // Sin los grupos a elegir del combo ni los que hereda de sus partes (no son suyos)
   return item.modifiers.filter((m) => !m.group.isCombo && !m.comboPartName);
