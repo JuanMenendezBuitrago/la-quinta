@@ -69,10 +69,28 @@
         </h1>
       </header>
 
-      <!-- Pantallas anchas apaisadas: pedidos, favoritos y opinion a la izquierda; codigo, sellos,
-           avatar y datos a la derecha. En movil, el orden de siempre (style="order"). -->
+      <!-- Pantallas anchas apaisadas: sellos, favoritos, pedidos y opinion a la izquierda; codigo,
+           avatar y datos a la derecha. En movil, la tarjeta de sellos la primera y luego el resto
+           (style="order"). -->
       <div class="wide-layout wide-layout--ordered account-layout">
         <div class="wide-main">
+          <section style="order: 0" class="loyalty-section">
+            <p class="eyebrow">Fidelización</p>
+            <div v-if="loyalty" class="card loyalty-card">
+              <StampsGrid :balance="loyalty.balance" :threshold="loyalty.rewardThreshold" :stamps="loyalty.cardStamps" />
+              <p class="stamps-label">{{ loyalty.balance }} de {{ loyalty.rewardThreshold }} sellos</p>
+              <p v-if="stampsRuleText" class="stamps-rule">
+                {{ stampsRuleText }} Con {{ loyalty.rewardThreshold }}, {{ rewardLabel }} gratis.
+              </p>
+              <!-- El canje se hace en el local, como descuento del pedido (asi el producto gratis
+                   queda ligado al ticket y los sellos vuelven si se cancela). -->
+              <p v-if="loyalty.rewardAvailable" class="reward-hint">
+                ¡Tienes {{ rewardLabel }} gratis! Pídelo en el local y, al pedir, pulsa «Canjear en el local» y dile el código a quien te atiende. Hasta que lo canjees, tu tarjeta está llena y no suma más sellos.
+              </p>
+              <RedeemCodePanel v-if="loyalty.rewardAvailable" />
+            </div>
+          </section>
+
           <section style="order: 4" class="favorites-section">
             <p class="eyebrow">Tus favoritos</p>
             <div class="card">
@@ -179,7 +197,7 @@
 
         </div>
         <aside class="wide-aside">
-          <section style="order: 1">
+          <section style="order: 1" class="code-section">
             <!-- En pantallas anchas, hueco del alto de un titular: la caja empieza a la altura de la
                  de favoritos, que lleva el suyo encima -->
             <p class="eyebrow eyebrow-spacer" aria-hidden="true">&nbsp;</p>
@@ -189,23 +207,6 @@
                 <div class="customer-code">{{ customer.customerCode }}</div>
               </div>
               <button class="button secondary" @click="logout">Cerrar sesión</button>
-            </div>
-          </section>
-
-          <section style="order: 3" class="loyalty-section">
-            <p class="eyebrow">Fidelización</p>
-            <div v-if="loyalty" class="card loyalty-card">
-              <StampsGrid :balance="loyalty.balance" :threshold="loyalty.rewardThreshold" :stamps="loyalty.cardStamps" />
-              <p class="stamps-label">{{ loyalty.balance }} de {{ loyalty.rewardThreshold }} sellos</p>
-              <p v-if="stampsRuleText" class="stamps-rule">
-                {{ stampsRuleText }} Con {{ loyalty.rewardThreshold }}, {{ rewardLabel }} gratis.
-              </p>
-              <!-- El canje se hace en el local, como descuento del pedido (asi el producto gratis
-                   queda ligado al ticket y los sellos vuelven si se cancela). -->
-              <p v-if="loyalty.rewardAvailable" class="reward-hint">
-                ¡Tienes {{ rewardLabel }} gratis! Pídelo en el local y, al pedir, pulsa «Canjear en el local» y dile el código a quien te atiende. Hasta que lo canjees, tu tarjeta está llena y no suma más sellos.
-              </p>
-              <RedeemCodePanel v-if="loyalty.rewardAvailable" />
             </div>
           </section>
 
@@ -564,7 +565,7 @@ function statusLabel(status: string) {
 .customer-code { font-family: var(--font-serif); font-size: 20px; color: var(--text); letter-spacing: 0.02em; }
 
 .hello { display: flex; align-items: center; gap: 14px; }
-.avatar-section, .loyalty-section, .favorites-section, .orders-section, .review-section { margin-top: 32px; }
+.code-section, .avatar-section, .favorites-section, .orders-section, .review-section { margin-top: 32px; }
 .account-layout { row-gap: 0; }
 .account-layout .wide-main, .account-layout .wide-aside { gap: 0; }
 .eyebrow-spacer { display: none; }
