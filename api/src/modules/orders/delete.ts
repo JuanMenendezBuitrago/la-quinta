@@ -6,6 +6,7 @@ import { Review } from "../reviews/model";
 import { CustomerPhoto, removePhotoFile } from "../photos/model";
 import { UPLOAD_DIR } from "../uploads/router";
 import { Order } from "./model";
+import { internalEvents, INTERNAL_EVENTS, OrderDeletedPayload } from "../../config/events";
 
 /**
  * Borra un pedido del historial (solo gestion) como si nunca hubiera existido: se devuelve al
@@ -13,6 +14,7 @@ import { Order } from "./model";
  * al saldo del cliente), su opinion y las fotos de cliente hechas sobre el. Es la unica
  * excepcion a "el ledger nunca se borra": un pedido borrado no debe dejar movimientos huerfanos.
  * Los cierres de caja ya hechos no se tocan (son un registro de lo que se conto ese dia).
+ * Su fila en la hoja de Google se quita (o no llega a escribirse): ver sheets/listeners.ts.
  */
 export async function deleteClosedOrder(id: string) {
   if (!Types.ObjectId.isValid(id)) throw new Error("Pedido no encontrado");
@@ -34,5 +36,7 @@ export async function deleteClosedOrder(id: string) {
   await CustomerPhoto.deleteMany({ orderId: order._id });
   for (const p of photos) await removePhotoFile(p.url, UPLOAD_DIR);
 
+  const payload: OrderDeletedPayload = { orderId: order._id.toString() };
+  internalEvents.emit(INTERNAL_EVENTS.ORDER_DELETED, payload);
   return order._id.toString();
 }

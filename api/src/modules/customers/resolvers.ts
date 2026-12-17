@@ -6,6 +6,7 @@ import { LoyaltyTransaction } from "../loyalty/model";
 import { rewardThresholdStamps } from "../settings/resolvers";
 import { fuzzyFilter } from "../../lib/fuzzy";
 import { validBirthday } from "../users/birthday";
+import { looksLikeTestEmail, purgePreview, purgeTestCustomer } from "./purge";
 
 const MAX_PAGE_SIZE = 100;
 
@@ -68,6 +69,8 @@ function summary(user: UserDoc, stats: Awaited<ReturnType<typeof statsFor>>, thr
     lastOrderAt: o?.lastOrderAt?.toISOString() ?? null,
     stampsBalance: balance,
     rewardAvailable: balance >= threshold,
+    isTest: !!user.isTest,
+    looksLikeTest: looksLikeTestEmail(user.email),
   };
 }
 
@@ -80,11 +83,16 @@ export const customersResolvers = {
   Query: {
     customers: async (
       _: unknown,
-      args: { search?: string; limit?: number; offset?: number },
+      args: { search?: string; limit?: number; offset?: number; testOnly?: boolean | null },
       ctx: GraphQLContext
     ) => {
       requireStaff(ctx, ["barra", "gestion"]);
       const filter: Record<string, unknown> = { deletedAt: { $exists: false } };
+      // De prueba: las marcadas y las que lo parecen por el correo (para revisarlas y marcarlas)
+      if (args.testOnly) {
+        const candidates = await User.find(filter).select("email isTest").lean();
+        filter._id = { $in: candidates.filter((u) => u.isTest || looksLikeTestEmail(u.email)).map((u) => u._id) };
+      }
       const search = args.search?.trim().slice(0, 80);
       const limit = Math.min(Math.max(args.limit ?? 25, 1), MAX_PAGE_SIZE);
       const offset = Math.max(args.offset ?? 0, 0);
@@ -120,6 +128,11 @@ export const customersResolvers = {
       const stats = await statsFor(users.map((u) => u._id));
       const threshold = await rewardThresholdStamps();
       return { total, items: users.map((u) => summary(u, stats, threshold)) };
+    },
+
+    customerPurgePreview: async (_: unknown, args: { id: string }, ctx: GraphQLContext) => {
+      requireStaff(ctx, ["gestion"]);
+      return purgePreview(args.id);
     },
 
     customerDetail: async (_: unknown, args: { id: string }, ctx: GraphQLContext) => {
@@ -159,6 +172,20 @@ export const customersResolvers = {
   },
 
   Mutation: {
+    setCustomerTest: async (_: unknown, args: { customerId: string; isTest: boolean }, ctx: GraphQLContext) => {
+      requireStaff(ctx, ["gestion"]);
+      if (!Types.ObjectId.isValid(args.customerId)) throw new Error("Cliente no encontrado");
+      const updated = await User.updateOne(
+        { _id: args.customerId, deletedAt: { $exists: false } },
+        args.isTest ? { $set: { isTest: true } } : { $unset: { isTest: 1 } }
+      );
+      if (!updated.matchedCount) throw new Error("Cliente no encontrado");
+      return args.isTest;
+    },
+    purgeTestCustomer: async (_: unknown, args: { customerId: string; confirmCode: string }, ctx: GraphQLContext) => {
+      const staff = requireStaff(ctx, ["gestion"]);
+      return purgeTestCustomer(args.customerId, args.confirmCode, staff.id);
+    },
     setCustomerBirthday: async (
       _: unknown,
       args: { customerId: string; month?: number | null; day?: number | null },

@@ -19,6 +19,32 @@ export const customersTypeDefs = /* GraphQL */ `
     lastOrderAt: String
     stampsBalance: Int!
     rewardAvailable: Boolean!
+    """Marcada por gestion como cuenta de prueba (se puede borrar entera)."""
+    isTest: Boolean!
+    """Su correo parece de prueba (p. ej. @example.com o .local): solo una sugerencia."""
+    looksLikeTest: Boolean!
+  }
+
+  """Lo que se borraria con un cliente de prueba, para enseñarlo antes de confirmar."""
+  type CustomerPurgePreview {
+    orders: Int!
+    """Pedidos sin cerrar: con alguno no se puede borrar."""
+    openOrders: Int!
+    spentCents: Int!
+    stampMovements: Int!
+    photos: Int!
+    """De ellas, publicadas en la carta."""
+    publishedPhotos: Int!
+    reviews: Int!
+    """Filas suyas ya escritas en la hoja de Google (se quitan)."""
+    sheetRows: Int!
+  }
+
+  type CustomerPurgeResult {
+    orders: Int!
+    stampMovements: Int!
+    photos: Int!
+    reviews: Int!
   }
 
   type CustomerPage {
@@ -58,14 +84,21 @@ export const customersTypeDefs = /* GraphQL */ `
   extend type Query {
     """Personal (barra y gestion): clientes registrados (sin las cuentas eliminadas), mas recientes primero.
     search busca en nombre, email, telefono y codigo de cliente."""
-    customers(search: String, limit: Int, offset: Int): CustomerPage!
+    customers(search: String, limit: Int, offset: Int, testOnly: Boolean): CustomerPage!
     """Personal (barra y gestion): ficha completa de un cliente."""
     customerDetail(id: ID!): CustomerDetail!
+    """Gestion: lo que se borraria con un cliente marcado como de prueba."""
+    customerPurgePreview(id: ID!): CustomerPurgePreview!
   }
 
   extend type Mutation {
     """Personal (barra y gestion): pone, cambia o quita (month y day null) el cumpleaños de un cliente.
     El cliente solo puede indicarlo una vez (setMyBirthday); despues lo cambia el personal."""
     setCustomerBirthday(customerId: ID!, month: Int, day: Int): Birthday
+    """Gestion: marca o desmarca un cliente como cuenta de prueba."""
+    setCustomerTest(customerId: ID!, isTest: Boolean!): Boolean!
+    """Gestion: borra un cliente marcado como de prueba con sus pedidos, sellos, fotos, opiniones y filas
+    de la hoja. confirmCode: su codigo de cliente, escrito para confirmar."""
+    purgeTestCustomer(customerId: ID!, confirmCode: String!): CustomerPurgeResult!
   }
 `;

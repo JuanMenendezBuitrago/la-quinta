@@ -43,6 +43,8 @@ function range(tab: string, a1: string) {
 
 // Cada pestaña y su cabecera se comprueban una vez por proceso; si falla, se reintenta la siguiente vez.
 const sheetReady = new Map<SheetsExportKind, Promise<void>>();
+// Id numerico de cada pestaña (lo piden las operaciones sobre filas enteras, como borrarlas).
+const sheetIds = new Map<SheetsExportKind, number>();
 
 /** Crea la pestaña y la cabecera si faltan. Sirve tambien para validar la configuracion al arrancar. */
 export function ensureSheet(kind: SheetsExportKind) {
@@ -64,6 +66,7 @@ export function ensureSheet(kind: SheetsExportKind) {
         });
         sheetId = created.data.replies[0].addSheet.properties.sheetId;
       }
+      sheetIds.set(kind, sheetId);
 
       const current = await api.request<{ values?: SheetsCell[][] }>({ url: spreadsheetUrl(`/values/${range(tab, "A1:1")}`) });
       const currentHeader = current.data.values?.[0] ?? [];
@@ -206,6 +209,36 @@ export async function fillEmptyCells(kind: SheetsExportKind, targetTitle: string
     });
   }
   return updates.length;
+}
+
+/**
+ * Borra las filas cuyo "ID pedido" esta en `orderIds` (filas enteras: las de debajo suben).
+ * Devuelve cuantas borro. Se borran de abajo arriba para que los indices sigan valiendo.
+ */
+export async function deleteRowsByOrderId(kind: SheetsExportKind, orderIds: Set<string>) {
+  await ensureSheet(kind);
+  const tab = sheetTab(kind);
+  const sheetId = sheetIds.get(kind);
+  if (sheetId === undefined) throw new Error(`No se encontro la pestaña "${tab}"`);
+  const { data } = await getClient().request<{ values?: SheetsCell[][] }>({
+    url: spreadsheetUrl(`/values/${range(tab, "A:ZZ")}`),
+  });
+  const [header = [], ...rows] = data.values ?? [];
+  const idCol = header.indexOf("ID pedido");
+  if (idCol < 0) throw new Error(`"${tab}" no tiene la columna "ID pedido"`);
+
+  // Indice de la fila en la pestaña (0 = cabecera), de mayor a menor
+  const indexes = rows.flatMap((row, i) => (orderIds.has(String(row[idCol] ?? "")) ? [i + 1] : [])).reverse();
+  if (indexes.length) {
+    await getClient().request({
+      url: spreadsheetUrl(":batchUpdate"),
+      method: "POST",
+      data: {
+        requests: indexes.map((i) => ({ deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex: i, endIndex: i + 1 } } })),
+      },
+    });
+  }
+  return indexes.length;
 }
 
 /** Añade las filas al final de la pestaña correspondiente, en el mismo orden en que llegan. */

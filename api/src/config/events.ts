@@ -18,7 +18,13 @@ export const INTERNAL_EVENTS = {
   ORDER_COMPLETED: "order.completed",
   ORDER_CANCELLED: "order.cancelled",
   CUSTOMER_DELETED: "customer.deleted",
+  // Pedido borrado del historial (orders/delete.ts): la hoja de Google quita su fila.
+  ORDER_DELETED: "order.deleted",
 } as const;
+
+export interface OrderDeletedPayload {
+  orderId: string;
+}
 
 /** Nombre que sustituye al del titular en todo lo que se conserva tras suprimir su cuenta. */
 export const DELETED_CUSTOMER_NAME = "Cliente eliminado";

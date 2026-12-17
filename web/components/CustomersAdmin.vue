@@ -5,6 +5,10 @@
     <aside class="wide-aside wide-aside--sticky" :class="{ 'hidden-narrow': selectedId }">
       <div class="list-header">
         <h2>Clientes <span v-if="total !== null" class="muted">({{ total }})</span></h2>
+        <!-- Gestion: las cuentas de prueba (marcadas y las que lo parecen por el correo) -->
+        <button v-if="isGestion" type="button" class="button secondary test-filter" :class="{ active: testOnly }" :aria-pressed="testOnly" @click="testOnly = !testOnly">
+          <FlaskConical :size="15" :stroke-width="1.8" aria-hidden="true" /> De prueba
+        </button>
       </div>
       <input
         v-model="search"
@@ -17,7 +21,8 @@
       <p v-if="listLoading && !customers.length" class="muted">Cargando clientes…</p>
       <p v-if="listError" class="muted" style="color: var(--danger)">{{ listError }}</p>
       <template v-if="!listLoading && !listError && !customers.length">
-        <EmptyState v-if="search.trim()" :icon="SearchX" title="Ningún cliente coincide con la búsqueda" />
+        <EmptyState v-if="testOnly" :icon="FlaskConical" title="No hay cuentas de prueba">Ni marcadas ni con un correo de pruebas (como @example.com o .local).</EmptyState>
+        <EmptyState v-else-if="search.trim()" :icon="SearchX" title="Ningún cliente coincide con la búsqueda" />
         <EmptyState v-else :icon="Users" title="Todavía no hay clientes registrados" />
       </template>
 
@@ -25,6 +30,8 @@
         <UserAvatar :avatar="c.avatar" :name="c.name" :size="36" />
         <div class="row-info">
           <strong>{{ c.name }}</strong> <span class="code">{{ c.customerCode }}</span>
+          <span v-if="c.isTest" class="test-badge">Prueba</span>
+          <span v-else-if="isGestion && c.looksLikeTest" class="test-badge maybe" title="Su correo parece de prueba">¿Prueba?</span>
           <p class="muted">{{ c.email || c.phone }}</p>
           <p class="muted">
             {{ c.ordersCount }} {{ c.ordersCount === 1 ? "pedido" : "pedidos" }}
@@ -134,6 +141,61 @@
           </p>
         </section>
 
+        <!-- Cuentas de prueba (solo gestion): se marcan y, marcadas, se pueden borrar enteras -->
+        <section v-if="isGestion" class="card test-card detail-part" data-part="resumen">
+          <label class="test-toggle">
+            <input type="checkbox" role="switch" :checked="detail.customer.isTest" :disabled="testBusy" @change="setTest(($event.target as HTMLInputElement).checked)" />
+            <span>
+              <strong>Cuenta de prueba</strong>
+              <span class="muted"> · se puede borrar entera, con sus pedidos, sellos, fotos y opiniones</span>
+            </span>
+          </label>
+          <p v-if="!detail.customer.isTest && detail.customer.looksLikeTest" class="muted test-hint">Su correo parece de prueba.</p>
+          <template v-if="detail.customer.isTest">
+            <button v-if="!purgeOpen" type="button" class="button secondary danger-button" @click="openPurge">
+              <Trash2 :size="16" :stroke-width="1.8" aria-hidden="true" /> Borrar cliente de prueba…
+            </button>
+            <form v-else class="purge" @submit.prevent="purge">
+              <p v-if="!purgePreview" class="muted">Calculando lo que se borra…</p>
+              <template v-else>
+                <p class="purge-title">Se borrará para siempre, sin poder deshacerlo:</p>
+                <ul class="purge-list">
+                  <li>La cuenta ({{ detail.customer.name }}, {{ detail.customer.email || "sin correo" }})</li>
+                  <li>
+                    {{ purgePreview.orders }} {{ purgePreview.orders === 1 ? "pedido" : "pedidos" }}<template v-if="purgePreview.spentCents"> ({{ formatPrice(purgePreview.spentCents) }} cobrados)</template>:
+                    lo que consumieron vuelve al stock
+                  </li>
+                  <li>{{ purgePreview.stampMovements }} {{ purgePreview.stampMovements === 1 ? "movimiento" : "movimientos" }} de sellos</li>
+                  <li>
+                    {{ purgePreview.photos }} {{ purgePreview.photos === 1 ? "foto" : "fotos" }}<template v-if="purgePreview.publishedPhotos">, {{ purgePreview.publishedPhotos }} {{ purgePreview.publishedPhotos === 1 ? "publicada en la carta (deja de salir)" : "publicadas en la carta (dejan de salir)" }}</template>
+                  </li>
+                  <li>{{ purgePreview.reviews }} {{ purgePreview.reviews === 1 ? "opinión" : "opiniones" }}</li>
+                  <li v-if="purgePreview.sheetRows">{{ purgePreview.sheetRows }} {{ purgePreview.sheetRows === 1 ? "fila" : "filas" }} de la hoja de Google</li>
+                </ul>
+                <p class="muted">Los cierres de caja ya hechos no cambian.</p>
+                <p v-if="purgePreview.openOrders" class="purge-blocked" role="alert">
+                  Tiene {{ purgePreview.openOrders }} {{ purgePreview.openOrders === 1 ? "pedido" : "pedidos" }} sin cerrar: ciérralos o cancélalos antes.
+                </p>
+                <label v-else class="purge-confirm">
+                  <span>Para confirmar, escribe su código: <span class="code">{{ detail.customer.customerCode }}</span></span>
+                  <input v-model="purgeCode" type="text" autocomplete="off" autocapitalize="characters" :placeholder="detail.customer.customerCode" aria-label="Código del cliente" />
+                </label>
+              </template>
+              <div class="purge-actions">
+                <button
+                  class="button danger-solid"
+                  type="submit"
+                  :disabled="purgeBusy || !purgePreview || !!purgePreview.openOrders || purgeCode.trim().toUpperCase() !== detail.customer.customerCode.toUpperCase()"
+                >
+                  {{ purgeBusy ? "Borrando…" : "Borrar para siempre" }}
+                </button>
+                <button class="button secondary" type="button" :disabled="purgeBusy" @click="purgeOpen = false">Cancelar</button>
+              </div>
+            </form>
+          </template>
+          <p v-if="testError" class="muted" style="color: var(--danger)" role="alert">{{ testError }}</p>
+        </section>
+
         <section class="detail-section detail-part" data-part="pedidos">
           <h3>Pedidos</h3>
           <EmptyState v-if="!detail.orders.length" :icon="ShoppingBag" title="Todavía no ha hecho ningún pedido">Aparecerán aquí cuando se le asocie un pedido.</EmptyState>
@@ -174,7 +236,8 @@
 
 <script setup lang="ts">
 import MobileTabs from "~/components/MobileTabs.vue";
-import { Cake, ChevronLeft, SearchX, ShoppingBag, Stamp, UserSearch, Users, X } from "lucide-vue-next";
+import { Cake, ChevronLeft, FlaskConical, SearchX, ShoppingBag, Stamp, Trash2, UserSearch, Users, X } from "lucide-vue-next";
+import { useStaffAuth } from "~/composables/useAuth";
 import BirthdayInput from "~/components/BirthdayInput.vue";
 import { formatBirthday, type Birthday } from "~/composables/useBirthday";
 import EmptyState from "~/components/EmptyState.vue";
@@ -197,16 +260,18 @@ interface CustomerSummary {
   lastOrderAt: string | null;
   stampsBalance: number;
   rewardAvailable: boolean;
+  isTest: boolean;
+  looksLikeTest: boolean;
 }
 
 const SUMMARY_FIELDS = `
   id name email phone customerCode avatar birthday { month day } createdAt
   ordersCount deliveredCount cancelledCount spentCents lastOrderAt
-  stampsBalance rewardAvailable
+  stampsBalance rewardAvailable isTest looksLikeTest
 `;
 const CUSTOMERS_QUERY = gql`
-  query Customers($search: String, $limit: Int, $offset: Int) {
-    customers(search: $search, limit: $limit, offset: $offset) {
+  query Customers($search: String, $limit: Int, $offset: Int, $testOnly: Boolean) {
+    customers(search: $search, limit: $limit, offset: $offset, testOnly: $testOnly) {
       total
       items { ${SUMMARY_FIELDS} }
     }
@@ -234,6 +299,25 @@ const SET_BIRTHDAY = gql`
     setCustomerBirthday(customerId: $customerId, month: $month, day: $day) { month day }
   }
 `;
+
+const SET_TEST = gql`
+  mutation SetCustomerTest($customerId: ID!, $isTest: Boolean!) {
+    setCustomerTest(customerId: $customerId, isTest: $isTest)
+  }
+`;
+const PURGE_PREVIEW = gql`
+  query CustomerPurgePreview($id: ID!) {
+    customerPurgePreview(id: $id) { orders openOrders spentCents stampMovements photos publishedPhotos reviews sheetRows }
+  }
+`;
+const PURGE = gql`
+  mutation PurgeTestCustomer($customerId: ID!, $confirmCode: String!) {
+    purgeTestCustomer(customerId: $customerId, confirmCode: $confirmCode) { orders }
+  }
+`;
+
+const { staff } = useStaffAuth();
+const isGestion = computed(() => staff.value?.role === "gestion");
 
 const PAGE_SIZE = 25;
 const STATUS_LABELS: Record<string, string> = {
@@ -266,6 +350,8 @@ function apollo() {
 
 // --- Listado ---
 const search = ref("");
+const testOnly = ref(false);
+watch(testOnly, () => loadPage(true));
 const customers = ref<CustomerSummary[]>([]);
 const total = ref<number | null>(null);
 const listLoading = ref(false);
@@ -279,7 +365,7 @@ async function loadPage(reset: boolean) {
   try {
     const { data } = await apollo().query({
       query: CUSTOMERS_QUERY,
-      variables: { search: search.value.trim() || null, limit: PAGE_SIZE, offset: reset ? 0 : customers.value.length },
+      variables: { search: search.value.trim() || null, limit: PAGE_SIZE, offset: reset ? 0 : customers.value.length, testOnly: testOnly.value || null },
       fetchPolicy: "network-only",
     });
     if (request !== listRequest) return; // llego tarde: ya hay otra busqueda en marcha
@@ -372,6 +458,8 @@ async function saveBirthday(value: Birthday | null) {
 
 function openDetail(id: string) {
   editingBirthday.value = false;
+  purgeOpen.value = false;
+  testError.value = "";
   birthdayError.value = "";
   selectedId.value = id;
   detailTab.value = "resumen";
@@ -387,6 +475,70 @@ function closeDetail() {
   detail.value = null;
   // Al volver, el listado refleja los cambios de sellos hechos en la ficha.
   loadPage(true);
+}
+
+// --- Cuentas de prueba (gestion) ---
+const testBusy = ref(false);
+const testError = ref("");
+const purgeOpen = ref(false);
+const purgePreview = ref<{
+  orders: number;
+  openOrders: number;
+  spentCents: number;
+  stampMovements: number;
+  photos: number;
+  publishedPhotos: number;
+  reviews: number;
+  sheetRows: number;
+} | null>(null);
+const purgeCode = ref("");
+const purgeBusy = ref(false);
+
+async function setTest(isTest: boolean) {
+  if (!detail.value) return;
+  const id = detail.value.customer.id;
+  testBusy.value = true;
+  testError.value = "";
+  try {
+    await apollo().mutate({ mutation: SET_TEST, variables: { customerId: id, isTest } });
+    detail.value = { ...detail.value, customer: { ...detail.value.customer, isTest } };
+    customers.value = customers.value.map((c) => (c.id === id ? { ...c, isTest } : c));
+    if (!isTest) purgeOpen.value = false;
+  } catch (err: any) {
+    testError.value = err?.message ?? "No se pudo guardar";
+  } finally {
+    testBusy.value = false;
+  }
+}
+
+async function openPurge() {
+  if (!detail.value) return;
+  purgeOpen.value = true;
+  purgePreview.value = null;
+  purgeCode.value = "";
+  testError.value = "";
+  try {
+    const { data } = await apollo().query({ query: PURGE_PREVIEW, variables: { id: detail.value.customer.id }, fetchPolicy: "network-only" });
+    purgePreview.value = data.customerPurgePreview;
+  } catch (err: any) {
+    purgeOpen.value = false;
+    testError.value = err?.message ?? "No se pudo calcular lo que se borra";
+  }
+}
+
+async function purge() {
+  if (!detail.value) return;
+  purgeBusy.value = true;
+  testError.value = "";
+  try {
+    await apollo().mutate({ mutation: PURGE, variables: { customerId: detail.value.customer.id, confirmCode: purgeCode.value } });
+    purgeOpen.value = false;
+    closeDetail(); // recarga el listado, ya sin el cliente
+  } catch (err: any) {
+    testError.value = err?.message ?? "No se pudo borrar el cliente";
+  } finally {
+    purgeBusy.value = false;
+  }
 }
 
 // --- Sellos: ajustes (el canje se hace en el pedido) ---
@@ -491,6 +643,36 @@ async function adjust() {
 }
 .list-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .list-header h2 { margin: 0; }
+.test-filter { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; }
+.test-filter.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); }
+.test-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e9b949;
+  color: var(--bg);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+.test-badge.maybe { background: transparent; color: #e9b949; box-shadow: inset 0 0 0 1px #e9b949; }
+.test-card { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+.test-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: 14px; }
+.test-toggle input { margin-top: 3px; }
+.test-hint { margin: 0; font-size: 13px; }
+.danger-button { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; color: var(--danger); border-color: var(--danger); }
+.purge { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--danger); border-radius: 10px; }
+.purge p { margin: 0; font-size: 14px; }
+.purge-title { font-weight: 700; }
+.purge-list { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.55; }
+.purge-blocked { color: var(--danger); font-weight: 600; }
+.purge-confirm { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.purge-confirm input { max-width: 200px; text-transform: uppercase; }
+.purge-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.danger-solid { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
 
 input {
   width: 100%;

@@ -69,6 +69,34 @@ const sheetsAnonymizationSchema = new Schema<SheetsAnonymizationDoc>({
 export const SheetsAnonymization = model<SheetsAnonymizationDoc>("SheetsAnonymization", sheetsAnonymizationSchema);
 
 /**
+ * Pedidos borrados del historial cuya fila hay que quitar de la hoja (si llego a escribirse). Misma
+ * cola y reintentos que la exportacion; se procesa despues de ella, asi que una fila que se estaba
+ * añadiendo justo al borrar el pedido tambien se quita.
+ */
+export interface SheetsRemovalDoc {
+  _id: Types.ObjectId;
+  orderId: string;
+  status: SheetsExportStatus;
+  attempts: number;
+  lastError?: string;
+  nextAttemptAt: Date;
+  doneAt?: Date;
+  createdAt: Date;
+}
+
+const sheetsRemovalSchema = new Schema<SheetsRemovalDoc>({
+  orderId: { type: String, required: true, unique: true },
+  status: { type: String, enum: ["PENDIENTE", "EXPORTADO"], default: "PENDIENTE" },
+  attempts: { type: Number, default: 0 },
+  lastError: { type: String },
+  nextAttemptAt: { type: Date, default: () => new Date() },
+  doneAt: { type: Date },
+  createdAt: { type: Date, default: () => new Date() },
+});
+
+export const SheetsRemoval = model<SheetsRemovalDoc>("SheetsRemoval", sheetsRemovalSchema);
+
+/**
  * Las filas encoladas antes de exportar cancelados no tienen `kind` y el indice unico era solo
  * por orderId: se completan y se sustituye el indice. Idempotente.
  */

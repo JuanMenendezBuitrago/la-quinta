@@ -3,11 +3,12 @@ import {
   INTERNAL_EVENTS,
   OrderClosedPayload,
   CustomerDeletedPayload,
+  OrderDeletedPayload,
   DELETED_CUSTOMER_NAME,
 } from "../../config/events";
-import { migrateSheetsExports, SheetsAnonymization, SheetsExport, SheetsExportKind } from "./model";
+import { migrateSheetsExports, SheetsAnonymization, SheetsExport, SheetsExportKind, SheetsRemoval } from "./model";
 import { buildRow } from "./columns";
-import { appendRows, ensureSheet, isSheetsConfigured, replaceInRows, sheetTab } from "./client";
+import { appendRows, deleteRowsByOrderId, ensureSheet, isSheetsConfigured, replaceInRows, sheetTab } from "./client";
 
 const RETRY_INTERVAL_MS = 60 * 1000;
 const MAX_BACKOFF_MS = 60 * 60 * 1000;
@@ -38,6 +39,7 @@ async function processQueue() {
     // van despues, en el mismo turno: asi nunca se cruzan con una fila que se esta añadiendo.
     for (const kind of ["ENTREGADO", "CANCELADO"] as const) await processKind(kind);
     await processAnonymizations();
+    await processRemovals();
   } finally {
     processing = false;
   }
@@ -109,6 +111,49 @@ async function processAnonymizations() {
   }
 }
 
+/** Quita de la hoja las filas de los pedidos borrados del historial (todas de una vez). */
+async function processRemovals() {
+  const jobs = await SheetsRemoval.find({ status: "PENDIENTE", nextAttemptAt: { $lte: new Date() } }).lean();
+  if (!jobs.length) return;
+  const ids = new Set(jobs.map((j) => j.orderId));
+  try {
+    let removed = 0;
+    for (const kind of ["ENTREGADO", "CANCELADO"] as const) removed += await deleteRowsByOrderId(kind, ids);
+    await SheetsRemoval.updateMany(
+      { _id: { $in: jobs.map((j) => j._id) } },
+      { $set: { status: "EXPORTADO", doneAt: new Date() }, $unset: { lastError: 1 } }
+    );
+    console.log(`[sheets] ${removed} filas de pedidos borrados quitadas de la hoja`);
+  } catch (err: any) {
+    const attempts = Math.max(...jobs.map((j) => j.attempts)) + 1;
+    await SheetsRemoval.updateMany(
+      { _id: { $in: jobs.map((j) => j._id) } },
+      { $set: { attempts, lastError: String(err?.message ?? err), nextAttemptAt: backoffFrom(attempts) } }
+    );
+    console.error(`[sheets] no se pudieron quitar filas de pedidos borrados (intento ${attempts}):`, err?.message ?? err);
+  }
+}
+
+/**
+ * Pedido borrado: si aun no habia salido hacia la hoja, ya no sale; si ya salio (o estaba saliendo
+ * en este momento), se quita su fila.
+ */
+async function onOrderDeleted(payload: OrderDeletedPayload) {
+  try {
+    const exports = await SheetsExport.find({ orderId: payload.orderId }).select("status").lean();
+    await SheetsExport.deleteMany({ orderId: payload.orderId });
+    if (!exports.length) return;
+    await SheetsRemoval.updateOne(
+      { orderId: payload.orderId },
+      { $set: { status: "PENDIENTE", attempts: 0, nextAttemptAt: new Date() }, $setOnInsert: { createdAt: new Date() } },
+      { upsert: true }
+    );
+    await processQueue();
+  } catch (err) {
+    console.error("[sheets] error al quitar el pedido borrado", payload.orderId, err);
+  }
+}
+
 async function onCustomerDeleted(payload: CustomerDeletedPayload) {
   try {
     // Lo que aun no ha salido hacia la hoja sale ya anonimizado...
@@ -150,6 +195,7 @@ export async function registerSheetsListeners() {
   internalEvents.on(INTERNAL_EVENTS.ORDER_COMPLETED, onOrderClosed);
   internalEvents.on(INTERNAL_EVENTS.ORDER_CANCELLED, onOrderClosed);
   internalEvents.on(INTERNAL_EVENTS.CUSTOMER_DELETED, onCustomerDeleted);
+  internalEvents.on(INTERNAL_EVENTS.ORDER_DELETED, onOrderDeleted);
 
   if (!isSheetsConfigured()) {
     console.log("[sheets] exportacion a Google Sheets desactivada (faltan variables GOOGLE_*); los pedidos quedan en cola");

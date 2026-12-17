@@ -37,6 +37,8 @@ export interface UserDoc {
   // el documento se conserva para que sus pedidos, que hay que guardar por obligaciones
   // contables, sigan apuntando a un cliente. Ver modules/privacy.
   deletedAt?: Date;
+  /** Cuenta creada para hacer pruebas: gestion la marca y luego la puede borrar entera (customers/purge.ts). */
+  isTest?: boolean;
   /** Al cerrar sesion: las sesiones firmadas antes dejan de valer (ver graphql/context.ts). */
   sessionsValidFrom?: Date;
   createdAt: Date;
@@ -67,6 +69,7 @@ const userSchema = new Schema<UserDoc>({
     type: new Schema<NewsletterConsentDoc>({ acceptedAt: { type: Date, required: true } }, { _id: false }),
   },
   deletedAt: { type: Date },
+  isTest: { type: Boolean },
   sessionsValidFrom: { type: Date },
   createdAt: { type: Date, default: () => new Date() },
 });
