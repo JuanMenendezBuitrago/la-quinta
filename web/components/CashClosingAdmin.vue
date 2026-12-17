@@ -312,10 +312,17 @@
     </div>
     <CashTrendChart />
     <CashTicketChart />
+    </div>
+
+    <!-- Cierres anteriores. En el movil, una lista plegada; en la tablet, un calendario a lo ancho de
+         las dos columnas y, debajo, el detalle del cierre que se toque. -->
+    <div class="cash-closings">
     <h2 class="history-title">Cierres anteriores</h2>
     <EmptyState v-if="!closings.length" :icon="Archive" title="Todavía no hay ningún cierre">Aparecerán aquí cada vez que se cierre la caja.</EmptyState>
+    <CashClosingsCalendar v-if="isWide && closings.length" :closings="closings" :selected-id="selectedClosingId" @select="selectedClosingId = $event" />
+    <p v-if="isWide && closings.length && !selectedClosingId" class="muted calendar-hint">Toca un cierre del calendario para ver su detalle.</p>
     <!-- Plegados: fecha, total y si cuadro; el detalle al abrirlo -->
-    <details v-for="c in closings" :key="c.id" class="card closing">
+    <details v-for="c in listedClosings" :key="c.id" class="card closing" :open="isWide">
       <summary class="closing-head">
         <ChevronRight class="closing-chevron" :size="18" :stroke-width="2" aria-hidden="true" />
         <span class="closing-when">
@@ -418,6 +425,7 @@ import ExpenseForm from "~/components/ExpenseForm.vue";
 import ExpenseItemsBlock from "~/components/ExpenseItemsBlock.vue";
 import CashTrendChart from "~/components/CashTrendChart.vue";
 import CashTicketChart from "~/components/CashTicketChart.vue";
+import CashClosingsCalendar from "~/components/CashClosingsCalendar.vue";
 import ImageLightbox from "~/components/ImageLightbox.vue";
 import BalanceTable, { type MethodBalance } from "~/components/CashBalanceTable.vue";
 import CashPreviousDays, { PREVIOUS_DAYS_FIELDS, type PendingPreviousDays } from "~/components/CashPreviousDays.vue";
@@ -478,7 +486,7 @@ const CASH_QUERY = gql`
     cashSummary { ${SUMMARY_FIELDS} openingFloatCents openingFloatStaffName openingFloatAt ${DAY_FIELDS} ${PREVIOUS_DAYS_FIELDS} }
     pendingExpenses { ${EXPENSE_FIELDS} }
     expensesToItemize { ${EXPENSE_FIELDS} }
-    cashClosings(limit: 30) {
+    cashClosings(limit: 120) {
       id ${SUMMARY_FIELDS} staffName openingFloatCents countedCashCents expectedCashInDrawerCents differenceCents note
     }
   }
@@ -519,6 +527,23 @@ const { mutate: closeCash } = useMutation(CLOSE_CASH);
 
 const summary = computed(() => result.value?.cashSummary ?? null);
 const closings = computed(() => result.value?.cashClosings ?? []);
+
+// Tablet en horizontal (el mismo corte que las dos columnas del CSS): cierres en calendario.
+const WIDE_QUERY = "(min-width: 1000px) and (orientation: landscape)";
+const isWide = ref(false);
+let wideMedia: MediaQueryList | null = null;
+const onWideChange = () => (isWide.value = !!wideMedia?.matches);
+onMounted(() => {
+  wideMedia = window.matchMedia(WIDE_QUERY);
+  onWideChange();
+  wideMedia.addEventListener("change", onWideChange);
+});
+onBeforeUnmount(() => wideMedia?.removeEventListener("change", onWideChange));
+const selectedClosingId = ref("");
+/** Lista: en el movil los 30 ultimos, plegados; en la tablet solo el elegido en el calendario. */
+const listedClosings = computed(() =>
+  isWide.value ? closings.value.filter((c) => c.id === selectedClosingId.value) : closings.value.slice(0, 30),
+);
 
 // Historial: importes por metodo con su icono (solo los que tienen algo).
 const METHOD_ICONS = {
@@ -838,14 +863,14 @@ async function closeRegister() {
 
 <style scoped>
 .cash { display: flex; flex-direction: column; gap: 16px; max-width: 560px; }
-.cash-current, .cash-history { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.cash-current, .cash-history, .cash-closings { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 /* Pantallas anchas y apaisadas: mas ancho que la pagina (como la cola) y dos columnas, con el
    periodo actual a la izquierda y el historial a la derecha. */
 @media (min-width: 1000px) and (orientation: landscape) {
   .cash {
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    grid-template-areas: "current history";
+    grid-template-areas: "current history" "closings closings";
     align-items: start;
     gap: 28px;
     max-width: none;
@@ -856,7 +881,8 @@ async function closeRegister() {
   }
   .cash-current { grid-area: current; }
   .cash-history { grid-area: history; }
-  .cash-history .history-title { margin-top: 0; }
+  .cash-closings { grid-area: closings; }
+  .cash-closings .history-title { margin-top: 0; }
 }
 .card-title { font-size: 17px; margin: 0 0 4px; }
 .period { margin: 0 0 12px; font-size: 13px; }
@@ -923,6 +949,7 @@ async function closeRegister() {
 .ok { color: var(--accent-strong); margin: 0; }
 
 .history-title { font-size: 17px; margin: 12px 0 0; }
+.calendar-hint { margin: 0; font-size: 13px; }
 .closing p { margin: 4px 0 0; }
 .closing-head { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
 .closing-head::-webkit-details-marker { display: none; }
