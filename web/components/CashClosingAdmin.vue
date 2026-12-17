@@ -31,7 +31,7 @@
       <template v-else>
         <label class="field">
           <span class="muted">Fondo inicial (cambio con el que se abre la caja)</span>
-          <input v-model.number="openingFloat" type="number" min="0" step="50" inputmode="numeric" required />
+          <input v-model.number="openingFloat" type="number" min="0" step="1" inputmode="numeric" required />
         </label>
         <p v-if="floatError" class="muted error" role="alert">{{ floatError }}</p>
         <div class="form-actions">
@@ -234,7 +234,7 @@
       <p v-else class="muted error">Anota primero el fondo inicial en «Apertura de caja».</p>
       <label class="field">
         <span class="muted">Efectivo contado en la caja</span>
-        <input v-model.number="countedCash" type="number" min="0" step="50" inputmode="numeric" required />
+        <input v-model.number="countedCash" type="number" min="0" step="1" inputmode="numeric" required />
       </label>
 
       <dl class="totals">

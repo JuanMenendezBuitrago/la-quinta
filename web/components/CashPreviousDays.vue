@@ -23,11 +23,11 @@
       </dl>
       <label class="field">
         <span class="muted">Fondo con el que empezó ese periodo{{ floatHint }}</span>
-        <input v-model.number="float" type="number" min="0" step="50" inputmode="numeric" required />
+        <input v-model.number="float" type="number" min="0" step="1" inputmode="numeric" required />
       </label>
       <label class="field">
         <span class="muted">Efectivo contado en la caja</span>
-        <input v-model.number="counted" type="number" min="0" step="50" inputmode="numeric" required />
+        <input v-model.number="counted" type="number" min="0" step="1" inputmode="numeric" required />
       </label>
       <p v-if="todayCashCents > 0" class="muted warn">
         Hoy ya se han cobrado {{ formatPrice(todayCashCents) }} en efectivo: no los cuentes, o réstalos de lo contado.

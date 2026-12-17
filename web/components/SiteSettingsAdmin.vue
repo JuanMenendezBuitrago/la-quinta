@@ -109,7 +109,7 @@
             </template>
             <label v-else class="field">
               <span class="field-label">Pesos por sello (COP)</span>
-              <input v-model.number="form.stampsAmountCents" class="short" type="number" min="1000" max="1000000" step="100" inputmode="numeric" required />
+              <input v-model.number="form.stampsAmountCents" class="short" type="number" min="1000" max="1000000" step="1" inputmode="numeric" required />
               <span class="muted">Un sello por cada tantos pesos pagados en productos, ya con el canje y los descuentos restados y sin el recargo por empaque. Lo que sobra no se acumula para el siguiente pedido.</span>
             </label>
             <label class="field">

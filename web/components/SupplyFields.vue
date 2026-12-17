@@ -37,7 +37,7 @@
         :value="modelValue.packPriceCents ?? ''"
         type="number"
         min="0"
-        step="50"
+        step="1"
         inputmode="numeric"
         placeholder="Ej. 45000"
         @input="setPrice(($event.target as HTMLInputElement).value)"

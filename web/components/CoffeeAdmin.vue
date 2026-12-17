@@ -84,7 +84,7 @@
           </label>
           <label class="size-price">
             <span class="muted">$</span>
-            <input v-model.number="p.priceCents" type="number" min="0" step="100" required aria-label="Precio (COP)" />
+            <input v-model.number="p.priceCents" type="number" min="0" step="1" required aria-label="Precio (COP)" />
           </label>
           <label class="field-inline">
             <input v-model="p.available" type="checkbox" role="switch" />

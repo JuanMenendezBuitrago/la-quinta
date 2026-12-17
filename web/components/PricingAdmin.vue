@@ -76,7 +76,7 @@
             <span role="cell" class="num tabular-nums"><span class="cell-label">Ahora</span>{{ formatPrice(row.currentCents) }}<span v-if="row.currentCents" class="eur">{{ formatEur(row.currentCents) }}</span></span>
             <span role="cell" class="num">
               <span class="cell-label">Nuevo</span>
-              <input v-model.number="row.newCents" class="price-input tabular-nums" type="number" min="0" step="100" :aria-label="`Precio nuevo de ${row.name}`" />
+              <input v-model.number="row.newCents" class="price-input tabular-nums" type="number" min="0" step="1" :aria-label="`Precio nuevo de ${row.name}`" />
               <span v-if="validCents(row.newCents) && row.newCents" class="eur">{{ formatEur(row.newCents) }}</span>
             </span>
             <span role="cell" class="num tabular-nums"><span class="cell-label">Cambio</span><span :class="diffClass(row)">{{ diffLabel(row) }}</span></span>
@@ -88,7 +88,7 @@
               <span role="cell" class="num tabular-nums"><span class="cell-label">Ahora</span>+{{ formatPrice(row.currentCents) }}<span v-if="row.currentCents" class="eur">{{ formatEur(row.currentCents, "+") }}</span></span>
               <span role="cell" class="num">
                 <span class="cell-label">Nuevo</span>
-                <input v-model.number="row.newCents" class="price-input tabular-nums" type="number" min="0" step="100" :aria-label="`Suplemento nuevo de ${row.name}`" />
+                <input v-model.number="row.newCents" class="price-input tabular-nums" type="number" min="0" step="1" :aria-label="`Suplemento nuevo de ${row.name}`" />
                 <span v-if="validCents(row.newCents) && row.newCents" class="eur">{{ formatEur(row.newCents, "+") }}</span>
               </span>
               <span role="cell" class="num tabular-nums"><span class="cell-label">Cambio</span><span :class="diffClass(row)">{{ diffLabel(row) }}</span></span>
@@ -180,7 +180,7 @@
           </label>
           <label v-else class="field">
             <span class="muted">Precio (COP)</span>
-            <input v-model.number="offerForm.fixedCents" type="number" min="0" step="100" required />
+            <input v-model.number="offerForm.fixedCents" type="number" min="0" step="1" required />
           </label>
           <label class="field">
             <span class="muted">Productos</span>
