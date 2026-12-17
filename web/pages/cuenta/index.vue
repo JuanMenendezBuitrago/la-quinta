@@ -166,11 +166,15 @@
             </div>
           </section>
 
-          <!-- Fotos enviadas: su estado y, si se quiere, retirarlas -->
-          <section v-if="myPhotos.length" style="order: 5" class="photos-section">
+          <!-- Fotos enviadas: su estado y, si se quiere, retirarlas. Sin ninguna, un muro de mentira
+               que explica como enviarlas (como en «Mis fotos de productos» del personal). -->
+          <section style="order: 5" class="photos-section">
             <p class="eyebrow">Mis fotos</p>
             <p v-if="photoNotice" class="muted photo-notice" role="status">{{ photoNotice }}</p>
-            <div class="my-photos">
+            <PhotoWallSkeleton v-if="!myPhotos.length" :loading="photosLoading" title="Aquí aparecerán tus fotos">
+              Cuando recibas un pedido, pulsa «Envíanos una foto de tu pedido». Si la publicamos en la carta, te sumamos un sello.
+            </PhotoWallSkeleton>
+            <div v-else class="my-photos">
               <figure v-for="p in myPhotos" :key="p.id" class="my-photo">
                 <img v-if="p.url" :src="resolveImageUrl(p.url) ?? ''" :alt="`Tu foto de ${p.menuItemName}`" />
                 <div v-else class="my-photo-gone" aria-hidden="true"><Camera :size="20" :stroke-width="1.6" /></div>
@@ -240,6 +244,7 @@ import FavoritesList from "~/components/FavoritesList.vue";
 import ReviewForm, { type MyReview } from "~/components/ReviewForm.vue";
 import GoogleReviewButton from "~/components/GoogleReviewButton.vue";
 import ProductPhotoUpload from "~/components/ProductPhotoUpload.vue";
+import PhotoWallSkeleton from "~/components/PhotoWallSkeleton.vue";
 import StarRating from "~/components/StarRating.vue";
 import { Camera, Gift, Heart, Mail, ShoppingBag, Stamp, Star } from "lucide-vue-next";
 import { useImageUrl } from "~/composables/useImageUrl";
@@ -355,7 +360,7 @@ const PHOTO_STATUS_LABELS: Record<PhotoStatus, string> = {
   RECHAZADA: "No publicada",
 };
 const PHOTO_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // como PHOTO_ORDER_MAX_AGE_DAYS en la API
-const { result: photosResult, refetch: refetchPhotos } = useQuery<{
+const { result: photosResult, loading: photosLoading, refetch: refetchPhotos } = useQuery<{
   myProductPhotos: { id: string; url: string | null; menuItemName: string; status: PhotoStatus; rejectReason: string | null }[];
 }>(MY_PHOTOS, null, () => ({ enabled: !!customer.value }));
 const myPhotos = computed(() => photosResult.value?.myProductPhotos ?? []);

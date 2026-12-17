@@ -10,22 +10,10 @@
     </p>
 
     <h2 class="sent-title">Fotos y vídeos que has enviado</h2>
-    <!-- Sin fotos aun: un muro de mentira (skeleton) con el aviso encima. Mientras carga, el muro sin
-         el aviso, para no decir «aun no has enviado ninguna» a quien si las tiene. -->
-    <div v-if="!sent.length" class="sent-empty" :class="{ loading: photosLoading }" :aria-busy="photosLoading">
-      <div class="skeleton-wall" aria-hidden="true">
-        <span v-for="(h, i) in SKELETON_HEIGHTS" :key="i" class="skeleton-card">
-          <span class="skeleton-photo" :style="{ height: `${h}px` }" />
-          <span class="skeleton-line" />
-          <span class="skeleton-line short" />
-        </span>
-      </div>
-      <div v-if="!photosLoading" class="skeleton-message">
-        <Camera :size="26" :stroke-width="1.6" aria-hidden="true" />
-        <strong>Aquí aparecerán tus fotos y vídeos</strong>
-        <span class="muted">Elige un producto de la carta, aquí debajo, y súbele una foto o un vídeo.</span>
-      </div>
-    </div>
+    <!-- Sin fotos aun: muro de mentira con el aviso encima -->
+    <PhotoWallSkeleton v-if="!sent.length" :loading="photosLoading" title="Aquí aparecerán tus fotos y vídeos">
+      Elige un producto de la carta, aquí debajo, y súbele una foto o un vídeo.
+    </PhotoWallSkeleton>
     <!-- Muro tipo masonry (grid): por filas, la mas reciente arriba a la izquierda, cada foto con su
          proporcion real. Ver useMasonry. -->
     <div ref="sentGrid" class="sent-grid">
@@ -136,6 +124,7 @@ import { gql } from "graphql-tag";
 import { Camera, CheckCircle2, ImageOff, Loader2, SearchX } from "lucide-vue-next";
 import CollapsibleGroup from "~/components/CollapsibleGroup.vue";
 import EmptyState from "~/components/EmptyState.vue";
+import PhotoWallSkeleton from "~/components/PhotoWallSkeleton.vue";
 import { MENU_QUERY, type MenuCategory } from "~/composables/useMenu";
 import { shrinkImage } from "~/composables/useImageResize";
 import { useImageUrl } from "~/composables/useImageUrl";
@@ -233,8 +222,6 @@ watch(
 
 const sent = computed(() => photosResult.value?.myStaffProductPhotos ?? []);
 const sentGrid = ref<HTMLElement | null>(null);
-/** Altos (px) de las fotos del muro de mentira: distintos, para que se lea como un mosaico. */
-const SKELETON_HEIGHTS = [170, 120, 200, 140, 180, 110];
 useMasonry(sentGrid);
 // Por nombre (la foto guarda el nombre del producto al enviarla): basta para avisar de que ya hay una.
 const pendingByItem = computed(() => {
@@ -441,37 +428,6 @@ onMounted(() => refetchMenu());
   .sent-grid { grid-template-rows: masonry; grid-auto-rows: auto; row-gap: 12px; }
 }
 /* Poco relleno: en un muro manda la foto (con el de .card, en el movil quedaba pequeña) */
-/* Muro de mentira sin fotos: columnas (el orden da igual), difuminado hacia abajo, con el aviso
-   centrado encima. Brillo que pasa, salvo con movimiento reducido. */
-.sent-empty { position: relative; max-height: 300px; overflow: hidden; }
-.skeleton-wall {
-  columns: 180px;
-  column-gap: 12px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent);
-  mask-image: linear-gradient(to bottom, #000 30%, transparent);
-}
-.sent-empty:not(.loading) .skeleton-wall { opacity: 0.55; }
-@media (max-width: 640px) { .skeleton-wall { columns: 2; } }
-.skeleton-card { display: flex; flex-direction: column; gap: 8px; break-inside: avoid; margin-bottom: 12px; padding: 8px 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-.skeleton-photo, .skeleton-line { display: block; border-radius: 8px; background: linear-gradient(100deg, var(--surface-alt) 40%, var(--border-strong) 50%, var(--surface-alt) 60%) 0 0 / 300% 100%; animation: skeleton-shine 1.6s linear infinite; }
-.skeleton-line { height: 10px; margin: 0 4px; border-radius: 5px; }
-.skeleton-line.short { width: 55%; }
-@keyframes skeleton-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
-@media (prefers-reduced-motion: reduce) { .skeleton-photo, .skeleton-line { animation: none; } }
-.skeleton-message {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 16px;
-  text-align: center;
-  color: var(--accent);
-}
-.skeleton-message strong { color: var(--text); font-size: 17px; }
-.skeleton-message .muted { max-width: 32ch; font-size: 14px; }
 .sent-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 8px 8px 10px; }
 .sent-info, .confirm-box { padding: 0 4px; }
 .sent-card video { display: block; width: 100%; height: auto; border-radius: 8px; background: #000; }
