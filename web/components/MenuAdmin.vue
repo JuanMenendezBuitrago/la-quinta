@@ -34,7 +34,7 @@
           <span class="muted">Opciones — se elige una como máximo</span>
           <div v-for="(option, i) in groupForm.options" :key="i" class="option-row">
             <input v-model="option.name" type="text" required maxlength="60" placeholder="Ej. Avena" aria-label="Nombre de la opción" />
-            <input v-model.number="option.priceDeltaCents" type="number" min="0" step="100" required aria-label="Suplemento (COP)" />
+            <input v-model.number="option.priceDeltaCents" type="number" min="0" step="1" required aria-label="Suplemento (COP)" />
             <label class="field-inline">
               <input v-model="option.available" type="checkbox" role="switch" />
               <span class="muted">Hay</span>
@@ -118,7 +118,13 @@
       <!-- Imagen a la izquierda de los datos principales (en movil, encima) -->
       <div class="item-top">
         <div class="item-image">
-          <MenuPhoto v-if="form.imageUrl" :src="resolveImageUrl(form.imageUrl)" :name="form.name || '?'" alt="" class="image-preview" />
+          <!-- Quitar la principal: si hay mas fotos, la primera pasa a serlo -->
+          <div v-if="form.imageUrl" class="image-main">
+            <MenuPhoto :src="resolveImageUrl(form.imageUrl)" :name="form.name || '?'" alt="" class="image-preview" />
+            <button type="button" class="image-remove" title="Quitar la foto" aria-label="Quitar la foto principal" @click="removeMainImage">
+              <Trash2 :size="16" :stroke-width="1.8" aria-hidden="true" />
+            </button>
+          </div>
           <div v-else class="image-placeholder" aria-hidden="true"><ImageOff :size="28" :stroke-width="1.5" /></div>
           <label class="button secondary upload-button" :class="{ disabled: uploading }">
             <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="visually-hidden" :disabled="uploading" @change="handleImageUpload" />
@@ -169,7 +175,7 @@
             Precio (COP)
             <NuxtLink v-if="form.id" class="history-link" :to="{ path: '/staff', query: { s: 'precios', producto: form.id } }">Historial de precios</NuxtLink>
           </span>
-          <input v-model.number="form.priceCents" type="number" min="0" step="100" required />
+          <input v-model.number="form.priceCents" type="number" min="0" step="1" required />
           <!-- Coste de materia prima (receta x precio de los insumos), para decidir el precio -->
           <span v-if="editCost?.hasRecipe && editCost.costCents != null" class="muted price-cost">
             <FoodCostChip :pct="foodCostPct(editCost.costCents, form.priceCents)" :incomplete="editCost.missing.length > 0" />
@@ -1075,6 +1081,11 @@ async function handleExtraImagesUpload(event: Event) {
   }
 }
 
+/** Quita la foto principal; la primera de las demas, si hay, ocupa su sitio. */
+function removeMainImage() {
+  form.imageUrl = form.extraImageUrls.shift() ?? "";
+}
+
 /** Cambia la foto principal por una de las demas (la principal pasa a su sitio). */
 function makeMainImage(index: number) {
   const main = form.imageUrl.trim();
@@ -1297,6 +1308,10 @@ function formatPrice(priceCents: number) {
 .item-fields { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .image-preview, .image-placeholder { width: 150px; height: 150px; border-radius: 10px; }
 .image-preview { object-fit: cover; }
+.image-main { position: relative; width: 150px; height: 150px; }
+.image-main .image-preview { width: 100%; height: 100%; }
+.image-remove { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--field-border); border-radius: 50%; background: var(--surface); color: var(--danger); cursor: pointer; }
+.image-remove:hover { border-color: var(--danger); }
 .image-placeholder { display: flex; align-items: center; justify-content: center; border: 1px dashed var(--field-border); color: var(--text-muted); }
 .upload-button { position: relative; justify-content: center; text-align: center; cursor: pointer; padding: 8px 10px; font-size: 14px; }
 .upload-button.disabled { opacity: 0.6; pointer-events: none; }
@@ -1316,7 +1331,7 @@ function formatPrice(priceCents: number) {
 @media (max-width: 520px) {
   .item-top { grid-template-columns: minmax(0, 1fr); }
   .item-image { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; }
-  .item-image > .image-preview, .item-image > .image-placeholder { width: 96px; height: 96px; grid-row: span 3; }
+  .item-image > .image-main, .item-image > .image-placeholder { width: 96px; height: 96px; grid-row: span 3; }
   .extra-images { grid-column: 1 / -1; }
 }
 .field-inline { display: flex; align-items: center; gap: 8px; }
