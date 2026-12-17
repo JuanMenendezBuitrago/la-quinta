@@ -38,6 +38,7 @@
 
       <p class="legal">
         © {{ year }} La Quinta · Café de Especialidad · Todos los derechos reservados ·
+        <NuxtLink to="/canjear" class="staff-link">Cómo canjear tus sellos</NuxtLink> ·
         <NuxtLink to="/privacidad" class="staff-link">Política de privacidad</NuxtLink> ·
         <NuxtLink to="/staff" class="staff-link">Acceso personal</NuxtLink>
       </p>
