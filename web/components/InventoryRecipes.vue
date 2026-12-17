@@ -53,6 +53,7 @@
                 {{ item.name }}
                 <span v-if="!item.available" class="muted">(no disponible)</span>
               </span>
+              <span v-if="item.isCombo" class="missing">Combo: esta receta se suma a la de sus productos</span>
               <span v-if="recipeFor(item.id)" class="muted summary">{{ summary(recipeFor(item.id)!) }}</span>
               <span v-else class="missing">Sin receta</span>
               <span v-if="recipeFor(item.id) && howToSummary(recipeFor(item.id)!)" class="muted how-summary">
@@ -182,7 +183,7 @@ import { fuzzyScore } from "~/composables/useFuzzySearch";
 interface RecipeMenuCategory {
   id: string;
   name: string;
-  items: { id: string; name: string; available: boolean; priceCents: number }[];
+  items: { id: string; name: string; available: boolean; priceCents: number; isCombo: boolean }[];
 }
 
 const { result: menuResult, loading } = useQuery<{ menu: RecipeMenuCategory[] }>(RECIPE_MENU_QUERY, null, () => ({
@@ -195,7 +196,12 @@ const { result: suppliesResult } = useQuery<{ supplies: Supply[] }>(SUPPLIES_QUE
   fetchPolicy: "cache-and-network",
 }));
 
-const categories = computed(() => menuResult.value?.menu ?? []);
+// Los combos no tienen receta: al servirlos se descuenta la de cada producto que llevan (lo que
+// lleven se cambia en Carta). Solo sale el que ya tenga una propia, con aviso, para poder vaciarla:
+// se descontaria ademas de la de sus partes.
+const categories = computed(() =>
+  (menuResult.value?.menu ?? []).map((c) => ({ ...c, items: c.items.filter((i) => !i.isCombo || recipeFor(i.id)) }))
+);
 const recipes = computed(() => recipesResult.value?.recipes ?? []);
 const supplies = computed(() => suppliesResult.value?.supplies ?? []);
 

@@ -21,3 +21,6 @@ api/generated-images/
 # Archivos subidos (fotos de la carta, avatares, recibos, fotos de clientes): datos, no codigo.
 # En produccion viven en el volumen api-uploads (docker-compose.yml).
 api/uploads/
+
+# Entornos virtuales de Python (p. ej. el del skill qr-code-generator)
+.venv/

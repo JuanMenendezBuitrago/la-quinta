@@ -124,7 +124,7 @@ export const RECIPE_MENU_QUERY = gql`
     menu {
       id
       name
-      items(includeUnavailable: true) { id name available priceCents }
+      items(includeUnavailable: true) { id name available priceCents isCombo }
     }
   }
 `;
