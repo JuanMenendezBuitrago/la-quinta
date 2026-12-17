@@ -1,7 +1,9 @@
 import { Types } from "mongoose";
+import { GraphQLError } from "graphql";
+import bcrypt from "bcryptjs";
 import { emailKey } from "./emailKey";
 import { GraphQLContext, isActingCandidate, requireCustomer, requireOwnStaffSession, requireStaff } from "../../graphql/context";
-import { User, StaffUser, DEFAULT_WEEKLY_HOURS } from "./model";
+import { User, StaffUser, StaffRole, DEFAULT_WEEKLY_HOURS } from "./model";
 import { requestOtp, verifyOtpAndIssueToken, loginStaff, loginStaffById, hashPassword, signStaffToken, requestStaffPasswordReset, resetStaffPassword, sessionsCutoff, loginRequirementsFor } from "./auth";
 import { presetAvatarValue, removeAvatarFile } from "./avatar";
 import { validBirthday } from "./birthday";
@@ -133,6 +135,9 @@ export const usersResolvers = {
       if (!staff || staff.id === staff.accountId || doc._id.toString() !== staff.accountId) return null;
       return StaffUser.findById(staff.id).exec();
     },
+    // Solo en la propia sesion: el rol con el que gestion esta viendo el panel (null si el suyo).
+    viewAs: (doc: any, _: unknown, ctx: GraphQLContext) =>
+      ctx.staff?.viewAs && doc._id.toString() === ctx.staff.accountId ? ctx.staff.viewAs : null,
   },
   Mutation: {
     requestOtp: async (_: unknown, args: { identifier: string }, ctx: GraphQLContext) => {
@@ -252,7 +257,19 @@ export const usersResolvers = {
       const account = await StaffUser.findById(session.accountId);
       if (!account?.shared) throw new Error("Solo en una cuenta compartida se elige quien la usa");
       if (!(await isActingCandidate(args.staffId))) throw new Error("Esa persona no puede usar la cuenta compartida");
-      return { token: signStaffToken(account, args.staffId), staff: account };
+      return { token: signStaffToken(account, args.staffId, session.viewAs), staff: account };
+    },
+    // Gestion: ver el panel con otro rol (o volver al suyo con null) para comprobar los permisos.
+    // Se mira el rol de la cuenta, no el de la sesion: asi se puede volver estando "como barra".
+    setStaffViewAs: async (_: unknown, args: { role?: StaffRole | null }, ctx: GraphQLContext) => {
+      const session = requireStaff(ctx);
+      const account = await StaffUser.findById(session.accountId);
+      if (account?.role !== "gestion") {
+        throw new GraphQLError("Solo gestion puede ver el panel con otro rol", { extensions: { code: "FORBIDDEN" } });
+      }
+      const viewAs = args.role && args.role !== account.role ? args.role : undefined;
+      const actor = session.id !== session.accountId ? session.id : undefined;
+      return { token: signStaffToken(account, actor, viewAs), staff: account };
     },
     createStaffUser: async (
       _: unknown,
@@ -304,6 +321,39 @@ export const usersResolvers = {
       const updated = await StaffUser.findByIdAndUpdate(args.id, { $set: update, $unset: unset }, { new: true });
       if (!updated) throw new Error("Usuario no encontrado");
       return updated;
+    },
+    // Cualquier miembro del personal: su propio perfil (nombre y contraseña; el avatar va aparte, por
+    // /uploads/avatar o setMyStaffAvatar). Nunca el rol, ni si la cuenta esta activa o es compartida,
+    // ni el sueldo: eso es de gestion (updateStaffUser, setStaffPay). Con la propia sesion, no en una
+    // compartida usada por otra persona. Cambiar la contraseña pide la actual (la tablet del local
+    // puede quedarse con la sesion abierta) y devuelve un token nuevo: las sesiones de antes se cierran.
+    updateMyStaffProfile: async (
+      _: unknown,
+      args: { name?: string | null; currentPassword?: string | null; newPassword?: string | null },
+      ctx: GraphQLContext
+    ) => {
+      const session = requireOwnStaffSession(ctx);
+      const account = await StaffUser.findById(session.accountId);
+      if (!account) throw new Error("Usuario no encontrado");
+      const update: Record<string, unknown> = {};
+      if (args.name != null) {
+        const name = args.name.trim();
+        if (!name || name.length > 120) throw new Error("Escribe tu nombre (hasta 120 caracteres)");
+        update.name = name;
+      }
+      if (args.newPassword) {
+        if (args.newPassword.length < 8) throw new Error("La contraseña nueva debe tener al menos 8 caracteres");
+        if (!args.currentPassword || !(await bcrypt.compare(args.currentPassword, account.passwordHash))) {
+          throw new Error("La contraseña actual no es correcta");
+        }
+        update.passwordHash = await hashPassword(args.newPassword);
+        update.sessionsValidFrom = sessionsCutoff();
+      }
+      const updated = Object.keys(update).length
+        ? await StaffUser.findByIdAndUpdate(account._id, { $set: update }, { new: true })
+        : account;
+      if (!updated) throw new Error("Usuario no encontrado");
+      return { token: signStaffToken(updated, undefined, session.viewAs), staff: updated };
     },
     setStaffPay: async (
       _: unknown,

@@ -17,6 +17,7 @@
       <div class="topbar-end">
       <!-- En el panel de personal, su propio menu: carrito y "mi cuenta" son cosas del cliente -->
       <CashFloatNotice v-if="inStaff && staff?.role === 'gestion'" />
+      <StaffViewAsNotice v-if="inStaff && staff?.viewAs" />
       <StaffNav v-if="inStaff && staff" />
       <nav v-else-if="inStaff">
         <NuxtLink to="/">Ver carta</NuxtLink>
@@ -68,6 +69,7 @@ import { TABLES, useCustomerTable } from "~/composables/useTables";
 import { useCustomerOrdering } from "~/composables/useSiteSettings";
 import StaffNav from "~/components/StaffNav.vue";
 import CashFloatNotice from "~/components/CashFloatNotice.vue";
+import StaffViewAsNotice from "~/components/StaffViewAsNotice.vue";
 import StaffActingSwitcher from "~/components/StaffActingSwitcher.vue";
 import StaffQuickBar from "~/components/StaffQuickBar.vue";
 import UserAvatar from "~/components/UserAvatar.vue";

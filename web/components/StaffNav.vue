@@ -79,11 +79,18 @@
             <template v-if="staff?.actingAs">{{ person?.name }} · en la cuenta {{ staff.name }} ({{ roleLabel }})</template>
             <template v-else>{{ person?.name }} · {{ roleLabel }}</template>
           </li>
-          <!-- En la compartida, cada cual cambia su avatar desde su propia cuenta (o gestion en Personal) -->
+          <!-- Gestion: ver el panel como barra, para comprobar a que secciones y botones llega -->
+          <li v-if="staff?.viewAs || staff?.role === 'gestion'">
+            <button type="button" class="entry" :disabled="switchingView" @click="toggleViewAs">
+              <component :is="staff?.viewAs ? EyeOff : Eye" class="entry-icon" :size="16" :stroke-width="1.8" />
+              <span class="entry-label">{{ staff?.viewAs ? "Volver a gestión" : "Ver como barra" }}</span>
+            </button>
+          </li>
+          <!-- Nombre, avatar y contraseña. En la compartida, cada cual desde su propia cuenta (o gestion en Personal) -->
           <li v-if="!staff?.shared">
-            <button type="button" class="entry" @click="openAvatarDialog">
+            <button type="button" class="entry" @click="openProfile">
               <CircleUserRound class="entry-icon" :size="16" :stroke-width="1.8" />
-              <span class="entry-label">Cambiar avatar</span>
+              <span class="entry-label">Mi perfil</span>
             </button>
           </li>
           <li>
@@ -108,15 +115,7 @@
       </div>
     </div>
 
-    <dialog ref="avatarDialog" class="avatar-dialog" aria-labelledby="avatar-dialog-title" @click.self="avatarDialog?.close()">
-      <div class="avatar-dialog-body">
-        <div class="avatar-dialog-head">
-          <h2 id="avatar-dialog-title">Tu avatar</h2>
-          <button type="button" class="close" aria-label="Cerrar" @click="avatarDialog?.close()">×</button>
-        </div>
-        <AvatarPicker who="staff" :avatar="staff?.avatar" :name="staff?.name" />
-      </div>
-    </dialog>
+    <StaffProfileDialog ref="profileDialog" />
   </nav>
 </template>
 
@@ -130,6 +129,8 @@ import {
   ClipboardList,
   Coffee,
   ExternalLink,
+  Eye,
+  EyeOff,
   History,
   IdCard,
   ImageIcon,
@@ -149,7 +150,7 @@ import {
 import type { Component } from "vue";
 import { useStaffAuth } from "~/composables/useAuth";
 import UserAvatar from "~/components/UserAvatar.vue";
-import AvatarPicker from "~/components/AvatarPicker.vue";
+import StaffProfileDialog from "~/components/StaffProfileDialog.vue";
 import {
   goToSection,
   STAFF_GROUPS,
@@ -193,14 +194,28 @@ const ENTRY_ICONS: Record<Entry["id"], Component> = {
   "ver-carta": ExternalLink,
 };
 
-const { staff, logout } = useStaffAuth();
+const { staff, logout, setViewAs } = useStaffAuth();
 // Quien aparece en la cabecera: en una cuenta compartida, la persona elegida.
 const person = computed(() => staff.value?.actingAs ?? staff.value);
 const section = useStaffSection();
 const visibleSections = useVisibleSections();
 const badges = useShownStaffBadges();
 
-const roleLabel = computed(() => (staff.value?.role === "gestion" ? "Gestión" : "Barra"));
+const roleLabel = computed(() =>
+  staff.value?.viewAs ? "Gestión, viendo como barra" : staff.value?.role === "gestion" ? "Gestión" : "Barra"
+);
+
+const switchingView = ref(false);
+async function toggleViewAs() {
+  if (switchingView.value) return;
+  switchingView.value = true;
+  try {
+    await setViewAs(staff.value?.viewAs ? null : "barra");
+    open.value = null;
+  } finally {
+    switchingView.value = false;
+  }
+}
 
 // Pedidos en cola: aviso normal. Insumos bajo minimo: aviso en rojo.
 function badgeFor(id: StaffSectionId) {
@@ -253,10 +268,10 @@ function toggle(id: string) {
   if (open.value === "mobile" && id !== "mobile" && id !== "account") return;
   open.value = open.value === id ? null : id;
 }
-const avatarDialog = ref<HTMLDialogElement | null>(null);
-function openAvatarDialog() {
+const profileDialog = ref<InstanceType<typeof StaffProfileDialog> | null>(null);
+function openProfile() {
   open.value = null;
-  avatarDialog.value?.showModal();
+  profileDialog.value?.open();
 }
 
 function select(entry: Entry) {
@@ -395,30 +410,6 @@ onBeforeUnmount(() => {
 .group-btn.single.current { color: var(--accent); border-bottom-color: var(--accent); }
 .who { padding: 8px 12px 6px; font-size: 13px; }
 .account .group-btn { gap: 8px; }
-
-.avatar-dialog {
-  width: min(440px, calc(100vw - 32px));
-  padding: 0;
-  border: 1px solid var(--field-border);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--text);
-}
-.avatar-dialog::backdrop { background: rgba(0, 0, 0, 0.35); }
-.avatar-dialog-body { padding: 18px 20px 20px; }
-.avatar-dialog-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-.avatar-dialog-head h2 { margin: 0; }
-.avatar-dialog .close {
-  display: block;
-  width: 40px;
-  height: 40px;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 26px;
-  line-height: 1;
-  cursor: pointer;
-}
 
 /* --- Movil: boton "seccion actual ☰" y panel con todos los grupos desplegados --- */
 .backdrop, .panel-head { display: none; }

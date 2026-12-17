@@ -124,9 +124,20 @@ const SESSION_QUERY = gql`
         name
         avatar
       }
+      viewAs
     }
   }
 `;
+
+/**
+ * La sesion del personal tal como la usa la web: en "ver como barra", role es el rol con el que se
+ * ve el panel (todo lo que mira staff.role se comporta como con ese rol) y viewAs lo recuerda.
+ */
+function toStaffSession(profile: any): StaffSession | null {
+  if (!profile) return null;
+  const { viewAs, ...rest } = profile;
+  return viewAs ? { ...rest, role: viewAs, viewAs } : { ...rest, viewAs: null };
+}
 
 /**
  * El token vive en una cookie y sobrevive a recargas, pero customer/staff son estado en memoria:
@@ -143,7 +154,7 @@ export async function restoreSession() {
   try {
     const { data } = await defaultClient.query({ query: SESSION_QUERY, fetchPolicy: "network-only" });
     customer.value = data?.me ?? null;
-    staff.value = data?.myStaffProfile ?? null;
+    staff.value = toStaffSession(data?.myStaffProfile);
   } catch {
     // token caducado o API no disponible: se queda sin sesion y se pedira login
   }
@@ -229,6 +240,14 @@ const SET_ACTING_STAFF = gql`
   }
 `;
 
+const SET_STAFF_VIEW_AS = gql`
+  mutation SetStaffViewAs($role: StaffRole) {
+    setStaffViewAs(role: $role) {
+      token
+    }
+  }
+`;
+
 export interface StaffPerson {
   id: string;
   name: string;
@@ -241,6 +260,8 @@ export interface StaffSession extends StaffPerson {
   shared?: boolean;
   /** Quien esta usando la cuenta compartida: lo que se hace queda a su nombre. */
   actingAs?: StaffPerson | null;
+  /** Gestion viendo el panel con otro rol (role ya es ese): para comprobar los permisos. */
+  viewAs?: string | null;
 }
 
 /** Sesion del personal del local (usuario/contraseña). Comparte el mismo
@@ -252,13 +273,14 @@ export function useStaffAuth() {
   const { mutate: staffLogin } = useMutation(STAFF_LOGIN);
   const { mutate: staffLoginById } = useMutation(STAFF_LOGIN_BY_ID);
   const { mutate: setActing } = useMutation(SET_ACTING_STAFF);
+  const { mutate: setViewAsMutation } = useMutation(SET_STAFF_VIEW_AS);
   const { mutate: requestReset } = useMutation(REQUEST_STAFF_PASSWORD_RESET);
   const { mutate: resetPassword } = useMutation(RESET_STAFF_PASSWORD);
 
   async function startSession(payload: { token: string; staff: any } | undefined) {
     if (!payload) throw new Error("Credenciales invalidas");
     await onLogin(payload.token);
-    staff.value = payload.staff;
+    staff.value = toStaffSession(payload.staff);
     return payload.staff;
   }
 
@@ -299,10 +321,23 @@ export function useStaffAuth() {
     if (staff.value) staff.value = { ...staff.value, actingAs: person };
   }
 
+  /**
+   * Gestion: ver el panel como otro rol ("barra") o volver al suyo (null). Lo aplica la API (token
+   * nuevo), asi se comprueba a la vez lo que oculta la web y lo que rechaza el servidor. Se vacia la
+   * cache de Apollo: con otro rol, algunas respuestas cambian (costes, cifras de caja...).
+   */
+  async function setViewAs(role: "barra" | null) {
+    const result = await setViewAsMutation({ role });
+    const token = result?.data?.setStaffViewAs.token;
+    if (!token) throw new Error("No se pudo cambiar la vista");
+    await onLogin(token);
+    if (staff.value) staff.value = { ...staff.value, role: role ?? "gestion", viewAs: role };
+  }
+
   async function logout() {
     await onLogout();
     staff.value = null;
   }
 
-  return { staff, login, loginById, logout, setActingStaff, requestPasswordReset, resetPasswordWithCode };
+  return { staff, login, loginById, logout, setActingStaff, setViewAs, requestPasswordReset, resetPasswordWithCode };
 }

@@ -37,6 +37,9 @@ export const usersTypeDefs = /* GraphQL */ `
     """Solo en myStaffProfile de una cuenta compartida: quien la esta usando (null si aun no se eligio).
     Lo que se hace queda a su nombre; los permisos son los de la cuenta."""
     actingAs: Staff
+    """Solo en myStaffProfile: el rol con el que gestion esta viendo el panel (setStaffViewAs), o null
+    si es el suyo. Mientras tanto, la API aplica ese rol de verdad."""
+    viewAs: StaffRole
     """Sueldo: solo para gestion con su propia sesion (null para el resto)."""
     pay: StaffPay
   }
@@ -208,6 +211,13 @@ export const usersTypeDefs = /* GraphQL */ `
     """Cuenta compartida: elige quien la esta usando. Devuelve un token nuevo con esa persona (sin
     pedir su contraseña: solo cambia a nombre de quien queda lo que se hace, no los permisos)."""
     setActingStaff(staffId: ID!): StaffAuthPayload!
+    """Gestion: ver el panel con otro rol (p. ej. barra) para comprobar sus permisos; null vuelve al
+    propio. Devuelve un token nuevo (conserva quien usa una cuenta compartida)."""
+    setStaffViewAs(role: StaffRole): StaffAuthPayload!
+    """Cualquier miembro del personal, con su propia sesion: cambia su nombre y su contraseña (esta,
+    con la actual). Nunca el rol, el estado de la cuenta ni el sueldo. Devuelve un token nuevo (al
+    cambiar la contraseña se cierran las sesiones de antes)."""
+    updateMyStaffProfile(name: String, currentPassword: String, newPassword: String): StaffAuthPayload!
     """Alta de personal (requiere rol gestion)."""
     createStaffUser(name: String!, email: String!, password: String!, role: StaffRole!, shared: Boolean): Staff!
     """Edicion de personal: nombre, rol, contraseña, si la cuenta esta activa y si es compartida (requiere rol gestion)."""

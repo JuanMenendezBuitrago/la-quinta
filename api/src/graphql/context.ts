@@ -12,8 +12,10 @@ export interface GraphQLContext {
   /**
    * id: a quien se atribuye lo que se hace (en una cuenta compartida, la persona elegida).
    * accountId: la cuenta con la que se inicio sesion, que es la que da los permisos (role).
+   * viewAs: gestion viendo el panel con otro rol para comprobar los permisos; role ya es ese rol
+   * (la API aplica sus limites de verdad), y la cuenta sigue siendo de gestion.
    */
-  staff: { id: string; accountId: string; role: StaffRole } | null;
+  staff: { id: string; accountId: string; role: StaffRole; viewAs?: StaffRole } | null;
   /** IP del cliente para los limites por conexion (null si no se sabe, y en websocket). */
   clientIp: string | null;
   /** Solo en websocket: el token, para volver a comprobar la sesion mientras dura la suscripcion. */
@@ -101,6 +103,11 @@ export async function authFromToken(token: string | null): Promise<Pick<GraphQLC
       // Cuenta compartida con alguien elegido: si ya no vale (desactivado, borrado, la cuenta dejo
       // de ser compartida...), se ignora y la web vuelve a preguntar quien es.
       if (payload.actor && account.shared && (await isActingCandidate(payload.actor))) staff.id = payload.actor;
+      // "Ver como barra": solo desde una cuenta de gestion (si deja de serlo, se ignora).
+      if (account.role === "gestion" && payload.viewAs && payload.viewAs !== account.role) {
+        staff.role = payload.viewAs;
+        staff.viewAs = payload.viewAs;
+      }
     }
   }
 

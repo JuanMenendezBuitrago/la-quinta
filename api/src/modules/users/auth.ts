@@ -35,6 +35,9 @@ export interface AuthTokenPayload {
   // Cuenta compartida: quien la esta usando. Las acciones quedan a su nombre; los permisos son los
   // de la cuenta (sub). Lo valida el contexto GraphQL en cada peticion.
   actor?: string;
+  // Gestion viendo el panel con otro rol (p. ej. "barra") para comprobar los permisos: el contexto
+  // aplica ese rol en cada peticion mientras la cuenta siga siendo de gestion.
+  viewAs?: StaffRole;
   /** Lo pone jsonwebtoken al firmar (segundos). */
   iat?: number;
 }
@@ -306,9 +309,18 @@ async function issueStaffToken(staff: StaffUserDoc | null, password: string, cli
   return { token: signStaffToken(staff), staff };
 }
 
-/** Token del personal; con actorId, el de una cuenta compartida con la persona que la usa. */
-export function signStaffToken(account: Pick<StaffUserDoc, "_id" | "role">, actorId?: string) {
-  return signToken({ sub: account._id.toString(), kind: "staff", role: account.role, ...(actorId ? { actor: actorId } : {}) });
+/**
+ * Token del personal; con actorId, el de una cuenta compartida con la persona que la usa; con
+ * viewAs, el de gestion viendo el panel con ese rol.
+ */
+export function signStaffToken(account: Pick<StaffUserDoc, "_id" | "role">, actorId?: string, viewAs?: StaffRole) {
+  return signToken({
+    sub: account._id.toString(),
+    kind: "staff",
+    role: account.role,
+    ...(actorId ? { actor: actorId } : {}),
+    ...(viewAs ? { viewAs } : {}),
+  });
 }
 
 export async function loginStaff(email: string, password: string, clientIp: string | null = null) {
