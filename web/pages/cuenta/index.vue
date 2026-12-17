@@ -69,8 +69,8 @@
         </h1>
       </header>
 
-      <!-- Pantallas anchas apaisadas: sellos, favoritos, pedidos y opinion a la izquierda; codigo,
-           avatar y datos a la derecha. En movil, la tarjeta de sellos la primera y luego el resto
+      <!-- Pantallas anchas apaisadas: sellos, mis fotos, favoritos, pedidos y opinion a la izquierda;
+           codigo, avatar y datos a la derecha. En movil, la tarjeta de sellos y mis fotos las primeras y luego el resto
            (style="order"). -->
       <div class="wide-layout wide-layout--ordered account-layout">
         <div class="wide-main">
@@ -88,6 +88,31 @@
                 ¡Tienes {{ rewardLabel }} gratis! Pídelo en el local y, al pedir, pulsa «Canjear en el local» y dile el código a quien te atiende. Hasta que lo canjees, tu tarjeta está llena y no suma más sellos.
               </p>
               <RedeemCodePanel v-if="loyalty.rewardAvailable" />
+            </div>
+          </section>
+
+          <!-- Fotos enviadas: su estado y, si se quiere, retirarlas. Sin ninguna, un muro de mentira
+               que explica como enviarlas (como en «Mis fotos de productos» del personal). Justo debajo de la
+               tarjeta de sellos, tambien en el movil (mismo order, detras en el HTML). -->
+          <section style="order: 0" class="photos-section">
+            <p class="eyebrow">Mis fotos</p>
+            <p v-if="photoNotice" class="muted photo-notice" role="status">{{ photoNotice }}</p>
+            <PhotoWallSkeleton v-if="!myPhotos.length" :loading="photosLoading" title="Aquí aparecerán tus fotos">
+              Cuando recibas un pedido, pulsa «Envíanos una foto de tu pedido». Si la publicamos en la carta, te sumamos un sello.
+            </PhotoWallSkeleton>
+            <div v-else class="my-photos">
+              <figure v-for="p in myPhotos" :key="p.id" class="my-photo">
+                <img v-if="p.url" :src="resolveImageUrl(p.url) ?? ''" :alt="`Tu foto de ${p.menuItemName}`" />
+                <div v-else class="my-photo-gone" aria-hidden="true"><Camera :size="20" :stroke-width="1.6" /></div>
+                <figcaption>
+                  <strong>{{ p.menuItemName }}</strong>
+                  <span class="photo-status" :data-status="p.status">{{ PHOTO_STATUS_LABELS[p.status] }}</span>
+                  <span v-if="p.rejectReason" class="muted">{{ p.rejectReason }}</span>
+                  <button type="button" class="link-button" :disabled="withdrawingId === p.id" @click="withdrawPhoto(p.id)">
+                    {{ p.status === "RECHAZADA" ? "Quitar" : "Retirar" }}
+                  </button>
+                </figcaption>
+              </figure>
             </div>
           </section>
 
@@ -163,30 +188,6 @@
                   Envíanos una foto de tu pedido
                 </button>
               </div>
-            </div>
-          </section>
-
-          <!-- Fotos enviadas: su estado y, si se quiere, retirarlas. Sin ninguna, un muro de mentira
-               que explica como enviarlas (como en «Mis fotos de productos» del personal). -->
-          <section style="order: 5" class="photos-section">
-            <p class="eyebrow">Mis fotos</p>
-            <p v-if="photoNotice" class="muted photo-notice" role="status">{{ photoNotice }}</p>
-            <PhotoWallSkeleton v-if="!myPhotos.length" :loading="photosLoading" title="Aquí aparecerán tus fotos">
-              Cuando recibas un pedido, pulsa «Envíanos una foto de tu pedido». Si la publicamos en la carta, te sumamos un sello.
-            </PhotoWallSkeleton>
-            <div v-else class="my-photos">
-              <figure v-for="p in myPhotos" :key="p.id" class="my-photo">
-                <img v-if="p.url" :src="resolveImageUrl(p.url) ?? ''" :alt="`Tu foto de ${p.menuItemName}`" />
-                <div v-else class="my-photo-gone" aria-hidden="true"><Camera :size="20" :stroke-width="1.6" /></div>
-                <figcaption>
-                  <strong>{{ p.menuItemName }}</strong>
-                  <span class="photo-status" :data-status="p.status">{{ PHOTO_STATUS_LABELS[p.status] }}</span>
-                  <span v-if="p.rejectReason" class="muted">{{ p.rejectReason }}</span>
-                  <button type="button" class="link-button" :disabled="withdrawingId === p.id" @click="withdrawPhoto(p.id)">
-                    {{ p.status === "RECHAZADA" ? "Quitar" : "Retirar" }}
-                  </button>
-                </figcaption>
-              </figure>
             </div>
           </section>
 
@@ -570,7 +571,7 @@ function statusLabel(status: string) {
 .customer-code { font-family: var(--font-serif); font-size: 20px; color: var(--text); letter-spacing: 0.02em; }
 
 .hello { display: flex; align-items: center; gap: 14px; }
-.code-section, .avatar-section, .favorites-section, .orders-section, .review-section { margin-top: 32px; }
+.code-section, .avatar-section, .favorites-section, .orders-section, .photos-section, .review-section { margin-top: 32px; }
 .account-layout { row-gap: 0; }
 .account-layout .wide-main, .account-layout .wide-aside { gap: 0; }
 .eyebrow-spacer { display: none; }
