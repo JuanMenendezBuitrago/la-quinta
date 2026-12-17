@@ -311,15 +311,21 @@
       </ul>
     </div>
     <CashTrendChart />
+    <CashTicketChart />
     <h2 class="history-title">Cierres anteriores</h2>
     <EmptyState v-if="!closings.length" :icon="Archive" title="Todavía no hay ningún cierre">Aparecerán aquí cada vez que se cierre la caja.</EmptyState>
-    <article v-for="c in closings" :key="c.id" class="card closing">
-      <header class="closing-head">
-        <strong>{{ formatDateTime(c.periodEnd) }}</strong>
+    <!-- Plegados: fecha, total y si cuadro; el detalle al abrirlo -->
+    <details v-for="c in closings" :key="c.id" class="card closing">
+      <summary class="closing-head">
+        <ChevronRight class="closing-chevron" :size="18" :stroke-width="2" aria-hidden="true" />
+        <span class="closing-when">
+          <strong>{{ formatDateTime(c.periodEnd) }}</strong>
+          <span class="muted tabular-nums">{{ formatPrice(c.totalCents) }} · {{ c.ordersCount }} {{ c.ordersCount === 1 ? "pedido" : "pedidos" }}</span>
+        </span>
         <span class="difference-badge" :class="differenceClass(c.differenceCents)">
           {{ differenceLabel(c.differenceCents) }}{{ c.differenceCents ? ` ${formatPrice(Math.abs(c.differenceCents))}` : "" }}
         </span>
-      </header>
+      </summary>
       <p class="muted">
         Desde {{ formatDateTime(c.periodStart) }} · {{ c.staffName }} · {{ c.ordersCount }}
         {{ c.ordersCount === 1 ? "pedido" : "pedidos" }}
@@ -391,7 +397,7 @@
           <ExpenseItemsBlock :expense="e" :format="formatPrice" @saved="onItemsSaved" />
         </li>
       </ul>
-    </article>
+    </details>
     </div>
 
     <ImageLightbox :url="lightboxUrl" @close="closeLightbox" />
@@ -411,6 +417,7 @@ import { BANK_DEPOSIT, EXPENSE_CATEGORY_LABELS, EXPENSE_FIELDS, EXPENSE_METHOD_L
 import ExpenseForm from "~/components/ExpenseForm.vue";
 import ExpenseItemsBlock from "~/components/ExpenseItemsBlock.vue";
 import CashTrendChart from "~/components/CashTrendChart.vue";
+import CashTicketChart from "~/components/CashTicketChart.vue";
 import ImageLightbox from "~/components/ImageLightbox.vue";
 import BalanceTable, { type MethodBalance } from "~/components/CashBalanceTable.vue";
 import CashPreviousDays, { PREVIOUS_DAYS_FIELDS, type PendingPreviousDays } from "~/components/CashPreviousDays.vue";
@@ -917,7 +924,14 @@ async function closeRegister() {
 
 .history-title { font-size: 17px; margin: 12px 0 0; }
 .closing p { margin: 4px 0 0; }
-.closing-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.closing-head { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
+.closing-head::-webkit-details-marker { display: none; }
+.closing-chevron { flex: none; color: var(--text-muted); transition: transform 0.15s; }
+.closing[open] .closing-chevron { transform: rotate(90deg); }
+.closing-when { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.closing-when .muted { font-size: 13px; }
+.closing[open] > .closing-head { margin-bottom: 6px; }
+.closing-head .difference-badge { flex: none; }
 .closing-figures { font-size: 14px; }
 /* Ingresos y gastos del cierre: etiqueta, metodos con icono y total debajo */
 .closing-money { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 20px; margin-top: 10px; }
