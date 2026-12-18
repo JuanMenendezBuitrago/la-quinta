@@ -81,7 +81,7 @@
 
 /* Hueco de la barra de scroll siempre reservado: si no, al pasar de una pagina (o una ficha) corta
    a una larga aparece la barra y todo el contenido cambia de ancho y se desplaza. */
-html { scrollbar-gutter: stable; }
+html { scrollbar-gutter: stable; touch-action: manipulation; /* sin zoom por doble toque (iOS ignora user-scalable=no) */ }
 
 body {
   margin: 0;

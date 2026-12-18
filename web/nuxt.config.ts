@@ -72,6 +72,8 @@ export default defineNuxtConfig({
   app: {
     head: {
       title: "La Quinta",
+      // Sin zoom: evita que se amplíe la página por accidente (pellizco o doble toque) en la tablet y el móvil
+      viewport: "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no",
       meta: [{ name: "description", content: "Café de especialidad — carta, pedidos y fidelización" }],
       link: [
         { rel: "icon", type: "image/png", href: "/favicon.png" },
