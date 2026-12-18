@@ -592,6 +592,7 @@ function openProduct(item: any) {
   left: 0;
   right: 0;
   bottom: 0;
+  transform: translateY(var(--viewport-bottom-gap, 0px)); /* plugins/viewport-bottom.client.ts */
   z-index: 40;
   display: flex;
   align-items: center;

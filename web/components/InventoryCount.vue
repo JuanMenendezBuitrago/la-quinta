@@ -193,6 +193,7 @@ async function save() {
   right: 0;
   /* Encima de la barra inferior del personal */
   bottom: var(--quickbar-height, 0px);
+  transform: translateY(var(--viewport-bottom-gap, 0px)); /* plugins/viewport-bottom.client.ts */
   display: flex;
   align-items: center;
   justify-content: space-between;

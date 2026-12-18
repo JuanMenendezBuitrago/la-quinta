@@ -107,6 +107,7 @@ body:has(.quickbar) { --quickbar-height: calc(64px + env(safe-area-inset-bottom)
   left: 0;
   right: 0;
   bottom: 0;
+  transform: translateY(var(--viewport-bottom-gap, 0px)); /* plugins/viewport-bottom.client.ts */
   z-index: 80; /* por debajo de la cabecera (85), que contiene el panel lateral del menu */
   display: grid;
   /* En tablet y escritorio las 5 acciones no se estiran a todo el ancho: quedan centradas */

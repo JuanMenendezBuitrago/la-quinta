@@ -430,6 +430,7 @@ async function submitOrder() {
   left: 0;
   right: 0;
   bottom: 0;
+  transform: translateY(var(--viewport-bottom-gap, 0px)); /* plugins/viewport-bottom.client.ts */
   z-index: 40;
   background: var(--surface-alt);
   border-top: 1px solid var(--border-strong);
