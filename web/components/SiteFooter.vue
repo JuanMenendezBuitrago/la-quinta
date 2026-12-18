@@ -28,6 +28,14 @@
             <li v-if="settings.email"><a :href="`mailto:${settings.email}`" class="link">{{ settings.email }}</a></li>
           </ul>
         </section>
+
+        <section>
+          <h4>Tarjeta de sellos</h4>
+          <ul class="plain">
+            <li><NuxtLink to="/ganar" class="link">Cómo ganar sellos</NuxtLink></li>
+            <li><NuxtLink to="/canjear" class="link">Cómo canjear tus sellos</NuxtLink></li>
+          </ul>
+        </section>
       </div>
 
       <div v-if="socials.length" class="socials" aria-label="Redes sociales">
@@ -38,7 +46,6 @@
 
       <p class="legal">
         © {{ year }} La Quinta · Café de Especialidad · Todos los derechos reservados ·
-        <NuxtLink to="/canjear" class="staff-link">Cómo canjear tus sellos</NuxtLink> ·
         <NuxtLink to="/privacidad" class="staff-link">Política de privacidad</NuxtLink> ·
         <NuxtLink to="/staff" class="staff-link">Acceso personal</NuxtLink>
       </p>
