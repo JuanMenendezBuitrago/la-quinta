@@ -72,6 +72,7 @@
                 <span class="offer-tag">{{ item.offerName }}</span>
               </span>
               <span v-else class="item-price price" :title="abbreviated ? formatPrice(item.priceCents) : undefined">{{ item.sizes ? "desde " : "" }}{{ menuPrice(item.priceCents) }}</span>
+              <span v-if="givesStamp(item)" class="stamp-mark" :title="stampTitle" role="img" :aria-label="stampTitle" />
               <span v-if="item.featured" class="featured-tag" title="Recomendado"><Star :size="10" :stroke-width="2.4" aria-hidden="true" /><span class="featured-text">Recomendado</span></span>
             </div>
           </div>
@@ -123,7 +124,13 @@ import { useStoreTime } from "~/composables/useStoreTime";
 import { useAuth } from "~/composables/useAuth";
 import { useFavorites } from "~/composables/useFavorites";
 import { useCart } from "~/composables/useCart";
-import { useCustomerOrdering, useMenuPhotosEnabled, useMenuPriceFormat } from "~/composables/useSiteSettings";
+import {
+  SITE_SETTINGS_QUERY,
+  type SiteSettings,
+  useCustomerOrdering,
+  useMenuPhotosEnabled,
+  useMenuPriceFormat,
+} from "~/composables/useSiteSettings";
 import {
   MENU_QUERY,
   defaultCartOptions,
@@ -151,6 +158,22 @@ const showPhotos = useMenuPhotosEnabled();
 // Precios de la carta: normales o abreviados ("5,5k"), segun Configuracion > Carta.
 const { menuPrice, abbreviated } = useMenuPriceFormat();
 const { customer } = useAuth();
+
+// Productos que dan sello al pedirlos: solo en el modo «por producto» de Configuración (en los
+// otros modos el sello va por pedido o por importe, no por producto). Sin categorías elegidas
+// suman todos. Misma regla que stampsForOrder en api/src/modules/loyalty/listeners.ts.
+const { result: settingsResult } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
+const stampItemIds = computed(() => {
+  const s = settingsResult.value?.siteSettings;
+  if (s?.stampsMode !== "PRODUCTO") return new Set<string>();
+  const categories = s.stampsCategoryIds ? new Set(s.stampsCategoryIds) : null;
+  return new Set(menu.value.filter((c) => !categories || categories.has(c.id)).flatMap((c) => c.items.map((i) => i.id)));
+});
+const givesStamp = (item: MenuEntry) => stampItemIds.value.has(item.id);
+const stampTitle = computed(() => {
+  const n = settingsResult.value?.siteSettings.stampsPerItem ?? 1;
+  return n === 1 ? "Suma 1 sello a tu tarjeta" : `Suma ${n} sellos a tu tarjeta`;
+});
 const { isFavorite, toggleFavorite } = useFavorites();
 
 // Con favoritos, una categoria "Favoritos" al principio (con su pildora) que los reune. Los
@@ -477,13 +500,13 @@ function openProduct(item: any) {
   margin: 0;
   font-size: 12px;
   line-height: 1.25;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  /* Nombre completo, sin recortar: ocupa las líneas que haga falta y una palabra
+     demasiado larga para el tile se parte (con guion en español) en vez de salirse */
+  overflow-wrap: anywhere;
+  hyphens: auto;
   /* Blanco sobre la foto (lo pone .item-info); sin foto, el color de texto normal */
   color: inherit;
   font-weight: 800;
-  overflow: hidden;
 }
 .item-desc {
   margin: 4px 0 6px;
@@ -499,9 +522,19 @@ function openProduct(item: any) {
 .item-price.on-offer { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; white-space: normal; }
 .item-price .was { font-weight: 400; opacity: 0.65; }
 /* Precio y, si el producto esta destacado, la pastilla a su derecha */
-.price-row { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.price-row { display: flex; align-items: center; gap: 4px; }
+.item:not(:has(.item-image)) .price-row { justify-content: center; }
 /* Destacado (ingenieria de carta): pastilla en la esquina inferior derecha del tile,
    en la misma fila que el precio y en el color de la marca */
+/* Da sello al pedirlo: el mismo querubin de la tarjeta de sellos (--stamp-img, ver main.css),
+   pequeño junto al precio para no añadir altura al tile */
+.stamp-mark {
+  flex-shrink: 0;
+  width: 11px;
+  height: 15px;
+  background: var(--stamp-img) center / contain no-repeat;
+}
+.price-row .featured-tag { margin-left: auto; }
 .featured-tag {
   flex-shrink: 0;
   display: inline-flex;
