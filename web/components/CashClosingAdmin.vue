@@ -487,7 +487,7 @@ const CASH_QUERY = gql`
     pendingExpenses { ${EXPENSE_FIELDS} }
     expensesToItemize { ${EXPENSE_FIELDS} }
     cashClosings(limit: 120) {
-      id ${SUMMARY_FIELDS} staffName openingFloatCents countedCashCents expectedCashInDrawerCents differenceCents note
+      id ${SUMMARY_FIELDS} ${DAY_FIELDS} staffName openingFloatCents countedCashCents expectedCashInDrawerCents differenceCents note
     }
   }
 `;

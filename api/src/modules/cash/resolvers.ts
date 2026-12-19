@@ -315,6 +315,12 @@ export const cashResolvers = {
     id: (doc: CashClosingDoc) => doc._id.toString(),
     periodStart: (doc: CashClosingDoc) => doc.periodStart.toISOString(),
     periodEnd: (doc: CashClosingDoc) => doc.periodEnd.toISOString(),
+    // Solo se recalcula si abarca mas de un dia (el fin es exclusivo: un cierre a las 0:00 es del dia anterior).
+    days: async (doc: CashClosingDoc) => {
+      const lastInstant = new Date(Math.max(doc.periodStart.getTime(), doc.periodEnd.getTime() - 1));
+      if (storeDateKey(doc.periodStart) === storeDateKey(lastInstant)) return [];
+      return (await summarize(doc.periodStart, doc.periodEnd, { closingId: doc._id })).days;
+    },
     createdAt: (doc: CashClosingDoc) => doc.createdAt.toISOString(),
     expectedCashInDrawerCents: (doc: CashClosingDoc) =>
       doc.openingFloatCents + doc.cashCents - (doc.expensesCashCents ?? 0) - (doc.bankDepositsCents ?? 0),

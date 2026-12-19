@@ -75,6 +75,10 @@ export const cashTypeDefs = /* GraphQL */ `
     id: ID!
     periodStart: String!
     periodEnd: String!
+    """Si el cierre abarca mas de un dia (se cerraron juntos dias que quedaron sin cerrar), lo cobrado
+    en cada uno (recalculado ahora, como cashClosingDays), el mas reciente primero; vacio si es de un
+    solo dia. Para repartirlo en el calendario."""
+    days: [CashSummaryDay!]!
     staffName: String!
     ordersCount: Int!
     totalCents: Int!

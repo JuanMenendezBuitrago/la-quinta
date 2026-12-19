@@ -1,7 +1,9 @@
 <template>
   <!-- Cierres de caja de un mes en calendario (lunes a domingo). Cada cierre sale en el ultimo dia
        que cubre (un cierre a las 0:00 cuenta para el dia anterior) y los dias que abarca quedan
-       sombreados. Tocar un cierre lo selecciona: su detalle se ve debajo. -->
+       sombreados. Un cierre de varios dias (dias que quedaron sin cerrar y se cerraron juntos) se
+       reparte: cada dia con lo suyo, y el arqueo (cuadra, falta, sobra) en el ultimo con ventas; los
+       demas dicen con que cierre van (ver partsOf). Tocar un cierre lo selecciona: su detalle se ve debajo. -->
   <section class="card calendar" aria-labelledby="calendar-title">
     <header class="cal-head">
       <button type="button" class="cal-arrow" :disabled="!canPrev" aria-label="Mes anterior" @click="shiftMonth(-1)">
@@ -32,17 +34,17 @@
       >
         <span class="day-number">{{ cell.day }}</span>
         <button
-          v-for="c in byDay.get(cell.key) ?? []"
-          :key="c.id"
+          v-for="e in byDay.get(cell.key) ?? []"
+          :key="e.closing.id"
           type="button"
           class="chip"
-          :class="[differenceClass(c.differenceCents), { selected: c.id === selectedId }]"
-          :aria-pressed="c.id === selectedId"
-          :aria-label="`Cierre del ${formatDay(cell.key)}: ${formatPrice(c.totalCents)}, ${differenceText(c)}`"
-          @click="emit('select', c.id === selectedId ? '' : c.id)"
+          :class="[differenceClass(e.closing.differenceCents), { selected: e.closing.id === selectedId, partial: !e.isLast }]"
+          :aria-pressed="e.closing.id === selectedId"
+          :aria-label="chipLabel(e, cell.key)"
+          @click="emit('select', e.closing.id === selectedId ? '' : e.closing.id)"
         >
-          <strong class="tabular-nums">{{ compact(c.totalCents) }}</strong>
-          <span class="chip-status">{{ differenceText(c) }}</span>
+          <strong class="tabular-nums">{{ compact(e.amountCents) }}</strong>
+          <span class="chip-status">{{ e.isLast ? differenceText(e.closing) : `Con el cierre del ${dayNumber(e.lastDay)}` }}</span>
         </button>
       </div>
     </div>
@@ -59,6 +61,16 @@ interface ClosingLite {
   periodEnd: string;
   totalCents: number;
   differenceCents: number;
+  /** Lo de cada dia si el cierre abarca varios (vacio si es de uno). */
+  days?: { date: string; totalCents: number }[];
+}
+/** Lo que sale en un dia del calendario: un cierre entero o, si abarca varios dias, su parte de ese dia. */
+interface DayEntry {
+  closing: ClosingLite;
+  amountCents: number;
+  isLast: boolean;
+  firstDay: string;
+  lastDay: string;
 }
 
 const props = defineProps<{ closings: ClosingLite[]; selectedId: string }>();
@@ -85,12 +97,31 @@ function daysOf(c: ClosingLite) {
   return { first, last };
 }
 
+/**
+ * Como se reparte un cierre en el calendario. De un dia: entero en su ultimo dia. De varios: cada
+ * dia con lo que se cobro en el, y el arqueo en el ultimo dia en que se cobro algo (un cierre de
+ * dias sin cerrar hecho a la mañana siguiente no acaba en un dia vacio). Si solo se cobro en un
+ * dia, sale entero en ese dia.
+ */
+function partsOf(c: ClosingLite) {
+  const { first, last } = daysOf(c);
+  const sold = first !== last ? (c.days ?? []).filter((d) => d.totalCents > 0).sort((a, b) => (a.date < b.date ? -1 : 1)) : [];
+  if (sold.length <= 1) {
+    const day = sold[0]?.date ?? last;
+    return { first: day, last: day, parts: [{ date: day, cents: c.totalCents }] };
+  }
+  return { first, last: sold[sold.length - 1].date, parts: sold.map((d) => ({ date: d.date, cents: d.totalCents })) };
+}
+
 const byDay = computed(() => {
-  const map = new Map<string, ClosingLite[]>();
+  const map = new Map<string, DayEntry[]>();
   // Del mas antiguo al mas reciente, para que dos cierres del mismo dia salgan en orden
   for (const c of [...props.closings].reverse()) {
-    const { last } = daysOf(c);
-    map.set(last, [...(map.get(last) ?? []), c]);
+    const { first, last, parts } = partsOf(c);
+    for (const p of parts) {
+      const entry = { closing: c, amountCents: p.cents, isLast: p.date === last, firstDay: first, lastDay: last };
+      map.set(p.date, [...(map.get(p.date) ?? []), entry]);
+    }
   }
   return map;
 });
@@ -107,7 +138,7 @@ const covered = computed(() => {
 const month = ref(today.slice(0, 7)); // "YYYY-MM"
 const oldestMonth = computed(() => {
   const oldest = props.closings[props.closings.length - 1];
-  return oldest ? daysOf(oldest).last.slice(0, 7) : month.value;
+  return oldest ? partsOf(oldest).last.slice(0, 7) : month.value;
 });
 const canPrev = computed(() => month.value > oldestMonth.value);
 const canNext = computed(() => month.value < today.slice(0, 7));
@@ -121,7 +152,7 @@ watch(
   () => props.selectedId,
   (id) => {
     const c = props.closings.find((x) => x.id === id);
-    if (c) month.value = daysOf(c).last.slice(0, 7);
+    if (c) month.value = partsOf(c).last.slice(0, 7);
   },
 );
 
@@ -144,7 +175,7 @@ const cells = computed(() => {
   return out;
 });
 
-const monthClosings = computed(() => props.closings.filter((c) => daysOf(c).last.startsWith(month.value)));
+const monthClosings = computed(() => props.closings.filter((c) => partsOf(c).last.startsWith(month.value)));
 const monthTotal = computed(() => monthClosings.value.reduce((n, c) => n + c.totalCents, 0));
 const monthShort = computed(() => monthClosings.value.filter((c) => c.differenceCents < 0).length);
 
@@ -163,6 +194,15 @@ function compact(value: number) {
   if (value >= 1_000_000) return `$ ${(value / 1_000_000).toLocaleString("es-CO", { maximumFractionDigits: 2 })} M`;
   if (value >= 1_000) return `$ ${(value / 1_000).toLocaleString("es-CO", { maximumFractionDigits: 1 })} mil`;
   return `$ ${value}`;
+}
+function dayNumber(key: string) {
+  return Number(key.slice(8));
+}
+function chipLabel(e: DayEntry, key: string) {
+  if (e.firstDay === e.lastDay) return `Cierre del ${formatDay(key)}: ${formatPrice(e.amountCents)}, ${differenceText(e.closing)}`;
+  const range = `cierre del ${formatDay(e.firstDay)} al ${formatDay(e.lastDay)} (${formatPrice(e.closing.totalCents)} en total)`;
+  if (!e.isLast) return `${formatDay(key)}: ${formatPrice(e.amountCents)}, va con el ${range}`;
+  return `${formatDay(key)}: ${formatPrice(e.amountCents)}, ${range}, ${differenceText(e.closing)}`;
 }
 function formatDay(key: string) {
   return new Date(`${key}T12:00:00Z`).toLocaleDateString("es-CO", { day: "numeric", month: "long", timeZone: "UTC" });
@@ -233,6 +273,9 @@ function formatDay(key: string) {
 .chip strong { font-size: 13px; }
 .chip-status { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .chip.short { border-left-color: var(--danger); }
+/* Parte de un cierre de varios dias que no lleva el arqueo: borde discontinuo */
+.chip.partial { border-left-style: dashed; }
+.chip.partial .chip-status { color: var(--text-muted); }
 .chip.short .chip-status { color: var(--danger); }
 .chip.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 </style>
