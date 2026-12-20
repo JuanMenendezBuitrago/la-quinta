@@ -21,7 +21,7 @@ export const VIDEO_MAX_FILE_SIZE = 200 * 1024 * 1024;
 export const VIDEO_MIME_TYPES = ["video/mp4", "video/quicktime", "video/webm", "video/3gpp", "video/x-matroska"];
 const FFMPEG_TIMEOUT_MS = 10 * 60_000;
 
-function run(cmd: string, args: string[], timeout = FFMPEG_TIMEOUT_MS) {
+export function run(cmd: string, args: string[], timeout = FFMPEG_TIMEOUT_MS) {
   return new Promise<string>((resolve, reject) => {
     execFile(cmd, args, { timeout, maxBuffer: 10 * 1024 * 1024 }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
   });

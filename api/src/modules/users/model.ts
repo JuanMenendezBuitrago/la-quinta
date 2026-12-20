@@ -96,6 +96,9 @@ export interface StaffUserDoc {
   // Cuenta compartida (p. ej. "Gestion La Quinta"): al entrar se elige quien la esta usando, y lo
   // que se hace queda a nombre de esa persona (ver "actor" en el token, users/auth.ts).
   shared: boolean;
+  // Permiso extra «Redes sociales» (lo da gestion, en cualquier rol): publicar en las redes del local.
+  // Gestion lo tiene siempre; este campo es para el resto (ver hasSocialMedia en graphql/context.ts).
+  socialMedia?: boolean;
   // Los tokens firmados antes de esta fecha ya no valen: se pone al cambiar la contraseña, para
   // cerrar las sesiones abiertas (p. ej. si alguien la sabia y por eso se cambia).
   sessionsValidFrom?: Date;
@@ -125,6 +128,7 @@ const staffUserSchema = new Schema<StaffUserDoc>({
   // { active: { $ne: false } } para contarlas como activas.
   active: { type: Boolean, default: true },
   shared: { type: Boolean, default: false },
+  socialMedia: { type: Boolean, default: false },
   sessionsValidFrom: { type: Date },
   hourlyRateCents: { type: Number, min: 0 },
   overtimeRateCents: { type: Number, min: 0 },

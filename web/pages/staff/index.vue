@@ -455,6 +455,10 @@
         <NewsletterAdmin />
       </section>
 
+      <section v-else-if="activeTab === 'redes'">
+        <SocialMediaPanel />
+      </section>
+
       <!-- Personal (solo gestion) -->
       <section v-else-if="activeTab === 'personal'">
         <StaffAdmin />
@@ -586,6 +590,7 @@ import SuppliersAdmin from "~/components/SuppliersAdmin.vue";
 import PricingAdmin from "~/components/PricingAdmin.vue";
 import RecipeBook from "~/components/RecipeBook.vue";
 import NewsletterAdmin from "~/components/NewsletterAdmin.vue";
+import SocialMediaPanel from "~/components/SocialMediaPanel.vue";
 import SiteSettingsAdmin from "~/components/SiteSettingsAdmin.vue";
 import CustomersAdmin from "~/components/CustomersAdmin.vue";
 import StaffOrderTaker from "~/components/StaffOrderTaker.vue";

@@ -15,7 +15,7 @@ export interface GraphQLContext {
    * viewAs: gestion viendo el panel con otro rol para comprobar los permisos; role ya es ese rol
    * (la API aplica sus limites de verdad), y la cuenta sigue siendo de gestion.
    */
-  staff: { id: string; accountId: string; role: StaffRole; viewAs?: StaffRole } | null;
+  staff: { id: string; accountId: string; role: StaffRole; viewAs?: StaffRole; socialMedia: boolean } | null;
   /** IP del cliente para los limites por conexion (null si no se sabe, y en websocket). */
   clientIp: string | null;
   /** Solo en websocket: el token, para volver a comprobar la sesion mientras dura la suscripcion. */
@@ -95,11 +95,11 @@ export async function authFromToken(token: string | null): Promise<Pick<GraphQLC
   let staff: GraphQLContext["staff"] = null;
   if (payload?.kind === "staff" && Types.ObjectId.isValid(payload.sub)) {
     const account = await StaffUser.findOne({ _id: payload.sub, active: { $ne: false } })
-      .select("shared role sessionsValidFrom")
+      .select("shared role socialMedia sessionsValidFrom")
       .lean();
     const issuedAt = (payload.iat ?? 0) * 1000;
     if (account && !(account.sessionsValidFrom && issuedAt < account.sessionsValidFrom.getTime())) {
-      staff = { id: payload.sub, accountId: payload.sub, role: account.role };
+      staff = { id: payload.sub, accountId: payload.sub, role: account.role, socialMedia: !!account.socialMedia };
       // Cuenta compartida con alguien elegido: si ya no vale (desactivado, borrado, la cuenta dejo
       // de ser compartida...), se ignora y la web vuelve a preguntar quien es.
       if (payload.actor && account.shared && (await isActingCandidate(payload.actor))) staff.id = payload.actor;
@@ -141,6 +141,23 @@ export function requireStaff(ctx: GraphQLContext, roles?: StaffRole[]) {
     throw new GraphQLError("No tienes permiso para esta accion", { extensions: { code: "FORBIDDEN" } });
   }
   return ctx.staff;
+}
+
+/**
+ * Permiso «Redes sociales»: gestion siempre (con su rol efectivo: viendo como barra cuenta el de la
+ * cuenta) y el resto si gestion se lo ha dado. En una cuenta compartida, el de la cuenta.
+ */
+export function hasSocialMedia(staff: NonNullable<GraphQLContext["staff"]>) {
+  return staff.role === "gestion" || staff.socialMedia;
+}
+
+/** Para publicar en las redes sociales del local (ver hasSocialMedia). */
+export function requireSocialMedia(ctx: GraphQLContext) {
+  const staff = requireStaff(ctx);
+  if (!hasSocialMedia(staff)) {
+    throw new GraphQLError("No tienes permiso para publicar en las redes sociales", { extensions: { code: "FORBIDDEN" } });
+  }
+  return staff;
 }
 
 /**

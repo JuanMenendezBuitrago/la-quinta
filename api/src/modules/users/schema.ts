@@ -34,6 +34,8 @@ export const usersTypeDefs = /* GraphQL */ `
     deletable: Boolean!
     """Cuenta compartida (p. ej. "Gestion La Quinta"): al entrar se elige quien la usa (setActingStaff)."""
     shared: Boolean!
+    """Permiso extra «Redes sociales» que le ha dado gestion (gestion puede publicar siempre)."""
+    socialMedia: Boolean!
     """Solo en myStaffProfile de una cuenta compartida: quien la esta usando (null si aun no se eligio).
     Lo que se hace queda a su nombre; los permisos son los de la cuenta."""
     actingAs: Staff
@@ -219,9 +221,9 @@ export const usersTypeDefs = /* GraphQL */ `
     cambiar la contraseña se cierran las sesiones de antes)."""
     updateMyStaffProfile(name: String, currentPassword: String, newPassword: String): StaffAuthPayload!
     """Alta de personal (requiere rol gestion)."""
-    createStaffUser(name: String!, email: String!, password: String!, role: StaffRole!, shared: Boolean): Staff!
+    createStaffUser(name: String!, email: String!, password: String!, role: StaffRole!, shared: Boolean, socialMedia: Boolean): Staff!
     """Edicion de personal: nombre, rol, contraseña, si la cuenta esta activa y si es compartida (requiere rol gestion)."""
-    updateStaffUser(id: ID!, name: String, role: StaffRole, password: String, active: Boolean, shared: Boolean): Staff!
+    updateStaffUser(id: ID!, name: String, role: StaffRole, password: String, active: Boolean, shared: Boolean, socialMedia: Boolean): Staff!
     """Borra una cuenta de personal sin pedidos ni otros registros a su nombre (requiere rol gestion)."""
     deleteStaffUser(id: ID!): Boolean!
     """Gestion: sueldo de una persona del personal. null en una tarifa la deja sin indicar; weeklyHours

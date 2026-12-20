@@ -141,6 +141,16 @@
             </label>
             <span class="muted">Al entrar con ella se elige quién la usa, y lo que se haga (pedidos, cobros, cierres…) queda a nombre de esa persona.</span>
           </div>
+          <!-- Permiso extra, compatible con cualquier rol: gestion lo tiene siempre -->
+          <div class="field">
+            <label class="switch">
+              <input v-model="form.socialMedia" type="checkbox" role="switch" :disabled="form.role === 'gestion'" />
+              <span>Redes sociales</span>
+            </label>
+            <span class="muted">
+              {{ form.role === "gestion" ? "Gestión puede publicar siempre en las redes sociales del local." : "Puede publicar en las redes sociales del local, además de lo que le permite su rol." }}
+            </span>
+          </div>
           <p v-if="formError" class="muted" style="color: var(--danger)">{{ formError }}</p>
           <div class="form-actions">
             <button class="button" type="submit" :disabled="saving">
@@ -197,6 +207,7 @@
         <span v-if="user.id === myId" class="muted"> · tú</span>
         <span v-if="!user.active" class="inactive-badge">Desactivada</span>
         <span v-if="user.shared" class="inactive-badge">Compartida</span>
+        <span v-if="user.socialMedia && user.role !== 'gestion'" class="inactive-badge">Redes sociales</span>
         <span class="muted staff-meta">{{ user.email }} · {{ user.role }}</span>
       </div>
     </button>
@@ -225,6 +236,7 @@ interface StaffUserAdmin {
   avatar?: string | null;
   active: boolean;
   shared: boolean;
+  socialMedia: boolean;
   deletable: boolean;
   pay?: { hourlyRateCents: number | null; overtimeRateCents: number | null; weeklyHours: number; hireDate: string | null; skillIds: string[] } | null;
 }
@@ -242,6 +254,7 @@ const STAFF_USERS_QUERY = gql`
       avatar
       active
       shared
+      socialMedia
       deletable
       pay {
         hourlyRateCents
@@ -269,16 +282,16 @@ const SET_STAFF_BONUS_DATA = gql`
 `;
 
 const CREATE_STAFF_USER = gql`
-  mutation CreateStaffUser($name: String!, $email: String!, $password: String!, $role: StaffRole!, $shared: Boolean) {
-    createStaffUser(name: $name, email: $email, password: $password, role: $role, shared: $shared) {
+  mutation CreateStaffUser($name: String!, $email: String!, $password: String!, $role: StaffRole!, $shared: Boolean, $socialMedia: Boolean) {
+    createStaffUser(name: $name, email: $email, password: $password, role: $role, shared: $shared, socialMedia: $socialMedia) {
       id
     }
   }
 `;
 
 const UPDATE_STAFF_USER = gql`
-  mutation UpdateStaffUser($id: ID!, $name: String, $role: StaffRole, $password: String, $active: Boolean, $shared: Boolean) {
-    updateStaffUser(id: $id, name: $name, role: $role, password: $password, active: $active, shared: $shared) {
+  mutation UpdateStaffUser($id: ID!, $name: String, $role: StaffRole, $password: String, $active: Boolean, $shared: Boolean, $socialMedia: Boolean) {
+    updateStaffUser(id: $id, name: $name, role: $role, password: $password, active: $active, shared: $shared, socialMedia: $socialMedia) {
       id
     }
   }
@@ -330,6 +343,7 @@ function emptyForm() {
     role: "barra" as "barra" | "gestion",
     active: true,
     shared: false,
+    socialMedia: false,
     deletable: false,
     avatar: null as string | null | undefined,
     // Sueldo, como texto del input (vacio: sin indicar)
@@ -362,6 +376,7 @@ function startEdit(user: StaffUserAdmin) {
     role: user.role,
     active: user.active,
     shared: user.shared,
+    socialMedia: user.socialMedia,
     deletable: user.deletable,
     avatar: user.avatar,
     hourlyRate: user.pay?.hourlyRateCents != null ? String(user.pay.hourlyRateCents) : "",
@@ -451,6 +466,7 @@ async function submitForm() {
         password: form.password || undefined,
         active: form.active,
         shared: form.shared,
+        socialMedia: form.socialMedia,
       });
       // Cambiar la contraseña cierra las sesiones abiertas de esa cuenta, la propia incluida: se
       // vuelve a entrar con la nueva para no echar a quien la acaba de cambiar.
@@ -465,6 +481,7 @@ async function submitForm() {
         password: form.password,
         role: form.role,
         shared: form.shared,
+        socialMedia: form.socialMedia,
       });
       const id = created?.data?.createStaffUser?.id;
       if (pay && id && Object.values(pay).some((v) => v != null)) await useMutation(SET_STAFF_PAY).mutate({ id, ...pay });

@@ -61,6 +61,7 @@ const STAFF_LOGIN = gql`
         role
         avatar
         shared
+        socialMedia
       }
     }
   }
@@ -77,6 +78,7 @@ const STAFF_LOGIN_BY_ID = gql`
         role
         avatar
         shared
+        socialMedia
       }
     }
   }
@@ -100,6 +102,7 @@ const RESET_STAFF_PASSWORD = gql`
         role
         avatar
         shared
+        socialMedia
       }
     }
   }
@@ -119,6 +122,7 @@ const SESSION_QUERY = gql`
       role
       avatar
       shared
+      socialMedia
       actingAs {
         id
         name
@@ -262,6 +266,13 @@ export interface StaffSession extends StaffPerson {
   actingAs?: StaffPerson | null;
   /** Gestion viendo el panel con otro rol (role ya es ese): para comprobar los permisos. */
   viewAs?: string | null;
+  /** Permiso extra «Redes sociales» que le ha dado gestion (gestion puede siempre: canPublishSocial). */
+  socialMedia?: boolean;
+}
+
+/** Puede publicar en las redes sociales del local: gestion (con su rol efectivo) o con el permiso. */
+export function canPublishSocial(staff: Pick<StaffSession, "role" | "socialMedia"> | null | undefined) {
+  return !!staff && (staff.role === "gestion" || !!staff.socialMedia);
 }
 
 /** Sesion del personal del local (usuario/contraseña). Comparte el mismo

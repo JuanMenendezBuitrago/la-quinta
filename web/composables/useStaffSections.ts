@@ -1,4 +1,5 @@
 import { useOrderQueueEnabled } from "~/composables/useSiteSettings";
+import { canPublishSocial } from "~/composables/useAuth";
 
 type StaffRole = "barra" | "gestion";
 
@@ -39,18 +40,23 @@ export const STAFF_SECTIONS = [
   { id: "portada", label: "Portada", group: "web", roles: ["gestion"] },
   // Correos de novedades a los clientes que lo han autorizado (datos personales: solo gestion).
   { id: "novedades", label: "Novedades", group: "web", roles: ["gestion"] },
+  // Publicar en las redes sociales del local: con el permiso «Redes sociales» (cualquier rol; gestion siempre).
+  { id: "redes", label: "Redes sociales", group: "web", roles: ["gestion"], socialMedia: true },
   // id "pie": nombre historico (enlaces /staff?s=pie); ahora incluye tambien los pedidos de clientes.
   { id: "pie", label: "Configuración", group: "web", roles: ["gestion"] },
   // Apartado de cada persona (menu de su sesion, no de los grupos): fotos reales de los productos
   // para sustituir las generadas con IA.
   { id: "mis-fotos", label: "Mis fotos de productos", group: "cuenta", roles: ["barra", "gestion"] },
-] as const satisfies readonly { id: string; label: string; group: string; roles: readonly StaffRole[] }[];
+] as const satisfies readonly { id: string; label: string; group: string; roles: readonly StaffRole[]; socialMedia?: boolean }[];
 
 export type StaffSectionId = (typeof STAFF_SECTIONS)[number]["id"];
 export type StaffGroupId = (typeof STAFF_GROUPS)[number]["id"];
 
-export function sectionsFor(role: string | undefined) {
-  return STAFF_SECTIONS.filter((s) => (s.roles as readonly string[]).includes(role ?? ""));
+/** Secciones de ese rol, y las del permiso «Redes sociales» si lo tiene. */
+export function sectionsFor(role: string | undefined, socialMedia = false) {
+  return STAFF_SECTIONS.filter(
+    (s) => (s.roles as readonly string[]).includes(role ?? "") || ("socialMedia" in s && s.socialMedia && socialMedia)
+  );
 }
 
 /**
@@ -60,8 +66,8 @@ export function sectionsFor(role: string | undefined) {
 export function useVisibleSections() {
   const queueEnabled = useOrderQueueEnabled();
   return computed(() => {
-    const staff = useState<{ role: string; actingAs?: unknown } | null>("lq-staff").value;
-    return sectionsFor(staff?.role).filter(
+    const staff = useState<{ role: string; actingAs?: unknown; socialMedia?: boolean } | null>("lq-staff").value;
+    return sectionsFor(staff?.role, canPublishSocial(staff)).filter(
       (s) => (queueEnabled.value || s.id !== "cola") && !(staff?.actingAs && s.id === "personal")
     );
   });

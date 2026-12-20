@@ -116,6 +116,7 @@ export const usersResolvers = {
   Staff: {
     deletable: async (doc: any) => (await staffRecords(doc._id.toString())).length === 0,
     shared: (doc: any) => !!doc.shared,
+    socialMedia: (doc: any) => !!doc.socialMedia,
     // El sueldo solo lo ve gestion entrando con su propia cuenta (no barra, ni una compartida).
     pay: (doc: any, _: unknown, ctx: GraphQLContext) => {
       const staff = ctx.staff;
@@ -273,7 +274,7 @@ export const usersResolvers = {
     },
     createStaffUser: async (
       _: unknown,
-      args: { name: string; email: string; password: string; role: "barra" | "gestion"; shared?: boolean | null },
+      args: { name: string; email: string; password: string; role: "barra" | "gestion"; shared?: boolean | null; socialMedia?: boolean | null },
       ctx: GraphQLContext
     ) => {
       requireOwnStaffSession(ctx, ["gestion"]);
@@ -286,11 +287,12 @@ export const usersResolvers = {
         passwordHash: await hashPassword(args.password),
         role: args.role,
         shared: !!args.shared,
+        socialMedia: !!args.socialMedia,
       });
     },
     updateStaffUser: async (
       _: unknown,
-      args: { id: string; name?: string; role?: "barra" | "gestion"; password?: string; active?: boolean; shared?: boolean | null },
+      args: { id: string; name?: string; role?: "barra" | "gestion"; password?: string; active?: boolean; shared?: boolean | null; socialMedia?: boolean | null },
       ctx: GraphQLContext
     ) => {
       const staff = requireOwnStaffSession(ctx, ["gestion"]);
@@ -311,6 +313,7 @@ export const usersResolvers = {
       }
       if (typeof args.active === "boolean") update.active = args.active;
       if (typeof args.shared === "boolean") update.shared = args.shared;
+      if (typeof args.socialMedia === "boolean") update.socialMedia = args.socialMedia;
       // Cuando se desactiva (no en cada guardado de una ya desactivada): desde ese mes deja de sumar
       // pluses (ver payroll/bonuses.ts). Al reactivarla se quita.
       const unset: Record<string, 1> = {};

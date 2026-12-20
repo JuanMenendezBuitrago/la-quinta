@@ -27,6 +27,13 @@ export const env = {
   // Sin ella la API funciona igual; solo no se pueden leer menus.
   anthropicApiKey: process.env.ANTHROPIC_API_KEY || null,
   publicSiteUrl: (process.env.PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, ""),
+  // Publicacion en Instagram (modules/instagram): app de Meta con inicio de sesion con Facebook para
+  // empresas. Sin los tres valores, «Redes sociales» dice que falta configurarlo.
+  meta: {
+    appId: process.env.META_APP_ID || null,
+    appSecret: process.env.META_APP_SECRET || null,
+    loginConfigId: process.env.META_LOGIN_CONFIG_ID || null,
+  },
   // Exportacion de pedidos entregados a Google Sheets. Si falta alguno de los tres primeros
   // valores, la exportacion queda desactivada (el resto de la API funciona igual).
   googleSheets: {

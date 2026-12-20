@@ -120,33 +120,7 @@
 </template>
 
 <script setup lang="ts">
-import {
-  BookOpen,
-  CalendarClock,
-  Calculator,
-  ChevronDown,
-  CircleUserRound,
-  ClipboardList,
-  Coffee,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  History,
-  IdCard,
-  ImageIcon,
-  LogOut,
-  Megaphone,
-  MessageSquareHeart,
-  Package,
-  Settings,
-  SquarePen,
-  Users,
-  Camera,
-  Scale,
-  Tags,
-  ChefHat,
-  Truck,
-} from "lucide-vue-next";
+import { BookOpen, Calculator, CalendarClock, Camera, ChefHat, ChevronDown, CircleUserRound, ClipboardList, Coffee, ExternalLink, Eye, EyeOff, History, IdCard, ImageIcon, LogOut, Megaphone, MessageSquareHeart, Package, Scale, Settings, Share2, SquarePen, Tags, Truck, Users } from "lucide-vue-next";
 import type { Component } from "vue";
 import { useStaffAuth } from "~/composables/useAuth";
 import UserAvatar from "~/components/UserAvatar.vue";
@@ -190,6 +164,7 @@ const ENTRY_ICONS: Record<Entry["id"], Component> = {
   cafe: Coffee,
   portada: ImageIcon,
   novedades: Megaphone,
+  redes: Share2,
   pie: Settings,
   "ver-carta": ExternalLink,
 };

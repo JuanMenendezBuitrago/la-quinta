@@ -1,0 +1,138 @@
+import { env } from "../../config/env";
+
+/**
+ * Llamadas a la Graph API de Meta para Instagram (cuenta profesional conectada con el inicio de
+ * sesion con Facebook para empresas). Documentacion: «Instagram Platform › Content Publishing».
+ */
+const GRAPH = "https://graph.facebook.com/v24.0";
+const TIMEOUT_MS = 30_000;
+
+export class GraphError extends Error {
+  constructor(message: string, readonly code?: number, readonly status?: number) {
+    super(message);
+  }
+  /** Token caducado, revocado o sin permiso: hay que volver a conectar la cuenta. */
+  get tokenInvalid() {
+    return this.code === 190 || this.code === 102;
+  }
+}
+
+export function metaConfigured() {
+  return !!(env.meta.appId && env.meta.appSecret && env.meta.loginConfigId);
+}
+
+/** Debe coincidir exactamente con la registrada en la app de Meta. */
+export function redirectUri() {
+  return `${env.publicSiteUrl}/staff/instagram/callback`;
+}
+
+export function loginDialogUrl(state: string) {
+  const params = new URLSearchParams({
+    client_id: env.meta.appId ?? "",
+    config_id: env.meta.loginConfigId ?? "",
+    redirect_uri: redirectUri(),
+    response_type: "code",
+    override_default_response_type: "true",
+    state,
+  });
+  return `https://www.facebook.com/v24.0/dialog/oauth?${params}`;
+}
+
+async function call<T>(method: "GET" | "POST", path: string, params: Record<string, string>): Promise<T> {
+  const url = new URL(`${GRAPH}/${path}`);
+  const init: RequestInit = { method, signal: AbortSignal.timeout(TIMEOUT_MS) };
+  if (method === "GET") {
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+  } else {
+    init.body = new URLSearchParams(params);
+  }
+  let res: Response;
+  try {
+    res = await fetch(url, init);
+  } catch {
+    throw new GraphError("No se pudo conectar con Instagram: prueba otra vez");
+  }
+  const body: any = await res.json().catch(() => ({}));
+  if (!res.ok || body?.error) {
+    const e = body?.error ?? {};
+    // error_user_msg viene en el idioma de la cuenta y explica el problema (p. ej. formato de la foto).
+    throw new GraphError(e.error_user_msg || e.message || `Instagram respondió con un error (${res.status})`, e.code, res.status);
+  }
+  return body as T;
+}
+
+/** Cambia el codigo del inicio de sesion por el token de acceso. */
+export async function exchangeCode(code: string) {
+  const data = await call<{ access_token: string }>("GET", "oauth/access_token", {
+    client_id: env.meta.appId ?? "",
+    client_secret: env.meta.appSecret ?? "",
+    redirect_uri: redirectUri(),
+    code,
+  });
+  return data.access_token;
+}
+
+/** Cuentas de Instagram que se eligieron al conectar y cuando caduca el token. */
+export async function inspectToken(token: string) {
+  const { data } = await call<{
+    data: { is_valid: boolean; app_id: string; expires_at?: number; granular_scopes?: { scope: string; target_ids?: string[] }[] };
+  }>("GET", "debug_token", { input_token: token, access_token: `${env.meta.appId}|${env.meta.appSecret}` });
+  if (!data.is_valid || data.app_id !== env.meta.appId) throw new GraphError("Meta no aceptó el acceso: vuelve a conectar la cuenta");
+  const scope = (name: string) => data.granular_scopes?.find((s) => s.scope === name);
+  const publish = scope("instagram_content_publish");
+  if (!publish) throw new GraphError("Falta el permiso para publicar en Instagram: vuelve a conectar y acepta todos los permisos");
+  const accounts = publish.target_ids ?? scope("instagram_basic")?.target_ids ?? [];
+  return { accounts, expiresAt: data.expires_at ? new Date(data.expires_at * 1000) : null };
+}
+
+export async function igUsername(igUserId: string, token: string) {
+  const data = await call<{ username: string }>("GET", igUserId, { fields: "username", access_token: token });
+  return data.username;
+}
+
+export type MediaInput = { kind: "IMAGE" | "VIDEO"; url: string };
+
+/** Crea el contenedor de una foto o un video (Reel si va solo, elemento si es de un carrusel). */
+export async function createContainer(igUserId: string, token: string, media: MediaInput, opts: { caption?: string; carouselItem?: boolean }) {
+  const params: Record<string, string> = { access_token: token };
+  if (media.kind === "IMAGE") params.image_url = media.url;
+  else {
+    params.video_url = media.url;
+    params.media_type = opts.carouselItem ? "VIDEO" : "REELS";
+  }
+  if (opts.carouselItem) params.is_carousel_item = "true";
+  if (opts.caption) params.caption = opts.caption;
+  const { id } = await call<{ id: string }>("POST", `${igUserId}/media`, params);
+  return id;
+}
+
+export async function createCarousel(igUserId: string, token: string, children: string[], caption: string) {
+  const params: Record<string, string> = { access_token: token, media_type: "CAROUSEL", children: children.join(",") };
+  if (caption) params.caption = caption;
+  const { id } = await call<{ id: string }>("POST", `${igUserId}/media`, params);
+  return id;
+}
+
+/** Espera a que Instagram termine de descargar y procesar el contenedor (los videos tardan). */
+export async function waitContainer(containerId: string, token: string, timeoutMs = 5 * 60_000) {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const data = await call<{ status_code: string; status?: string }>("GET", containerId, { fields: "status_code,status", access_token: token });
+    if (data.status_code === "FINISHED" || data.status_code === "PUBLISHED") return;
+    if (data.status_code === "ERROR" || data.status_code === "EXPIRED") {
+      throw new GraphError(`Instagram no pudo procesar el archivo${data.status ? ` (${data.status})` : ""}`);
+    }
+    if (Date.now() > until) throw new GraphError("Instagram tarda demasiado en procesar el vídeo: prueba otra vez más tarde");
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+}
+
+export async function publishContainer(igUserId: string, token: string, containerId: string) {
+  const { id } = await call<{ id: string }>("POST", `${igUserId}/media_publish`, { creation_id: containerId, access_token: token });
+  return id;
+}
+
+export async function mediaPermalink(mediaId: string, token: string) {
+  const data = await call<{ permalink?: string }>("GET", mediaId, { fields: "permalink", access_token: token });
+  return data.permalink ?? null;
+}
