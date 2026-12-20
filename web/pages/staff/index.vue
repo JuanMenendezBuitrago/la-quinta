@@ -222,8 +222,21 @@
                 </span>
               </p>
             </div>
-            <!-- El importe, destacado abajo a la derecha (en todas las columnas de la cola) -->
-            <span class="ticket-total tabular-nums">{{ formatPrice(order.totalCents) }}</span>
+            <!-- El importe, destacado abajo a la derecha (en todas las columnas de la cola). En el
+                 movil, a la izquierda en la misma fila, la camara para subir una foto o un video de
+                 un producto del pedido (se revisa en «Fotos de productos»). -->
+            <div class="card-foot">
+              <button
+                class="card-media"
+                type="button"
+                :aria-label="`Foto o vídeo de un producto del pedido ${order.code}`"
+                title="Foto o vídeo de un producto"
+                @click="openMedia(order)"
+              >
+                <Camera :size="17" :stroke-width="1.8" aria-hidden="true" />
+              </button>
+              <span class="ticket-total tabular-nums">{{ formatPrice(order.totalCents) }}</span>
+            </div>
 
             <div v-if="assigningId === order.id" class="assign-box">
               <p class="assign-title">
@@ -492,6 +505,14 @@
       </section>
     </template>
     <StaffActingPicker
+      v-if="pendingMediaOrder"
+      title="¿Quién hace la foto?"
+      back-label="Volver"
+      @chosen="onMediaAuthorChosen"
+      @cancel="pendingMediaOrder = null"
+    />
+    <QueueMediaDialog v-if="mediaOrder" :order="mediaOrder" @close="mediaOrder = null" />
+    <StaffActingPicker
       v-if="pendingPayAction"
       title="¿Quién cobra?"
       back-label="Volver"
@@ -534,7 +555,7 @@
 <script setup lang="ts">
 import EmptyState from "~/components/EmptyState.vue";
 import { gql } from "graphql-tag";
-import { Banknote, Bell, BellOff, BellRing, Check, ChevronLeft, History, Inbox, Percent, Pencil, Printer, SearchX, Split, Stamp, Trash2, UserPlus, X } from "lucide-vue-next";
+import { Banknote, Bell, BellOff, BellRing, Camera, Check, ChevronLeft, History, Inbox, Percent, Pencil, Printer, SearchX, Split, Stamp, Trash2, UserPlus, X } from "lucide-vue-next";
 import { useStaffAuth } from "~/composables/useAuth";
 import {
   PAYMENT_LABELS,
@@ -571,6 +592,7 @@ import StaffOrderTaker from "~/components/StaffOrderTaker.vue";
 import CashChangeDialog from "~/components/CashChangeDialog.vue";
 import SplitBillDialog, { type SplitPart } from "~/components/SplitBillDialog.vue";
 import StaffActingPicker from "~/components/StaffActingPicker.vue";
+import QueueMediaDialog from "~/components/QueueMediaDialog.vue";
 import DiscountDialog from "~/components/DiscountDialog.vue";
 import HeroAdmin from "~/components/HeroAdmin.vue";
 import CustomerLookup from "~/components/CustomerLookup.vue";
@@ -687,6 +709,18 @@ function onPayerChosen() {
   const action = pendingPayAction.value;
   pendingPayAction.value = null;
   action?.();
+}
+// Camara de la tarjeta (movil): foto o video de un producto del pedido. En la cuenta compartida,
+// antes, quien la hace: la foto queda a su nombre (y cuenta para su plus de fotos).
+const mediaOrder = ref<any>(null);
+const pendingMediaOrder = ref<any>(null);
+function openMedia(order: any) {
+  if (staff.value?.shared) pendingMediaOrder.value = order;
+  else mediaOrder.value = order;
+}
+function onMediaAuthorChosen() {
+  mediaOrder.value = pendingMediaOrder.value;
+  pendingMediaOrder.value = null;
 }
 async function doPay(order: any, method: PaymentMethod, cashReceivedCents: number | null = null) {
   // Mesa: se cobra aparte. Para llevar o web: se entrega y se cobra a la vez (cuenta en el cierre de caja).
@@ -1137,7 +1171,27 @@ watchEffect(() => {
 .order-card--closed .order-items { margin: 4px 0 0; }
 /* El importe, en su linea bajo los productos y a la derecha, como el total de un ticket (al lado
    se pisaba con los precios de cada producto) */
-.queue-cards .ticket-total { display: block; margin-top: 6px; text-align: right; }
+.queue-cards .card-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+/* Camara abajo a la izquierda, solo en el movil (en la tablet se suben desde «Fotos de productos») */
+.card-media {
+  display: none;
+  margin-right: auto;
+  width: 34px;
+  height: 34px;
+  margin-left: -4px;
+  border: 1px solid var(--field-border);
+  border-radius: 50%;
+  background: none;
+  color: var(--accent);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+@media (max-width: 639px) {
+  .card-media { display: flex; }
+}
+.card-media:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.card-media:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .order-actions .button { width: 100%; min-height: 44px; padding-left: 16px; padding-right: 16px; }
 /* En la cola: cobrar, servido y ticket en una sola fila, a partes iguales */
 .order-actions--row { flex-direction: row; gap: 6px; }
