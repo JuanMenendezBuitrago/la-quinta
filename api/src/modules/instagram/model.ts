@@ -14,6 +14,8 @@ export interface InstagramConnectionDoc {
   expiresAt: Date | null;
   /** Meta rechazo el token (caducado, permiso retirado...): hay que volver a conectar. */
   invalid: boolean;
+  /** Permisos que dio quien conecto (p. ej. instagram_manage_comments para el primer comentario). */
+  scopes: string[];
   connectedByStaffId: Types.ObjectId;
   connectedAt: Date;
 }
@@ -25,12 +27,32 @@ const connectionSchema = new Schema<InstagramConnectionDoc>({
   tokenCipher: { type: String, required: true },
   expiresAt: { type: Date, default: null },
   invalid: { type: Boolean, default: false },
+  scopes: { type: [String], default: [] },
   connectedByStaffId: { type: Schema.Types.ObjectId, ref: "StaffUser", required: true },
   connectedAt: { type: Date, required: true },
 });
 
 export const InstagramConnection = model<InstagramConnectionDoc>("InstagramConnection", connectionSchema);
 
+/**
+ * Ajustes que no dependen de la conexion (sobreviven a desconectar): la ubicacion del local, que en
+ * Instagram es una pagina de Facebook con direccion (location_id).
+ */
+export interface InstagramSettingsDoc {
+  key: "main";
+  locationId?: string;
+  locationName?: string;
+}
+
+const settingsSchema = new Schema<InstagramSettingsDoc>({
+  key: { type: String, enum: ["main"], required: true, unique: true },
+  locationId: { type: String },
+  locationName: { type: String },
+});
+
+export const InstagramSettings = model<InstagramSettingsDoc>("InstagramSettings", settingsSchema);
+
+export type InstagramPostKind = "FEED" | "STORY";
 export type InstagramPostStatus = "PUBLICANDO" | "PUBLICADA" | "ERROR";
 
 /** Una publicacion hecha (o intentada) desde «Redes sociales». */
@@ -38,7 +60,17 @@ export interface InstagramPostDoc {
   staffId: Types.ObjectId;
   /** Fotos y videos del personal (CustomerPhoto), en el orden del carrusel. */
   photoIds: Types.ObjectId[];
+  /** FEED: foto, Reel o carrusel; STORY: una historia (sin texto, ubicacion ni comentario). */
+  kind: InstagramPostKind;
   caption: string;
+  /** Comentario que se deja justo despues de publicar (p. ej. con los hashtags). */
+  firstComment?: string;
+  /** El comentario no se pudo dejar (la publicacion si salio). */
+  commentError?: string;
+  /** Lleva la ubicacion del local (la de InstagramSettings en ese momento). */
+  locationId?: string;
+  /** Reel: milisegundo del video que hace de portada. */
+  coverOffsetMs?: number;
   status: InstagramPostStatus;
   error?: string;
   igMediaId?: string;
@@ -52,7 +84,12 @@ export interface InstagramPostDoc {
 const postSchema = new Schema<InstagramPostDoc>({
   staffId: { type: Schema.Types.ObjectId, ref: "StaffUser", required: true },
   photoIds: [{ type: Schema.Types.ObjectId, ref: "CustomerPhoto" }],
+  kind: { type: String, enum: ["FEED", "STORY"], default: "FEED" },
   caption: { type: String, default: "" },
+  firstComment: { type: String },
+  commentError: { type: String },
+  locationId: { type: String },
+  coverOffsetMs: { type: Number },
   status: { type: String, enum: ["PUBLICANDO", "PUBLICADA", "ERROR"], default: "PUBLICANDO" },
   error: { type: String },
   igMediaId: { type: String },

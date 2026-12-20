@@ -5,13 +5,13 @@ import { env } from "../../config/env";
 import { CustomerPhoto, PHOTO_UPLOAD_PREFIX } from "../photos/model";
 import { run } from "../photos/video";
 import { decryptToken } from "./crypto";
-import { createCarousel, createContainer, GraphError, mediaPermalink, MediaInput, publishContainer, waitContainer } from "./graph";
+import { createCarousel, createContainer, GraphError, mediaPermalink, MediaInput, postComment, publishContainer, waitContainer } from "./graph";
 import { InstagramConnection, InstagramPost } from "./model";
 
 /**
  * Publicacion en segundo plano: la mutacion crea el registro (PUBLICANDO) y responde; esto lo
  * termina. Instagram descarga los archivos de nuestras URL publicas, asi que las fotos se copian
- * antes a uploads/instagram recortadas a una proporcion que acepta (entre 4:5 y 1,91:1; las del
+ * antes a uploads/instagram (las de publicaciones recortadas) a una proporcion que acepta (entre 4:5 y 1,91:1; las del
  * movil en vertical son 3:4 y las rechazaria) y en JPEG, el unico formato que admite. Las copias
  * se borran al acabar. Los videos ya son MP4 H.264/AAC (photos/video.ts) y van tal cual.
  */
@@ -25,13 +25,14 @@ export function enqueuePublish(postId: string) {
   queue = queue.then(() => publish(postId)).catch(() => {});
 }
 
-async function cropForInstagram(photoUrl: string) {
+async function prepareImage(photoUrl: string, story: boolean) {
   await fs.mkdir(TMP_DIR, { recursive: true });
   const name = `${crypto.randomUUID()}.jpg`;
   const source = path.join(UPLOAD_DIR, "photos", path.basename(photoUrl));
-  // Recorte centrado: ni mas alta que 4:5 ni mas ancha que 1,91:1 (con algo de margen: el escalado
-  // redondea a pares y 900x1126 ya pasa de 4:5); como mucho 1440 px de ancho.
-  const filter = "crop='min(iw,ih*1.9)':'min(ih,iw*1.24)',scale='min(1440,iw)':-2";
+  // Publicacion: recorte centrado, ni mas alta que 4:5 ni mas ancha que 1,91:1 (con algo de margen:
+  // el escalado redondea a pares y 900x1126 ya pasa de 4:5); como mucho 1440 px de ancho.
+  // Historia: entera (Instagram la encaja en 9:16), solo en JPEG y como mucho 1080 px de ancho.
+  const filter = story ? "scale='min(1080,iw)':-2" : "crop='min(iw,ih*1.9)':'min(ih,iw*1.24)',scale='min(1440,iw)':-2";
   await run("ffmpeg", ["-nostdin", "-y", "-i", source, "-vf", filter, "-map_metadata", "-1", "-q:v", "2", path.join(TMP_DIR, name)], 60_000);
   return `${INSTAGRAM_TMP_PREFIX}${name}`;
 }
@@ -60,7 +61,7 @@ async function publish(postId: string) {
       if (p.mediaType === "VIDEO") {
         media.push({ kind: "VIDEO", url: `${env.publicSiteUrl}${p.url}` });
       } else {
-        const copy = await cropForInstagram(p.url);
+        const copy = await prepareImage(p.url, post.kind === "STORY");
         temp.push(copy);
         media.push({ kind: "IMAGE", url: `${env.publicSiteUrl}${copy}` });
       }
@@ -68,9 +69,15 @@ async function publish(postId: string) {
     await InstagramPost.updateOne({ _id: post._id }, { $set: { tempFiles: temp } });
 
     const ig = conn.igUserId;
+    const story = post.kind === "STORY";
     let containerId: string;
     if (media.length === 1) {
-      containerId = await createContainer(ig, token, media[0], { caption: post.caption });
+      containerId = await createContainer(ig, token, media[0], {
+        story,
+        caption: post.caption,
+        locationId: post.locationId,
+        thumbOffsetMs: post.coverOffsetMs,
+      });
     } else {
       const children: string[] = [];
       for (const m of media) {
@@ -78,14 +85,23 @@ async function publish(postId: string) {
         await waitContainer(child, token);
         children.push(child);
       }
-      containerId = await createCarousel(ig, token, children, post.caption);
+      containerId = await createCarousel(ig, token, children, post.caption, post.locationId);
     }
     await waitContainer(containerId, token);
     const mediaId = await publishContainer(ig, token, containerId);
     const permalink = await mediaPermalink(mediaId, token).catch(() => null);
+    // El comentario va aparte: si falla, la publicacion ya salio y se avisa solo de eso.
+    let commentError: string | undefined;
+    if (!story && post.firstComment) {
+      try {
+        await postComment(mediaId, token, post.firstComment);
+      } catch (err) {
+        commentError = `No se pudo dejar el primer comentario: ${err instanceof Error ? err.message : "error de Instagram"}`;
+      }
+    }
     await InstagramPost.updateOne(
       { _id: post._id },
-      { $set: { status: "PUBLICADA", igMediaId: mediaId, permalink: permalink ?? undefined, finishedAt: new Date(), tempFiles: [] } }
+      { $set: { status: "PUBLICADA", igMediaId: mediaId, permalink: permalink ?? undefined, commentError, finishedAt: new Date(), tempFiles: [] } }
     );
   } catch (err) {
     if (err instanceof GraphError && err.tokenInvalid) await InstagramConnection.updateOne({ key: "main" }, { $set: { invalid: true } });

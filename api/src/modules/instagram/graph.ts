@@ -75,7 +75,7 @@ export async function exchangeCode(code: string) {
 /** Cuentas de Instagram que se eligieron al conectar y cuando caduca el token. */
 export async function inspectToken(token: string) {
   const { data } = await call<{
-    data: { is_valid: boolean; app_id: string; expires_at?: number; granular_scopes?: { scope: string; target_ids?: string[] }[] };
+    data: { is_valid: boolean; app_id: string; expires_at?: number; scopes?: string[]; granular_scopes?: { scope: string; target_ids?: string[] }[] };
   }>("GET", "debug_token", { input_token: token, access_token: `${env.meta.appId}|${env.meta.appSecret}` });
   if (!data.is_valid || data.app_id !== env.meta.appId) throw new GraphError("Meta no aceptó el acceso: vuelve a conectar la cuenta");
   const scope = (name: string) => data.granular_scopes?.find((s) => s.scope === name);
@@ -97,7 +97,8 @@ export async function inspectToken(token: string) {
     // Sin token ni secretos: solo los nombres de permiso y cuantas cuentas trae cada uno.
     console.warn("[instagram] sin cuentas; permisos del token:", JSON.stringify((data.granular_scopes ?? []).map((s) => ({ scope: s.scope, targets: s.target_ids?.length ?? null }))));
   }
-  return { accounts, expiresAt: data.expires_at ? new Date(data.expires_at * 1000) : null };
+  const scopes = [...new Set([...(data.scopes ?? []), ...(data.granular_scopes ?? []).map((s) => s.scope)])];
+  return { accounts, scopes, expiresAt: data.expires_at ? new Date(data.expires_at * 1000) : null };
 }
 
 export async function igUsername(igUserId: string, token: string) {
@@ -107,23 +108,38 @@ export async function igUsername(igUserId: string, token: string) {
 
 export type MediaInput = { kind: "IMAGE" | "VIDEO"; url: string };
 
-/** Crea el contenedor de una foto o un video (Reel si va solo, elemento si es de un carrusel). */
-export async function createContainer(igUserId: string, token: string, media: MediaInput, opts: { caption?: string; carouselItem?: boolean }) {
+export type ContainerOptions = {
+  caption?: string;
+  carouselItem?: boolean;
+  /** Historia en vez de publicacion (sin texto ni ubicacion: Instagram no los admite). */
+  story?: boolean;
+  /** Pagina de Facebook con direccion. */
+  locationId?: string;
+  /** Reel: milisegundo del video que hace de portada. */
+  thumbOffsetMs?: number;
+};
+
+/** Crea el contenedor de una foto o un video (Reel si va solo, elemento si es de un carrusel, o historia). */
+export async function createContainer(igUserId: string, token: string, media: MediaInput, opts: ContainerOptions) {
   const params: Record<string, string> = { access_token: token };
   if (media.kind === "IMAGE") params.image_url = media.url;
-  else {
-    params.video_url = media.url;
-    params.media_type = opts.carouselItem ? "VIDEO" : "REELS";
-  }
+  else params.video_url = media.url;
+  if (opts.story) params.media_type = "STORIES";
+  else if (media.kind === "VIDEO") params.media_type = opts.carouselItem ? "VIDEO" : "REELS";
   if (opts.carouselItem) params.is_carousel_item = "true";
-  if (opts.caption) params.caption = opts.caption;
+  if (!opts.story && !opts.carouselItem) {
+    if (opts.caption) params.caption = opts.caption;
+    if (opts.locationId) params.location_id = opts.locationId;
+    if (media.kind === "VIDEO" && opts.thumbOffsetMs != null) params.thumb_offset = String(Math.round(opts.thumbOffsetMs));
+  }
   const { id } = await call<{ id: string }>("POST", `${igUserId}/media`, params);
   return id;
 }
 
-export async function createCarousel(igUserId: string, token: string, children: string[], caption: string) {
+export async function createCarousel(igUserId: string, token: string, children: string[], caption: string, locationId?: string) {
   const params: Record<string, string> = { access_token: token, media_type: "CAROUSEL", children: children.join(",") };
   if (caption) params.caption = caption;
+  if (locationId) params.location_id = locationId;
   const { id } = await call<{ id: string }>("POST", `${igUserId}/media`, params);
   return id;
 }
@@ -150,4 +166,20 @@ export async function publishContainer(igUserId: string, token: string, containe
 export async function mediaPermalink(mediaId: string, token: string) {
   const data = await call<{ permalink?: string }>("GET", mediaId, { fields: "permalink", access_token: token });
   return data.permalink ?? null;
+}
+
+/** Comentario de la propia cuenta en una publicacion (necesita instagram_manage_comments). */
+export async function postComment(mediaId: string, token: string, message: string) {
+  const { id } = await call<{ id: string }>("POST", `${mediaId}/comments`, { message, access_token: token });
+  return id;
+}
+
+/** Id y nombre de una pagina de Facebook (para la ubicacion); null si Meta no deja leerla. */
+export async function pageInfo(pageRef: string, token: string) {
+  try {
+    const data = await call<{ id: string; name?: string }>("GET", encodeURIComponent(pageRef), { fields: "id,name", access_token: token });
+    return { id: data.id, name: data.name ?? null };
+  } catch {
+    return null;
+  }
 }
