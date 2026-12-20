@@ -346,9 +346,14 @@ const STAFF_RESET_RESEND_SECONDS = 60;
 const STAFF_RESET_MAX_ATTEMPTS = 5;
 export const STAFF_PASSWORD_MIN_LENGTH = 8;
 
+// Hash en Redis con el codigo y los intentos (HINCRBY, atomico). Antes era un JSON que se leia y se
+// volvia a escribir: con muchas peticiones a la vez todas veian 0 fallos y cada una probaba un
+// codigo. Clave nueva para no chocar con las de antes (caducan solas en 15 minutos).
 function staffResetKey(staffId: string) {
-  return `staff-reset:${staffId}`;
+  return `staff-reset-code:${staffId}`;
 }
+const STAFF_RESET_FAILS_PER_IP = 20;
+const STAFF_RESET_IP_WINDOW_SECONDS = 15 * 60;
 
 /** La cuenta por su id (elegida en la lista) o por su email, solo si esta activa. */
 async function findStaffForReset(target: { id?: string | null; email?: string | null }) {
@@ -389,7 +394,7 @@ export async function requestStaffPasswordReset(target: { id?: string | null; em
   }
 
   const code = String(randomInt(100000, 999999));
-  await redisClient.set(key, JSON.stringify({ code, attempts: 0 }), "EX", STAFF_RESET_TTL_SECONDS);
+  await redisClient.multi().del(key).hset(key, "code", code, "attempts", "0").expire(key, STAFF_RESET_TTL_SECONDS).exec();
   if (env.nodeEnv !== "production") {
     // eslint-disable-next-line no-console
     console.log(`[staff-reset] codigo para ${staff.email}: ${code}`);
@@ -424,20 +429,36 @@ export async function resetStaffPassword(
   if (newPassword.length < STAFF_PASSWORD_MIN_LENGTH) {
     throw new Error(`La contraseña tiene que tener al menos ${STAFF_PASSWORD_MIN_LENGTH} caracteres`);
   }
+  // Fallos desde esta conexion, de todas las cuentas: que no se pueda ir probando codigos.
+  const ipFailsKey = clientIp ? `rl:staff-reset-fail:ip:${clientIp}` : null;
+  if (ipFailsKey && (await currentCount(ipFailsKey)) >= STAFF_RESET_FAILS_PER_IP) {
+    throw new Error("Demasiados intentos fallidos desde esta conexión. Espera unos minutos.");
+  }
+  const fail = async () => {
+    if (ipFailsKey) await overLimit(ipFailsKey, STAFF_RESET_FAILS_PER_IP, STAFF_RESET_IP_WINDOW_SECONDS);
+    return new Error("Codigo invalido o caducado");
+  };
+
   const staff = await findStaffForReset(target);
   const key = staff ? staffResetKey(staff._id.toString()) : null;
-  const stored = key ? await redisClient.get(key) : null;
-  if (!staff || !key || !stored) throw new Error("Codigo invalido o caducado");
+  const stored = key ? await redisClient.hget(key, "code") : null;
+  if (!staff || !key || !stored) throw await fail();
 
-  const pending = JSON.parse(stored) as { code: string; attempts: number };
-  if (pending.code !== code.trim()) {
-    // Pocos intentos por codigo: con 6 cifras no se puede ir probando.
-    if (pending.attempts + 1 >= STAFF_RESET_MAX_ATTEMPTS) await redisClient.del(key);
-    else await redisClient.set(key, JSON.stringify({ ...pending, attempts: pending.attempts + 1 }), "KEEPTTL");
-    throw new Error("Codigo invalido o caducado");
+  // El intento se cuenta antes de comparar (HINCRBY, atomico): aunque lleguen muchos a la vez, con
+  // cada codigo solo se comparan STAFF_RESET_MAX_ATTEMPTS. EXPIRE NX: si la clave se borro mientras
+  // tanto, la que crea HINCRBY tambien caduca (la de verdad conserva su caducidad).
+  const counted = await redisClient.multi().hincrby(key, "attempts", 1).expire(key, STAFF_RESET_TTL_SECONDS, "NX").exec();
+  const attempts = Number(counted?.[0]?.[1] ?? STAFF_RESET_MAX_ATTEMPTS + 1);
+  if (attempts > STAFF_RESET_MAX_ATTEMPTS) {
+    await redisClient.del(key);
+    throw await fail();
   }
-
-  await redisClient.del(key);
+  if (stored !== code.trim()) {
+    if (attempts === STAFF_RESET_MAX_ATTEMPTS) await redisClient.del(key);
+    throw await fail();
+  }
+  // Acierto: DEL devuelve cuantas claves borro, asi solo una peticion se lleva el codigo.
+  if ((await redisClient.del(key)) !== 1) throw await fail();
   staff.passwordHash = await hashPassword(newPassword);
   // Quien la tuviera (y por eso se cambia) pierde las sesiones abiertas; esta se abre despues.
   staff.sessionsValidFrom = sessionsCutoff();

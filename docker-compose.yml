@@ -6,8 +6,9 @@ services:
       MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-laquinta}
     volumes:
       - mongo-data:/data/db
+    # Solo desde este ordenador: sin contraseña y con copias de producción, no debe verse en la Wi‑Fi.
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
 
   redis:
     image: redis:7-alpine
@@ -42,7 +43,7 @@ services:
     volumes:
       - api-uploads:/app/uploads
     ports:
-      - "${API_PORT:-4000}:4000"
+      - "127.0.0.1:${API_PORT:-4000}:4000"
 
   web:
     build:
@@ -63,7 +64,9 @@ services:
       - web-node-modules:/app/node_modules
       - web-nuxt:/app/.nuxt
     ports:
-      - "${WEB_PORT:-3000}:3000"
+      # Por defecto solo desde este ordenador (nuxt dev no debe quedar abierto en la red). Para
+      # probar desde el móvil por la Wi‑Fi: LAN_BIND=0.0.0.0 docker compose up -d web nginx
+      - "${LAN_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
 
   nginx:
     image: nginx:1.27-alpine
@@ -74,7 +77,7 @@ services:
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     ports:
-      - "80:80"
+      - "${LAN_BIND:-127.0.0.1}:80:80"
 
 volumes:
   mongo-data:

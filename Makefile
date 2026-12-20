@@ -22,7 +22,7 @@ S ?=
         typecheck typecheck-api typecheck-web \
         seed recalc-stock import-recipes mongo \
         deploy prod-status prod-logs prod-health ssh \
-        backup-prod backup-local restore-local prod-to-local
+        backup-prod backup-pull backup-local restore-local prod-to-local
 
 help: ## Muestra esta ayuda
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -100,6 +100,12 @@ backup-prod: ## Descarga una copia de la base de producción a backups/
 	ssh $(HOST) 'cd $(DIR) && sudo docker compose -p laquinta exec -T mongo mongodump --db $(DB) --archive --gzip' \
 	  > backups/prod-$(STAMP).archive.gz
 	@ls -lh backups/prod-$(STAMP).archive.gz
+
+backup-pull: ## Trae a backups/vps/ las copias diarias del VPS (las de más de 60 días se borran aquí)
+	@mkdir -p backups/vps
+	rsync -a --rsync-path="sudo rsync" $(HOST):/var/backups/laquinta/ backups/vps/
+	@find backups/vps -maxdepth 1 -type f -mtime +60 -delete
+	@ls -t backups/vps | head -2
 
 backup-local: ## Copia de la base local a backups/
 	@mkdir -p backups
