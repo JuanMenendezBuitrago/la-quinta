@@ -81,7 +81,22 @@ export async function inspectToken(token: string) {
   const scope = (name: string) => data.granular_scopes?.find((s) => s.scope === name);
   const publish = scope("instagram_content_publish");
   if (!publish) throw new GraphError("Falta el permiso para publicar en Instagram: vuelve a conectar y acepta todos los permisos");
-  const accounts = publish.target_ids ?? scope("instagram_basic")?.target_ids ?? [];
+  // Con el token de usuario del sistema las cuentas elegidas se piden a /me/assigned_instagram_accounts;
+  // los target_ids del token quedan de respaldo.
+  let accounts: string[] = [];
+  try {
+    const assigned = await call<{ data?: { id: string }[] }>("GET", "me/assigned_instagram_accounts", { fields: "id", access_token: token });
+    accounts = (assigned.data ?? []).map((a) => a.id);
+  } catch (err) {
+    console.warn("[instagram] assigned_instagram_accounts fallo:", err instanceof Error ? err.message : err);
+  }
+  if (accounts.length === 0) {
+    accounts = [...new Set((data.granular_scopes ?? []).filter((s) => s.scope.startsWith("instagram")).flatMap((s) => s.target_ids ?? []))];
+  }
+  if (accounts.length === 0) {
+    // Sin token ni secretos: solo los nombres de permiso y cuantas cuentas trae cada uno.
+    console.warn("[instagram] sin cuentas; permisos del token:", JSON.stringify((data.granular_scopes ?? []).map((s) => ({ scope: s.scope, targets: s.target_ids?.length ?? null }))));
+  }
   return { accounts, expiresAt: data.expires_at ? new Date(data.expires_at * 1000) : null };
 }
 
