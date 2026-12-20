@@ -177,7 +177,7 @@ const groups = computed(() => {
 </script>
 
 <style scoped>
-.recipe-book { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
+.recipe-book { display: flex; flex-direction: column; gap: 14px; max-width: var(--staff-list-max, 760px); }
 .intro { font-size: 14px; margin: 0; }
 .search {
   width: 100%;
@@ -199,6 +199,11 @@ const groups = computed(() => {
 }
 .count { font-weight: 600; letter-spacing: 0; }
 .entries { list-style: none; margin: 0; padding: 0; }
+/* Con todo el ancho (menu lateral): dos columnas de recetas; la abierta ocupa las dos */
+@media (min-width: 900px) and (orientation: landscape) {
+  body:has(.staff-sidebar) .entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-items: start; }
+  body:has(.staff-sidebar) .entry.open { grid-column: 1 / -1; }
+}
 .entry { border-bottom: 1px solid var(--border); }
 .entry-head {
   width: 100%;

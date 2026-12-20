@@ -54,7 +54,8 @@ const activeView = useInventoryView();
 </script>
 
 <style scoped>
-.inventory { max-width: 760px; }
+/* Tablet en horizontal con el menu lateral: todo el ancho (--staff-list-max en assets/main.css) */
+.inventory { max-width: var(--staff-list-max, 760px); }
 .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 14px; }
 .inventory-tabs { margin-bottom: 24px; }
 @media (max-width: 999px), (orientation: portrait) { .chips { display: none; } }

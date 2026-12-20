@@ -1027,7 +1027,7 @@ watchEffect(() => {
 /* En escritorio el tablero usa mas ancho que la pagina (720 px) */
 @media (min-width: 900px) {
   .queue-board, .staff-hero--queue {
-    width: min(1160px, calc(100vw - 40px));
+    width: var(--staff-wide, min(1160px, calc(100vw - 40px)));
     position: relative;
     left: 50%;
     transform: translateX(-50%);

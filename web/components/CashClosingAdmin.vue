@@ -874,7 +874,7 @@ async function closeRegister() {
     align-items: start;
     gap: 28px;
     max-width: none;
-    width: min(1160px, calc(100vw - 40px));
+    width: var(--staff-wide, min(1160px, calc(100vw - 40px)));
     position: relative;
     left: 50%;
     transform: translateX(-50%);

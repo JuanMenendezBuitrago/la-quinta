@@ -512,7 +512,7 @@ const compareRows = computed(() => {
 .suppliers { display: flex; flex-direction: column; gap: 16px; }
 @media (min-width: 1000px) and (orientation: landscape) {
   .suppliers {
-    --wide-width: min(1160px, calc(100vw - 40px));
+    --wide-width: var(--staff-wide, min(1160px, calc(100vw - 40px)));
     width: var(--wide-width);
     margin-left: calc((100% - var(--wide-width)) / 2);
   }

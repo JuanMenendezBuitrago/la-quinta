@@ -242,6 +242,28 @@ input[type="checkbox"]:not(.visually-hidden):disabled { cursor: not-allowed; opa
 
 .price, .tabular-nums { font-variant-numeric: tabular-nums; }
 
+/*
+ * Tablet en horizontal (pantallas apaisadas de 900 px o mas), en el panel: el menu va en una columna
+ * fija a la izquierda (StaffSidebar), plegada o desplegada. --sidebar-w es su ancho: la pagina, la
+ * barra inferior y los diseños anchos empiezan donde acaba. --staff-wide es el ancho de los diseños
+ * anchos (columnas, cola...): todo lo que queda, en vez de los 1160 px centrados de fuera del panel.
+ * En el resto de pantallas no existen y todo sigue como siempre (cada regla tiene su valor por defecto).
+ */
+@media (min-width: 900px) and (orientation: landscape) {
+  :root:has(.staff-sidebar) {
+    --sidebar-w: 68px;
+    --staff-wide: calc(100vw - var(--sidebar-w) - 48px);
+    /* Listas de una columna con ancho maximo propio (inventario, recetario): sin tope */
+    --staff-list-max: none;
+  }
+  :root:has(.staff-sidebar.expanded) { --sidebar-w: 236px; }
+  body:has(.staff-sidebar) .app-shell { padding-left: var(--sidebar-w); }
+  /* Sin el tope de 720 px: las secciones de una columna (inventario, recetario...) usan todo el ancho */
+  body:has(.staff-sidebar) .container.page-staff { max-width: none; padding-left: 24px; padding-right: 24px; }
+  /* Sus secciones estan en la columna: el menu de la barra superior sobra */
+  body:has(.staff-sidebar) .topbar .staff-nav { display: none; }
+}
+
 /* El pie, tan ancho como el contenido de la pagina: el de los diseños anchos y el de la cola */
 @media (min-width: 1000px) and (orientation: landscape) {
   body:has(.wide-layout, .wide-head) .footer-inner { max-width: min(1160px, calc(100vw - 40px)); }
@@ -269,7 +291,7 @@ input[type="checkbox"]:not(.visually-hidden):disabled { cursor: not-allowed; opa
 .wide-main, .wide-aside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 @media (min-width: 1000px) and (orientation: landscape) {
   .wide-layout {
-    --wide-width: min(1160px, calc(100vw - 40px));
+    --wide-width: var(--staff-wide, min(1160px, calc(100vw - 40px)));
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     grid-template-areas: "main aside";
@@ -285,7 +307,7 @@ input[type="checkbox"]:not(.visually-hidden):disabled { cursor: not-allowed; opa
   .wide-aside--sticky { position: sticky; top: 84px; max-height: calc(100vh - 100px - var(--quickbar-height, 0px)); overflow-y: auto; }
   /* Cabecera de la pagina con el mismo ancho que las columnas */
   .wide-head {
-    --wide-width: min(1160px, calc(100vw - 40px));
+    --wide-width: var(--staff-wide, min(1160px, calc(100vw - 40px)));
     width: var(--wide-width);
     margin-left: calc((100% - var(--wide-width)) / 2);
   }

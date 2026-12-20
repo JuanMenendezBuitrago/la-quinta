@@ -120,104 +120,33 @@
 </template>
 
 <script setup lang="ts">
-import { BookOpen, Calculator, CalendarClock, Camera, ChefHat, ChevronDown, CircleUserRound, ClipboardList, Coffee, ExternalLink, Eye, EyeOff, History, IdCard, ImageIcon, LogOut, Megaphone, MessageSquareHeart, Package, Scale, Settings, Share2, SquarePen, Tags, Truck, Users } from "lucide-vue-next";
-import type { Component } from "vue";
-import { useStaffAuth } from "~/composables/useAuth";
+import { Camera, ChevronDown, CircleUserRound, Eye, EyeOff, LogOut } from "lucide-vue-next";
 import UserAvatar from "~/components/UserAvatar.vue";
 import StaffProfileDialog from "~/components/StaffProfileDialog.vue";
-import {
-  goToSection,
-  STAFF_GROUPS,
-  STAFF_SECTIONS,
-  useShownStaffBadges,
-  useStaffSection,
-  useVisibleSections,
-  type StaffSectionId,
-} from "~/composables/useStaffSections";
+import { STAFF_ENTRY_ICONS as ENTRY_ICONS, useStaffMenu, type StaffMenuEntry as Entry } from "~/composables/useStaffMenu";
 
-interface Entry {
-  id: StaffSectionId | "ver-carta";
-  label: string;
-  badge?: number;
-  danger?: boolean;
-  external?: boolean;
-}
+// Grupos, iconos y acciones de la cuenta: composables/useStaffMenu.ts (los comparte la columna
+// lateral de la tablet en horizontal, StaffSidebar, que en esa pantalla sustituye a este menu).
+const {
+  staff,
+  person,
+  section,
+  roleLabel,
+  badges,
+  groups,
+  totalBadge,
+  currentGroup,
+  currentLabel,
+  entryAttrs,
+  goTo,
+  switchingView,
+  toggleViewAs: switchView,
+  doLogout: logoutAndLeave,
+} = useStaffMenu();
 
-// Icono de cada entrada de menu (la carta publica abre en otra pestaña: icono de enlace externo).
-const ENTRY_ICONS: Record<Entry["id"], Component> = {
-  cola: ClipboardList,
-  tomar: SquarePen,
-  historial: History,
-  inventario: Package,
-  recetario: ChefHat,
-  caja: Calculator,
-  horarios: CalendarClock,
-  opiniones: MessageSquareHeart,
-  clientes: Users,
-  personal: IdCard,
-  competencia: Scale,
-  proveedores: Truck,
-  carta: BookOpen,
-  precios: Tags,
-  fotos: Camera,
-  "mis-fotos": Camera,
-  cafe: Coffee,
-  portada: ImageIcon,
-  novedades: Megaphone,
-  redes: Share2,
-  pie: Settings,
-  "ver-carta": ExternalLink,
-};
-
-const { staff, logout, setViewAs } = useStaffAuth();
-// Quien aparece en la cabecera: en una cuenta compartida, la persona elegida.
-const person = computed(() => staff.value?.actingAs ?? staff.value);
-const section = useStaffSection();
-const visibleSections = useVisibleSections();
-const badges = useShownStaffBadges();
-
-const roleLabel = computed(() =>
-  staff.value?.viewAs ? "Gestión, viendo como barra" : staff.value?.role === "gestion" ? "Gestión" : "Barra"
-);
-
-const switchingView = ref(false);
 async function toggleViewAs() {
-  if (switchingView.value) return;
-  switchingView.value = true;
-  try {
-    await setViewAs(staff.value?.viewAs ? null : "barra");
-    open.value = null;
-  } finally {
-    switchingView.value = false;
-  }
-}
-
-// Pedidos en cola: aviso normal. Insumos bajo minimo: aviso en rojo.
-function badgeFor(id: StaffSectionId) {
-  return { badge: badges.value[id] || 0, danger: id === "inventario" };
-}
-
-const groups = computed(() => {
-  const visible = visibleSections.value;
-  return STAFF_GROUPS.map((g) => {
-    const entries: Entry[] = visible
-      .filter((s) => s.group === g.id)
-      .map((s) => ({ id: s.id, label: s.label, ...badgeFor(s.id) }));
-    // La carta publica, para ver como la ve el cliente (en otra pestaña: el panel sigue abierto).
-    if (g.id === "web") entries.push({ id: "ver-carta", label: "Ver carta pública", external: true });
-    const badge = entries.reduce((sum, e) => sum + (e.badge ?? 0), 0);
-    return { ...g, entries, badge, danger: entries.some((e) => e.danger && e.badge) };
-  }).filter((g) => g.entries.length);
-});
-
-const totalBadge = computed(() => groups.value.reduce((sum, g) => sum + g.badge, 0));
-const currentGroup = computed(() => STAFF_SECTIONS.find((s) => s.id === section.value)?.group);
-const currentLabel = computed(() => STAFF_SECTIONS.find((s) => s.id === section.value)?.label ?? "Menú");
-
-function entryAttrs(entry: Entry) {
-  return entry.external
-    ? { href: "/", target: "_blank", rel: "noopener" }
-    : { type: "button", "aria-current": entry.id === section.value ? "page" : undefined };
+  await switchView();
+  open.value = null;
 }
 
 // --- Desplegables: uno abierto a la vez; se cierran al elegir, al pulsar fuera o con Escape ---
@@ -249,14 +178,13 @@ function openProfile() {
   profileDialog.value?.open();
 }
 
-function select(entry: Entry) {
+function select(entry: Pick<Entry, "id" | "label" | "external">) {
   open.value = null;
-  if (!entry.external) goToSection(entry.id as StaffSectionId);
+  goTo(entry);
 }
 async function doLogout() {
   open.value = null;
-  await logout();
-  await navigateTo("/staff");
+  await logoutAndLeave();
 }
 
 function onPointerDown(e: PointerEvent) {

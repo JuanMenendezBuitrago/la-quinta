@@ -38,7 +38,7 @@
     <section v-for="group in groups" :key="group.title" class="group">
       <h3 :class="{ 'low-title': group.low }">{{ group.title }} ({{ group.items.length }})</h3>
       <ul class="supply-list">
-        <li v-for="supply in group.items" :key="supply.id" class="supply-row" :class="{ low: supply.low && supply.active, inactive: !supply.active }">
+        <li v-for="supply in group.items" :key="supply.id" class="supply-row" :class="{ low: supply.low && supply.active, inactive: !supply.active, open: openId === supply.id }">
           <div class="supply-main">
             <button type="button" class="supply-name" :aria-expanded="isOpen(supply, 'historial')" @click="toggle(supply, 'historial')">
               {{ supply.name }}
@@ -507,6 +507,11 @@ async function loadMovements(supply: Supply, more: boolean) {
 .group h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin: 0 0 6px; }
 .group h3.low-title { color: var(--danger); }
 .supply-list { list-style: none; padding: 0; margin: 0; }
+/* Con todo el ancho (menu lateral): dos columnas de insumos; el abierto ocupa las dos */
+@media (min-width: 900px) and (orientation: landscape) {
+  body:has(.staff-sidebar) .supply-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-items: start; }
+  body:has(.staff-sidebar) .supply-row.open { grid-column: 1 / -1; }
+}
 .supply-row {
   display: flex;
   flex-wrap: wrap;

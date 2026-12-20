@@ -207,7 +207,7 @@ async function moderate(p: StaffPhoto, approve: boolean, setAsMain = false) {
 /* Tan ancha como Pedidos y la cabecera (.wide-head), aunque sea de una sola columna (como CompetitorsAdmin.vue) */
 @media (min-width: 1000px) and (orientation: landscape) {
   .photos-moderation {
-    --wide-width: min(1160px, calc(100vw - 40px));
+    --wide-width: var(--staff-wide, min(1160px, calc(100vw - 40px)));
     width: var(--wide-width);
     margin-left: calc((100% - var(--wide-width)) / 2);
   }

@@ -189,7 +189,7 @@ async function save() {
 .error { color: var(--danger); margin: 0; }
 .sticky-bar {
   position: fixed;
-  left: 0;
+  left: var(--sidebar-w, 0px);
   right: 0;
   /* Encima de la barra inferior del personal */
   bottom: var(--quickbar-height, 0px);

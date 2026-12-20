@@ -1,6 +1,8 @@
 <template>
   <!-- Al menos todo el alto de la pantalla: con poco contenido, el pie queda pegado abajo -->
   <div class="app-shell">
+    <!-- Tablet en horizontal: el menu del panel en una columna a la izquierda (sustituye a StaffNav) -->
+    <StaffSidebar v-if="inStaff && staff" />
     <header class="topbar" :class="{ 'pairings-on': inStaff && !!topbarPairings }">
       <!-- Movil, Tomar pedido: «Va bien con» lo que se acaba de marcar, deslizandose sobre la barra -->
       <TopbarPairings v-if="inStaff && staff" />
@@ -68,6 +70,7 @@ import { restoreSession, useAuth, useStaffAuth } from "~/composables/useAuth";
 import { TABLES, useCustomerTable } from "~/composables/useTables";
 import { useCustomerOrdering } from "~/composables/useSiteSettings";
 import StaffNav from "~/components/StaffNav.vue";
+import StaffSidebar from "~/components/StaffSidebar.vue";
 import CashFloatNotice from "~/components/CashFloatNotice.vue";
 import StaffViewAsNotice from "~/components/StaffViewAsNotice.vue";
 import StaffActingSwitcher from "~/components/StaffActingSwitcher.vue";

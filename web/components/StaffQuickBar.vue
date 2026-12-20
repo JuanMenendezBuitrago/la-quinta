@@ -104,7 +104,7 @@ body:has(.quickbar) { --quickbar-height: calc(64px + env(safe-area-inset-bottom)
 <style scoped>
 .quickbar {
   position: fixed;
-  left: 0;
+  left: var(--sidebar-w, 0px); /* tablet en horizontal: empieza donde acaba el menu lateral */
   right: 0;
   bottom: 0;
   transform: translateY(var(--viewport-bottom-gap, 0px)); /* plugins/viewport-bottom.client.ts */

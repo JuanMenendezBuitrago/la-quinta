@@ -550,7 +550,7 @@ function formatDate(iso: string) {
 /* Tan ancha como la cabecera (.wide-head) en las dos vistas, no solo en la de dos columnas */
 @media (min-width: 1000px) and (orientation: landscape) {
   .competitors {
-    --wide-width: min(1160px, calc(100vw - 40px));
+    --wide-width: var(--staff-wide, min(1160px, calc(100vw - 40px)));
     width: var(--wide-width);
     margin-left: calc((100% - var(--wide-width)) / 2);
   }
