@@ -23,11 +23,13 @@
   </nav>
   <!-- Hueco al final de la pagina para que la barra fija no tape el pie ni la ultima tarjeta -->
   <div class="quickbar-spacer" aria-hidden="true" />
+  <MenuQrDialog ref="qrDialog" />
 </template>
 
 <script setup lang="ts">
 import type { Component } from "vue";
-import { Calculator, ClipboardList, History, Package, ShoppingCart, SquarePen, Users } from "lucide-vue-next";
+import { Calculator, ClipboardList, History, Package, QrCode, ShoppingCart, SquarePen, Users } from "lucide-vue-next";
+import MenuQrDialog from "~/components/MenuQrDialog.vue";
 import { useInventoryView } from "~/composables/useInventory";
 import { goToSection, useShownStaffBadges, useStaffSection, useVisibleSections, type StaffSectionId } from "~/composables/useStaffSections";
 
@@ -46,6 +48,7 @@ const visibleSections = useVisibleSections();
 const section = useStaffSection();
 const badges = useShownStaffBadges();
 const inventoryView = useInventoryView();
+const qrDialog = ref<InstanceType<typeof MenuQrDialog> | null>(null);
 
 // Cambiar de seccion solo cambia la query (?s=...): sin esto se quedaria el scroll de la anterior,
 // p. ej. al fondo de la cola.
@@ -78,20 +81,11 @@ const actions = computed<QuickAction[]>(() => {
         })),
     ...sectionAction("tomar", "Tomar pedido", SquarePen, { primary: true }),
     ...sectionAction("historial", "Historial", History),
-    // Con la lista de la compra en la barra, "Inventario" no se marca mientras se esta en ella.
-    ...sectionAction("inventario", "Inventario", Package, {
-      badge: badges.value.inventario,
-      danger: true,
-      ...(!visible.has("caja")
-        ? {
-            current: section.value === "inventario" && inventoryView.value !== "compra",
-            go: () => {
-              if (inventoryView.value === "compra") inventoryView.value = "stock";
-              return goToSectionTop("inventario");
-            },
-          }
-        : {}),
-    }),
+    // Barra: en el hueco de "Inventario" (lo sigue teniendo en el menu), el QR de la carta para
+    // enseñarselo al cliente. Gestion mantiene Inventario.
+    ...(visible.has("caja")
+      ? sectionAction("inventario", "Inventario", Package, { badge: badges.value.inventario, danger: true })
+      : [{ id: "qr", label: "QR carta", icon: QrCode, go: () => qrDialog.value?.open() }]),
   ];
 });
 </script>
