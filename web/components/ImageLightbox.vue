@@ -42,6 +42,16 @@
               <!-- Foto de un producto: llena el hueco (recortando lo que sobre) en vez de dejar franjas negras.
                    Recibos y fotos sueltas (sin producto) se ven enteras. -->
               <img v-else-if="shownPhoto || url" :src="shownPhoto ? shownPhoto.src : url!" alt="" class="lightbox-image" :class="{ 'lightbox-image--fill': product }" />
+              <!-- Foto principal generada con IA: el mismo sello que en la casilla de la carta -->
+              <span
+                v-if="url && !shownPhoto && product?.hasRealPhoto === false"
+                class="ai-badge"
+                title="Foto generada con IA"
+                role="img"
+                aria-label="Foto generada con IA"
+              >
+                <Sparkles :size="12" :stroke-width="2.2" aria-hidden="true" />IA
+              </span>
               <!-- Producto sin foto: un hueco con una camara (abajo se invita a mandar la primera) -->
               <div v-else class="lightbox-noimage" aria-hidden="true">
                 <Camera :size="40" :stroke-width="1.4" />
@@ -178,7 +188,7 @@
 </template>
 
 <script setup lang="ts">
-import { Camera, ChevronLeft, ChevronRight, Heart, Play, X } from "lucide-vue-next";
+import { Camera, ChevronLeft, ChevronRight, Heart, Play, Sparkles, X } from "lucide-vue-next";
 import { useAuth } from "~/composables/useAuth";
 import { useFavorites } from "~/composables/useFavorites";
 import { cartLineKey, useCart } from "~/composables/useCart";
@@ -412,7 +422,26 @@ function formatPrice(priceCents: number) {
   overflow: hidden;
   border-radius: 8px;
 }
-.lightbox-page { display: flex; flex-direction: column; }
+.lightbox-page { position: relative; display: flex; flex-direction: column; }
+/* Sello «IA» sobre la foto, arriba a la izquierda (como en la casilla de la carta) */
+.ai-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+}
 .lightbox-image {
   width: 100%;
   max-height: 60vh;
