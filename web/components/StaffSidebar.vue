@@ -18,11 +18,28 @@
     </button>
 
     <div class="side-groups">
-      <div v-for="group in groups" :key="group.id" class="side-group">
-        <span class="side-group-title">{{ group.label }}</span>
+      <div v-for="group in groups" :key="group.id" class="side-group" :class="{ open: openGroups.has(group.id) }">
+        <!-- Cada grupo se pliega y despliega con su titulo; al entrar, todos plegados -->
+        <button
+          type="button"
+          class="side-entry side-group-btn"
+          :class="{ active: group.id === currentGroup && !openGroups.has(group.id) }"
+          :aria-expanded="openGroups.has(group.id)"
+          :aria-label="expanded ? undefined : groupAria(group)"
+          :title="expanded ? undefined : group.label"
+          @click="toggleGroup(group.id)"
+        >
+          <span class="side-icon">
+            <component :is="GROUP_ICONS[group.id]" :size="20" :stroke-width="1.8" />
+            <span v-if="group.badge && !expanded && !openGroups.has(group.id)" class="side-dot" :class="{ danger: group.danger }" aria-hidden="true">{{ group.badge }}</span>
+          </span>
+          <span class="side-label">{{ group.label }}</span>
+          <span v-if="group.badge && expanded && !openGroups.has(group.id)" class="side-badge" :class="{ danger: group.danger }">{{ group.badge }}</span>
+          <ChevronDown class="side-chevron" :size="16" :stroke-width="2" aria-hidden="true" />
+        </button>
         <component
           :is="entry.external ? 'a' : 'button'"
-          v-for="entry in group.entries"
+          v-for="entry in openGroups.has(group.id) ? group.entries : []"
           :key="entry.id"
           v-bind="entryAttrs(entry)"
           class="side-entry"
@@ -97,12 +114,14 @@
 </template>
 
 <script setup lang="ts">
-import { Camera, CircleUserRound, Eye, EyeOff, LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-vue-next";
+import { Camera, ChevronDown, CircleUserRound, Eye, EyeOff, Globe, LogOut, PanelLeftClose, PanelLeftOpen, ReceiptText, Store } from "lucide-vue-next";
+import type { Component } from "vue";
 import UserAvatar from "~/components/UserAvatar.vue";
 import StaffProfileDialog from "~/components/StaffProfileDialog.vue";
 import { STAFF_ENTRY_ICONS as ENTRY_ICONS, useStaffMenu, type StaffMenuEntry } from "~/composables/useStaffMenu";
+import type { StaffGroupId } from "~/composables/useStaffSections";
 
-const { staff, person, section, roleLabel, groups, entryAttrs, goTo, switchingView, toggleViewAs, doLogout } = useStaffMenu();
+const { staff, person, section, roleLabel, groups, currentGroup, entryAttrs, goTo, switchingView, toggleViewAs, doLogout } = useStaffMenu();
 
 /** Plegada por defecto (mas sitio para la cola); lo elegido se recuerda en este dispositivo. */
 const STORAGE_KEY = "lq-staff-sidebar-expanded";
@@ -114,6 +133,20 @@ function setExpanded(value: boolean) {
   } catch {
     // sin almacenamiento (modo privado): solo para esta visita
   }
+}
+
+const GROUP_ICONS: Record<StaffGroupId, Component> = { pedidos: ReceiptText, local: Store, web: Globe };
+
+/** Grupos desplegados: al entrar, ninguno (el del apartado abierto se marca en su titulo). */
+const openGroups = ref(new Set<StaffGroupId>());
+function toggleGroup(id: StaffGroupId) {
+  const next = new Set(openGroups.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  openGroups.value = next;
+}
+function groupAria(group: { label: string; badge: number }) {
+  return group.badge ? `${group.label} (${group.badge})` : group.label;
 }
 
 function entryAria(entry: StaffMenuEntry) {
@@ -216,18 +249,15 @@ onBeforeUnmount(() => {
   .side-groups::-webkit-scrollbar { display: none; }
   .side-group { display: flex; flex-direction: column; gap: 2px; }
   .side-group + .side-group { border-top: 1px solid var(--border); padding-top: 6px; }
-  /* Plegada: los titulos de grupo quedan como separadores (la linea de arriba) */
-  .side-group-title { display: none; }
-  .expanded .side-group-title {
-    display: block;
-    padding: 4px 12px 2px;
-    color: var(--text-muted);
-    font-size: 11px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    white-space: nowrap;
-  }
+  .side-group-btn { color: var(--text); font-weight: 600; }
+  .side-group-btn.active { color: var(--accent); }
+  .side-chevron { flex-shrink: 0; color: var(--text-muted); transition: transform 0.15s ease; }
+  .side-group.open .side-chevron { transform: rotate(180deg); }
+  /* Plegada (solo iconos): la flecha, pequeña debajo del icono del grupo */
+  .staff-sidebar:not(.expanded) .side-group-btn { flex-direction: column; gap: 0; min-height: 52px; }
+  .staff-sidebar:not(.expanded) .side-chevron { width: 12px; height: 12px; }
+  /* Las entradas de un grupo abierto, un poco metidas cuando se ven los nombres */
+  .expanded .side-group-btn ~ .side-entry { padding-left: 20px; }
 
   .side-entry {
     position: relative;
