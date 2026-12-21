@@ -50,6 +50,21 @@ export const SITE_SETTINGS_QUERY = gql`
   }
 `;
 
+// Wifi para los clientes: solo para el personal (la API la rechaza sin sesion de personal), por
+// eso va aparte de SITE_SETTINGS_QUERY, que es publica.
+export const WIFI_SETTINGS_QUERY = gql`
+  query WifiSettings {
+    wifiSettings {
+      ssid
+      password
+    }
+  }
+`;
+export interface WifiSettings {
+  ssid: string | null;
+  password: string | null;
+}
+
 export const UPDATE_SITE_SETTINGS = gql`
   mutation UpdateSiteSettings($input: SiteSettingsInput!) {
     updateSiteSettings(input: $input) {

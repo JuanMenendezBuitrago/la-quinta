@@ -32,6 +32,9 @@ export interface SiteSettingsDoc {
   // Enlace para escribir una resena en la ficha de Google (Google Business Profile). Sin el, la
   // cuenta del cliente no invita a dejarla tambien en Google.
   googleReviewUrl?: string;
+  // Wifi para los clientes (QR en el panel del personal). Solo lo lee el personal (Query.wifiSettings).
+  wifiSsid?: string;
+  wifiPassword?: string;
   // Un tramo por dia abierto; el dia que no aparece, la tienda esta cerrada. Las lineas de
   // horario del pie de pagina se generan a partir de aqui (ver scheduleLines).
   openingHours: OpeningHoursDoc[];
@@ -89,6 +92,8 @@ const siteSettingsSchema = new Schema<SiteSettingsDoc>({
   address: { type: String, trim: true, default: "Calle 00 # 00-00\nBarrio Ejemplo, Ciudad" },
   addressMapUrl: { type: String, trim: true },
   googleReviewUrl: { type: String, trim: true },
+  wifiSsid: { type: String, trim: true },
+  wifiPassword: { type: String },
   openingHours: {
     type: [openingHoursSchema],
     default: () => DEFAULT_OPENING_HOURS.map((h) => ({ ...h })),

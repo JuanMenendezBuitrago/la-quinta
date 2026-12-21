@@ -82,10 +82,10 @@ const actions = computed<QuickAction[]>(() => {
     ...sectionAction("tomar", "Tomar pedido", SquarePen, { primary: true }),
     ...sectionAction("historial", "Historial", History),
     // Barra: en el hueco de "Inventario" (lo sigue teniendo en el menu), el QR de la carta para
-    // enseñarselo al cliente. Gestion mantiene Inventario.
+    // enseñarselo al cliente (web, Instagram y wifi, en un carrusel). Gestion mantiene Inventario.
     ...(visible.has("caja")
       ? sectionAction("inventario", "Inventario", Package, { badge: badges.value.inventario, danger: true })
-      : [{ id: "qr", label: "QR carta", icon: QrCode, go: () => qrDialog.value?.open() }]),
+      : [{ id: "qr", label: "QR", icon: QrCode, go: () => qrDialog.value?.open() }]),
   ];
 });
 </script>

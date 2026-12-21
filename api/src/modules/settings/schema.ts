@@ -106,8 +106,17 @@ export const settingsTypeDefs = /* GraphQL */ `
     stampsAmountCents: Int!
   }
 
+  """Wifi para los clientes, para su QR en el panel. Solo para el personal."""
+  type WifiSettings {
+    ssid: String
+    password: String
+  }
+
   input SiteSettingsInput {
     address: String
+    """Wifi para los clientes (se lee con Query.wifiSettings, no en SiteSettings). Vacio = sin wifi."""
+    wifiSsid: String
+    wifiPassword: String
     addressMapUrl: String
     googleReviewUrl: String
     openingHours: [OpeningHoursInput!]
@@ -153,6 +162,9 @@ export const settingsTypeDefs = /* GraphQL */ `
   extend type Query {
     """Publica: la usa el pie de pagina en toda la web, sin necesitar sesion."""
     siteSettings: SiteSettings!
+    """Wifi para los clientes (QR del panel). Requiere sesion de personal: no sale en siteSettings,
+    que es publica."""
+    wifiSettings: WifiSettings!
   }
 
   extend type Mutation {

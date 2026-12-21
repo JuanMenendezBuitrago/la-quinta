@@ -98,6 +98,11 @@ const URL_SETTINGS = ["addressMapUrl", "googleReviewUrl", "socialInstagram", "so
 export const settingsResolvers = {
   Query: {
     siteSettings: () => loadSettings(),
+    wifiSettings: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
+      requireStaff(ctx);
+      const doc = await loadSettings();
+      return { ssid: doc.wifiSsid || null, password: doc.wifiPassword || null };
+    },
   },
   SiteSettings: {
     openingHours: (doc: any) => [...doc.openingHours].sort((a: OpeningHoursDoc, b: OpeningHoursDoc) => a.weekday - b.weekday),
@@ -135,6 +140,15 @@ export const settingsResolvers = {
         if (value != null && value !== "" && (typeof value !== "string" || !/^https?:\/\/[^\s"'<>]+$/i.test(value.trim()))) {
           throw new Error("Los enlaces (mapa, reseñas en Google y redes sociales) tienen que empezar por https://");
         }
+      }
+      // Wifi: nombre (hasta 32 caracteres) y contraseña (hasta 63, la de WPA); vacio = sin dato.
+      for (const [key, max, what] of [["wifiSsid", 32, "El nombre del wifi"], ["wifiPassword", 63, "La contraseña del wifi"]] as const) {
+        const value = args.input[key];
+        if (value === undefined) continue;
+        if (value !== null && typeof value !== "string") throw new Error(`${what} no es válido`);
+        const text = key === "wifiSsid" ? ((value as string | null) ?? "").trim() : ((value as string | null) ?? "");
+        if (text.length > max) throw new Error(`${what} puede tener como mucho ${max} caracteres`);
+        args.input[key] = text || null;
       }
       if (args.input.openingHours) {
         const problem = validateOpeningHours(args.input.openingHours as OpeningHoursDoc[]);

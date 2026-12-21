@@ -154,6 +154,20 @@
                 En Google Business Profile, «Pedir reseñas» (o «Compartir formulario de reseñas»). Con él, en «Mi cuenta» el cliente ve, junto a su opinión sobre el local, un apartado con el logo de Google que le invita a valorarnos allí (buena o mala), y en cada pedido ya valorado, un enlace para compartirla también en Google. Vacío = no se muestra.
               </span>
             </label>
+            <div class="field-row">
+              <label class="field">
+                <span class="field-label">Wifi para clientes: nombre de la red</span>
+                <input v-model="form.wifiSsid" type="text" maxlength="32" autocomplete="off" placeholder="LA QUINTA" />
+              </label>
+              <label class="field">
+                <span class="field-label">Contraseña del wifi</span>
+                <input v-model="form.wifiPassword" type="text" maxlength="63" autocomplete="off" spellcheck="false" />
+              </label>
+            </div>
+            <span class="muted wifi-help">
+              Con ellos, el botón «QR» de la barra inferior del panel enseña el QR para conectarse al wifi (y la
+              contraseña escrita, para portátiles). Solo los ve el personal. Vacío = sin QR de wifi.
+            </span>
             <div class="field">
               <span class="field-label">Horario</span>
               <span class="muted">Los clientes solo pueden elegir recogida dentro de este horario. El pie de página lo muestra agrupando los días iguales.</span>
@@ -331,6 +345,8 @@ import { useStaffAuth } from "~/composables/useAuth";
 import MobileTabs from "~/components/MobileTabs.vue";
 import {
   SITE_SETTINGS_QUERY,
+  WIFI_SETTINGS_QUERY,
+  type WifiSettings,
   UPDATE_SITE_SETTINGS,
   type OpeningHours,
   type SiteSettings,
@@ -404,6 +420,9 @@ const rewardMatch = computed(() => {
   return text ? (menuItems.value.find((i) => i.name.trim().toLocaleLowerCase("es") === text) ?? null) : null;
 });
 const settings = computed(() => result.value?.siteSettings ?? null);
+// Wifi: consulta aparte, solo para el personal (no va en la configuracion publica).
+const { result: wifiResult, refetch: refetchWifi } = useQuery<{ wifiSettings: WifiSettings }>(WIFI_SETTINGS_QUERY);
+const wifi = computed(() => wifiResult.value?.wifiSettings ?? null);
 const loadError = computed(() => (error.value ? "No se pudo cargar la configuración." : ""));
 
 function emptyForm() {
@@ -411,6 +430,8 @@ function emptyForm() {
     address: "",
     addressMapUrl: "",
     googleReviewUrl: "",
+    wifiSsid: "",
+    wifiPassword: "",
     openingHours: openingHoursForm([]),
     phone: "",
     email: "",
@@ -441,6 +462,15 @@ function emptyForm() {
 }
 
 const form = reactive(emptyForm());
+
+// Wifi: se rellena al llegar (va aparte de la configuracion publica).
+watch(
+  wifi,
+  (val) => {
+    if (val) Object.assign(form, { wifiSsid: val.ssid ?? "", wifiPassword: val.password ?? "" });
+  },
+  { immediate: true }
+);
 
 // Rellena el formulario en cuanto llegan los datos (y si se recargan tras guardar).
 watch(
@@ -611,6 +641,8 @@ async function submit() {
         address: form.address.trim() || null,
         addressMapUrl: form.addressMapUrl.trim() || null,
         googleReviewUrl: form.googleReviewUrl.trim() || null,
+        // Solo si ya se habian cargado: si no, se borrarian los guardados.
+        ...(wifi.value ? { wifiSsid: form.wifiSsid.trim() || null, wifiPassword: form.wifiPassword || null } : {}),
         openingHours: form.openingHours
           .filter((d) => d.isOpen)
           .map(({ weekday, open, close }) => ({ weekday, open, close })),
@@ -644,6 +676,7 @@ async function submit() {
     });
     if (payrollPayload) await useMutation(UPDATE_PAYROLL_SETTINGS).mutate({ input: payrollPayload });
     await refetch();
+    if (wifi.value) await refetchWifi();
     if (payrollPayload) await refetchPayroll();
     saved.value = true;
     if (savedTimeout) clearTimeout(savedTimeout);
@@ -697,6 +730,9 @@ onBeforeUnmount(() => {
 
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field-label { font-size: 14px; font-weight: 600; }
+/* Dos campos en la misma fila (wifi: red y contraseña); en el movil, uno debajo del otro */
+.field-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.wifi-help { margin-top: -6px; }
 .field .muted { font-size: 13.5px; }
 .test-print { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 4px; }
 .test-print .button { display: inline-flex; align-items: center; gap: 8px; }
