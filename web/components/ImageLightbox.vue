@@ -63,6 +63,21 @@
                   </button>
                 </div>
                 <p v-if="product.description" class="lightbox-desc">{{ product.description }}</p>
+                <!-- Foto principal generada con IA (y es la que se esta viendo): se invita a mandar una de
+                     verdad, que es como se van sustituyendo. Con sello si las fotos dan sellos. -->
+                <div v-if="product.hasRealPhoto === false && !shownPhoto" class="ai-photo-note">
+                  <Camera class="ai-photo-icon" :size="18" :stroke-width="1.8" aria-hidden="true" />
+                  <p>
+                    <strong>Psst… esta foto no es real: la hizo una IA.</strong> ¿Nos ayudas a que lo sea? Pide
+                    {{ product.name }}, hazle una foto y envíanosla desde
+                    <NuxtLink to="/cuenta">Mi cuenta</NuxtLink>.
+                    <template v-if="maxPhotoStamps !== 0">
+                      Si la publicamos en la carta, te ganas un sello de regalo.
+                      <NuxtLink to="/ganar">Cómo funciona</NuxtLink>
+                    </template>
+                    <template v-else>Si la publicamos, saldrá aquí en la carta.</template>
+                  </p>
+                </div>
                 <!-- Mas fotos del producto y de clientes aprobadas: un toque la muestra arriba, en grande -->
                 <div v-if="customerPhotos.length" class="customer-photos">
                   <span class="lightbox-qty-label">Más fotos</span>
@@ -157,7 +172,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronLeft, ChevronRight, Heart, Play, X } from "lucide-vue-next";
+import { Camera, ChevronLeft, ChevronRight, Heart, Play, X } from "lucide-vue-next";
 import { useAuth } from "~/composables/useAuth";
 import { useFavorites } from "~/composables/useFavorites";
 import { cartLineKey, useCart } from "~/composables/useCart";
@@ -171,7 +186,7 @@ import {
   syncComboOptions,
   priceNow,
 } from "~/composables/useMenu";
-import { useCustomerOrdering, useMenuPriceFormat } from "~/composables/useSiteSettings";
+import { useCustomerOrdering, useMaxPhotoStamps, useMenuPriceFormat } from "~/composables/useSiteSettings";
 import type { LightboxProduct } from "~/composables/useLightbox";
 import { gql } from "graphql-tag";
 import { useImageUrl } from "~/composables/useImageUrl";
@@ -229,6 +244,8 @@ const coffeeFacts = computed(() => {
   ].filter((f) => f.value);
 });
 const canOrder = useCustomerOrdering();
+// 0: las fotos no dan sellos (Configuracion); entonces el aviso de la foto de IA no los promete.
+const maxPhotoStamps = useMaxPhotoStamps();
 
 // Cafe en grano con varios tamanos: el producto que se pide es el del tamano elegido (al abrir,
 // el mas economico). En el resto de productos, el propio producto.
@@ -418,6 +435,18 @@ function formatPrice(priceCents: number) {
 .lightbox-name { margin: 0; }
 .lightbox-price { color: var(--accent); font-size: 15px; font-weight: 600; white-space: nowrap; }
 .lightbox-desc { color: var(--text-muted); font-size: 13.5px; line-height: 1.5; margin: 8px 0 0; }
+.ai-photo-note {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+.ai-photo-icon { flex-shrink: 0; margin-top: 1px; color: var(--accent-strong); }
+.ai-photo-note p { margin: 0; font-size: 13px; line-height: 1.5; }
+.ai-photo-note a { color: var(--accent-strong); font-weight: 600; }
 .lightbox-allergens { color: var(--text-muted); font-size: 11.5px; margin: 6px 0 0; opacity: 0.8; }
 
 .lightbox-qty-row {

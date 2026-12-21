@@ -9,6 +9,8 @@ export interface LightboxProduct {
   imageUrl?: string | null;
   /** Mas fotos del producto (Carta): salen en la tira «Más fotos», antes de las de clientes. */
   extraImageUrls?: string[];
+  /** false: la foto principal es de las generadas con IA (la ficha invita a mandar una de verdad). */
+  hasRealPhoto?: boolean;
   modifiers?: MenuItemModifier[];
   coffee?: CoffeeDetails | null;
   /** Cafe en grano con varios tamanos: se elige uno y se anade ese producto. */
