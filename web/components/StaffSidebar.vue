@@ -210,6 +210,9 @@ onBeforeUnmount(() => {
     width: var(--sidebar-w);
     display: flex;
     flex-direction: column;
+    /* El nav { align-items: center } de app.vue tambien alcanza a este nav (es la raiz del componente):
+       sin esto, la lista de iconos mide lo que un icono y recorta las burbujas de los contadores */
+    align-items: stretch;
     gap: 4px;
     padding: 10px 8px calc(10px + env(safe-area-inset-bottom));
     background: var(--surface);
