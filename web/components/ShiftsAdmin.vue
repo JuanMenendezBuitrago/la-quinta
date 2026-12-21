@@ -958,6 +958,11 @@ async function copyPreviousWeek() {
 }
 
 // ---------- Dialogo ----------
+// Atajos de horario al crear un turno (ademas de "Todo el dia").
+const SHIFT_PRESETS = [
+  { label: "Mañana", start: "09:00", end: "14:00" },
+  { label: "Tarde", start: "14:00", end: "20:00" },
+];
 const dialog = ref<HTMLDialogElement | null>(null);
 const form = reactive({ id: "", staffId: "", date: "", dates: [] as string[], start: "", end: "", note: "" });
 const formError = ref("");
@@ -975,14 +980,16 @@ const presets = computed(() => {
   const open = toMin(h.open);
   const close = toMin(h.close);
   const span = close - open;
-  if (span <= 8 * 60) return [{ label: "Todo el día", start: h.open, end: h.close }];
-  // Dos turnos que se solapan en medio (relevo), redondeados a la media hora.
-  const half = Math.round((open + span / 2) / 30) * 30;
-  return [
-    { label: "Mañana", start: h.open, end: fromMin(Math.min(half + 60, close)) },
-    { label: "Tarde", start: fromMin(Math.max(half - 60, open)), end: h.close },
-    { label: "Todo el día", start: h.open, end: h.close },
-  ];
+  const allDay = { label: "Todo el día", start: h.open, end: h.close };
+  if (span <= 8 * 60) return [allDay];
+  // Turnos fijos del local: mañana de 9 a 14 y tarde de 14 a 20 (SHIFT_PRESETS), recortados al
+  // horario de ese dia si abre mas tarde o cierra antes.
+  const fixed = SHIFT_PRESETS.flatMap((p) => {
+    const start = Math.max(toMin(p.start), open);
+    const end = Math.min(toMin(p.end), close);
+    return end > start ? [{ label: p.label, start: fromMin(start), end: fromMin(end) }] : [];
+  });
+  return [...fixed, allDay];
 });
 function applyPreset(p: { start: string; end: string }) {
   form.start = p.start;
