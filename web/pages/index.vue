@@ -104,6 +104,16 @@
           >
             <Heart :size="14" :stroke-width="1.8" />
           </button>
+          <!-- Foto generada con IA (aun sin una de verdad): sello arriba a la izquierda, junto al corazon si lo hay -->
+          <span
+            v-if="showPhotos && item.imageUrl && !item.hasRealPhoto"
+            class="ai-badge"
+            title="Foto generada con IA"
+            role="img"
+            aria-label="Foto generada con IA"
+          >
+            <Sparkles :size="10" :stroke-width="2.2" aria-hidden="true" />IA
+          </span>
         </article>
       </div>
     </section>
@@ -127,7 +137,7 @@
 </template>
 
 <script setup lang="ts">
-import { BadgePercent, Clock, Heart, Plus, Star } from "lucide-vue-next";
+import { BadgePercent, Clock, Heart, Plus, Sparkles, Star } from "lucide-vue-next";
 import { useStoreTime } from "~/composables/useStoreTime";
 import { useAuth } from "~/composables/useAuth";
 import { useFavorites } from "~/composables/useFavorites";
@@ -607,6 +617,27 @@ function openProduct(item: any) {
 .fav-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pill-heart { vertical-align: -2px; margin-right: 2px; }
 
+/* Sello «IA» sobre las fotos generadas con IA: arriba a la izquierda, o junto al corazon */
+.ai-badge {
+  position: absolute;
+  top: 9px;
+  left: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+}
+.fav-btn + .ai-badge { left: 40px; }
+
 .add-btn {
   position: absolute;
   top: 6px;
@@ -632,6 +663,8 @@ function openProduct(item: any) {
   .add-btn { width: 34px; height: 34px; top: 8px; right: 8px; }
   .fav-btn { width: 34px; height: 34px; top: 8px; left: 8px; }
   .featured-tag { font-size: 11px; padding: 4px 8px; }
+  .ai-badge { top: 14px; left: 8px; font-size: 11px; }
+  .fav-btn + .ai-badge { left: 48px; }
   .item:not(:has(.item-image)) .featured-tag { right: 8px; bottom: 8px; }
 }
 
