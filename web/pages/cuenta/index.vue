@@ -169,7 +169,7 @@
                   <StarRating :model-value="reviewByOrder.get(order.id)!.rating" display :size="16" />
                   <span v-if="reviewByOrder.get(order.id)!.comment" class="review-comment">«{{ reviewByOrder.get(order.id)!.comment }}»</span>
                   <button type="button" class="link-button" @click="editingOrderId = order.id">Editar</button>
-                  <GoogleReviewButton :comment="reviewByOrder.get(order.id)!.comment" />
+                  <GoogleReviewButton compact :comment="reviewByOrder.get(order.id)!.comment" />
                 </div>
                 <button v-else type="button" class="link-button rate" @click="editingOrderId = order.id">
                   <Star :size="14" :stroke-width="1.8" aria-hidden="true" />
@@ -196,7 +196,8 @@
             <div class="card">
               <p class="muted review-intro">¿Cómo ha sido tu experiencia con nosotros? Solo la lee el equipo del local.</p>
               <ReviewForm :key="generalReview?.id ?? 'nueva'" :existing="generalReview" @saved="onReviewSaved" />
-              <GoogleReviewButton v-if="generalReview" class="general-google" :comment="generalReview.comment" />
+              <!-- Siempre (tambien antes de valorar): la invitacion a Google no depende de la opinion -->
+              <GoogleReviewButton class="general-google" :comment="generalReview?.comment" />
             </div>
           </section>
 

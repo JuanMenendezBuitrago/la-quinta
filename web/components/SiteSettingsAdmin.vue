@@ -151,7 +151,7 @@
               <span class="field-label">Enlace para dejar una reseña en Google</span>
               <input v-model="form.googleReviewUrl" type="url" placeholder="https://g.page/r/…/review" />
               <span class="muted">
-                En Google Business Profile, «Pedir reseñas». Con él, el cliente que valora su pedido o el local en su cuenta ve un botón para dejar la reseña también en Google. Vacío = no se muestra.
+                En Google Business Profile, «Pedir reseñas» (o «Compartir formulario de reseñas»). Con él, en «Mi cuenta» el cliente ve, junto a su opinión sobre el local, un apartado con el logo de Google que le invita a valorarnos allí (buena o mala), y en cada pedido ya valorado, un enlace para compartirla también en Google. Vacío = no se muestra.
               </span>
             </label>
             <div class="field">
