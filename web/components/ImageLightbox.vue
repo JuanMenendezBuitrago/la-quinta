@@ -39,7 +39,9 @@
                 autoplay
                 playsinline
               />
-              <img v-else :src="shownPhoto ? shownPhoto.src : url" alt="" class="lightbox-image" />
+              <!-- Foto de un producto: llena el hueco (recortando lo que sobre) en vez de dejar franjas negras.
+                   Recibos y fotos sueltas (sin producto) se ven enteras. -->
+              <img v-else :src="shownPhoto ? shownPhoto.src : url" alt="" class="lightbox-image" :class="{ 'lightbox-image--fill': product }" />
               <!-- Mirando otra foto: quien la hizo (si es de cliente o del personal) y volver a la principal -->
               <p v-if="shownPhoto" class="customer-photo-caption">
                 <template v-if="!shownPhoto.id.startsWith('extra:')">{{ shownPhoto.mediaType === "VIDEO" ? "Vídeo" : "Foto" }} de {{ shownPhoto.authorLabel ?? "un cliente" }}</template>
@@ -406,6 +408,7 @@ function formatPrice(priceCents: number) {
   object-fit: contain;
   background: #000;
 }
+.lightbox-image--fill { object-fit: cover; }
 .lightbox-info {
   background: var(--surface);
   border-radius: 0 0 8px 8px;
