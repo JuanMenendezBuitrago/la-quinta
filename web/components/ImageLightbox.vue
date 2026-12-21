@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <Transition name="lightbox-fade">
-      <div v-if="url" class="lightbox" @click="$emit('close')">
+      <div v-if="url || product" class="lightbox" @click="$emit('close')">
         <button class="lightbox-close" type="button" aria-label="Cerrar" @click.stop="$emit('close')">
           <X :size="18" :stroke-width="1.6" />
         </button>
@@ -27,7 +27,7 @@
 
         <div class="lightbox-card" @click.stop @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
           <Transition :name="direction === -1 ? 'slide-prev' : 'slide-next'" mode="out-in">
-            <div :key="url" class="lightbox-page">
+            <div :key="`${product?.id ?? ''}|${url ?? ''}`" class="lightbox-page">
               <!-- Videos (solo del personal): se reproducen en el sitio de la foto -->
               <video
                 v-if="shownPhoto?.mediaType === 'VIDEO'"
@@ -41,7 +41,12 @@
               />
               <!-- Foto de un producto: llena el hueco (recortando lo que sobre) en vez de dejar franjas negras.
                    Recibos y fotos sueltas (sin producto) se ven enteras. -->
-              <img v-else :src="shownPhoto ? shownPhoto.src : url" alt="" class="lightbox-image" :class="{ 'lightbox-image--fill': product }" />
+              <img v-else-if="shownPhoto || url" :src="shownPhoto ? shownPhoto.src : url!" alt="" class="lightbox-image" :class="{ 'lightbox-image--fill': product }" />
+              <!-- Producto sin foto: un hueco con una camara (abajo se invita a mandar la primera) -->
+              <div v-else class="lightbox-noimage" aria-hidden="true">
+                <Camera :size="40" :stroke-width="1.4" />
+                <span>Aún sin foto</span>
+              </div>
               <!-- Mirando otra foto: quien la hizo (si es de cliente o del personal) y volver a la principal -->
               <p v-if="shownPhoto" class="customer-photo-caption">
                 <template v-if="!shownPhoto.id.startsWith('extra:')">{{ shownPhoto.mediaType === "VIDEO" ? "Vídeo" : "Foto" }} de {{ shownPhoto.authorLabel ?? "un cliente" }}</template>
@@ -65,14 +70,13 @@
                   </button>
                 </div>
                 <p v-if="product.description" class="lightbox-desc">{{ product.description }}</p>
-                <!-- Foto principal generada con IA (y es la que se esta viendo): se invita a mandar una de
-                     verdad, que es como se van sustituyendo. Con sello si las fotos dan sellos. -->
-                <div v-if="product.hasRealPhoto === false && !shownPhoto" class="ai-photo-note">
+                <!-- Foto principal generada con IA, o ninguna (y no se esta mirando otra de la tira): se
+                     invita a mandar una de verdad, que es como se van poniendo. Con sello si las fotos dan sellos. -->
+                <div v-if="photoInvite" class="ai-photo-note">
                   <Camera class="ai-photo-icon" :size="18" :stroke-width="1.8" aria-hidden="true" />
                   <p>
-                    <strong>Psst… esta foto no es real: la hizo una IA.</strong> ¿Nos ayudas a que lo sea? Pide
-                    {{ product.name }}, hazle una foto y envíanosla desde
-                    <NuxtLink to="/cuenta">Mi cuenta</NuxtLink>.
+                    <strong>{{ photoInvite.title }}</strong> {{ photoInvite.ask }} Pide {{ product.name }}, hazle una
+                    foto y envíanosla desde <NuxtLink to="/cuenta">Mi cuenta</NuxtLink>.
                     <template v-if="maxPhotoStamps !== 0">
                       Si la publicamos en la carta, te ganas un sello de regalo.
                       <NuxtLink to="/ganar">Cómo funciona</NuxtLink>
@@ -246,7 +250,7 @@ const coffeeFacts = computed(() => {
   ].filter((f) => f.value);
 });
 const canOrder = useCustomerOrdering();
-// 0: las fotos no dan sellos (Configuracion); entonces el aviso de la foto de IA no los promete.
+// 0: las fotos no dan sellos (Configuracion); entonces el aviso de la foto no los promete.
 const maxPhotoStamps = useMaxPhotoStamps();
 
 // Cafe en grano con varios tamanos: el producto que se pide es el del tamano elegido (al abrir,
@@ -281,7 +285,7 @@ const { result: photosResult } = useQuery<{
 }>(
   PRODUCT_PHOTOS,
   () => ({ menuItemId: target.value?.id ?? "" }),
-  () => ({ enabled: !!props.url && !!target.value?.id })
+  () => ({ enabled: (!!props.url || !!props.product) && !!target.value?.id })
 );
 // Primero las demas fotos del producto puestas en Carta (a nombre del local), luego las de clientes.
 const customerPhotos = computed(() => [
@@ -299,6 +303,14 @@ const customerPhotos = computed(() => [
 // La foto de cliente que se esta mirando en grande; al cambiar de producto, vuelve la del local.
 const shownPhoto = ref<(typeof customerPhotos.value)[number] | null>(null);
 watch(() => props.product?.id, () => (shownPhoto.value = null));
+
+// Invitacion a mandar una foto: si el producto no tiene ninguna, o la suya es de IA.
+const photoInvite = computed(() => {
+  if (!props.product || shownPhoto.value) return null;
+  if (!props.url) return { title: "¡Ups, este todavía no tiene foto!", ask: "¿Te animas a ser quien le ponga cara?" };
+  if (props.product.hasRealPhoto === false) return { title: "Psst… esta foto no es real: la hizo una IA.", ask: "¿Nos ayudas a que lo sea?" };
+  return null;
+});
 
 // Opcion elegida en cada grupo de una sola opcion; al pasar a otro producto vuelve a la de su receta.
 const singleChoice = computed(() => (props.product?.modifiers ?? []).filter((m) => m.group.maxSelect === 1));
@@ -409,6 +421,19 @@ function formatPrice(priceCents: number) {
   background: #000;
 }
 .lightbox-image--fill { object-fit: cover; }
+.lightbox-noimage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: min(90vw, 480px); /* sin foto que la ensanche, la ficha tendria el ancho del texto */
+  height: min(220px, 30vh);
+  border-radius: 8px 8px 0 0;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-size: 13px;
+}
 .lightbox-info {
   background: var(--surface);
   border-radius: 0 0 8px 8px;

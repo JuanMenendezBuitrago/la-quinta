@@ -63,6 +63,14 @@
             @click="openProduct(item)"
             @keydown.enter="openProduct(item)"
           />
+          <!-- Sin foto: toda la casilla abre la ficha (con la invitacion a mandar la primera foto) -->
+          <button
+            v-else-if="showPhotos"
+            type="button"
+            class="item-open"
+            :aria-label="`Ver ${item.name}`"
+            @click="openProduct(item)"
+          />
           <div class="item-info">
             <h3 class="item-name">{{ item.name }}</h3>
             <p v-if="!showPhotos && item.description" class="item-desc">{{ item.description }}</p>
@@ -353,22 +361,19 @@ const { lightboxUrl, lightboxProduct, hasPrev, hasNext, direction, openGallery, 
   useLightbox();
 const { resolveImageUrl } = useImageUrl();
 
-// Lista plana de todos los productos con foto, en el mismo orden en que aparecen en la
+// Lista plana de todos los productos (tambien los que no tienen foto: su ficha va sin ella), en el mismo orden en que aparecen en la
 // carta (categoria a categoria). Es lo que permite el swipe / las flechas de la vista
 // ampliada: navegar de un producto al siguiente sin volver al grid, cruzando categorias.
 const navigableItems = computed(() =>
   menu.value.flatMap((category) =>
-    menuEntries(category.items).flatMap((item) => {
-      const url = resolveImageUrl(item.imageUrl);
-      return url ? [{ url, product: item }] : [];
-    })
+    menuEntries(category.items).map((item) => ({ url: resolveImageUrl(item.imageUrl) ?? null, product: item }))
   )
 );
 
-// Un cafe con varios tamanos abre su ficha para elegir cual; sin foto (o con las fotos desactivadas) no hay ficha, asi que se
+// Un cafe con varios tamanos abre su ficha para elegir cual; con las fotos desactivadas no hay ficha, asi que se
 // anade el tamano mas economico (en el carrito se ve cual es).
 function onAdd(item: MenuEntry) {
-  if (item.sizes && item.imageUrl && showPhotos.value) return openProduct(item);
+  if (item.sizes && showPhotos.value) return openProduct(item);
   const target = item.sizes ? { ...item, id: item.sizes[0].menuItemId, name: item.sizes[0].name } : item;
   add(
     { id: target.id, name: target.name, priceCents: item.sizes ? target.priceCents : priceNow(target), imageUrl: resolveImageUrl(item.imageUrl) },
@@ -474,6 +479,16 @@ function openProduct(item: any) {
   object-fit: cover;
   cursor: zoom-in;
 }
+/* Casilla sin foto: boton invisible que la cubre (el + y el corazon van por encima) */
+.item-open {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: zoom-in;
+}
+.item-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .item-info {
   position: absolute;
   left: 0;

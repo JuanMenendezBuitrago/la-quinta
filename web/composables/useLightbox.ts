@@ -18,7 +18,8 @@ export interface LightboxProduct {
 }
 
 interface LightboxEntry {
-  url: string;
+  /** null: producto sin foto (la ficha se abre igual, con un hueco en su lugar). */
+  url: string | null;
   product: LightboxProduct | null;
 }
 
@@ -30,6 +31,7 @@ export function useLightbox() {
 
   const lightboxUrl = computed(() => items.value[index.value]?.url ?? null);
   const lightboxProduct = computed(() => items.value[index.value]?.product ?? null);
+  const isOpen = computed(() => items.value.length > 0);
   const hasPrev = computed(() => items.value.length > 1 && index.value > 0);
   const hasNext = computed(() => items.value.length > 1 && index.value < items.value.length - 1);
   // Sentido del ultimo paso, para que la vista ampliada anime la entrada/salida en la
@@ -68,7 +70,7 @@ export function useLightbox() {
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (!lightboxUrl.value) return;
+    if (!isOpen.value) return;
     if (event.key === "Escape") closeLightbox();
     else if (event.key === "ArrowLeft") goPrev();
     else if (event.key === "ArrowRight") goNext();
