@@ -1,4 +1,5 @@
 import { encode } from "uqr";
+import { GOOGLE_LOGO_PATHS } from "./googleLogo";
 
 /**
  * QR en SVG, con un logo opcional en el centro (como los grabados del local: web con el querubin,
@@ -65,6 +66,11 @@ export const INSTAGRAM_LOGO: QrLogo = {
     circle(50, 50, 11),
     circle(67.5, 32.5, 4.5),
   ].join("")}"/>`,
+};
+
+/** La «G» de Google, en sus colores (la unica que no va en el color del QR). */
+export const GOOGLE_LOGO: QrLogo = {
+  svg: `<g transform="scale(${100 / 48})">${GOOGLE_LOGO_PATHS.map((p) => `<path fill="${p.fill}" d="${p.d}"/>`).join("")}</g>`,
 };
 
 /** Icono de wifi: tres arcos y un punto, como formas rellenas. */

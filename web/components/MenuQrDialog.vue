@@ -1,7 +1,7 @@
 <template>
   <!-- QR para enseñar al cliente en la tablet o el movil y que lo escanee con su camara: la web (la
-       carta), Instagram y el wifi, en un carrusel que se pasa deslizando (o con las flechas y los
-       puntos). Instagram y el wifi solo si estan en Configuración. Se abre con open(); se cierra con
+       carta), Instagram, las reseñas de Google y el wifi, en un carrusel que se pasa deslizando (o con
+       las flechas y los puntos). Todos menos la web, solo si estan en Configuración. Se abre con open(); se cierra con
        la ×, pulsando fuera o con Escape. Fondo negro y el QR en el crema del texto de la web. -->
   <dialog ref="dialog" class="qr-dialog" aria-label="Códigos QR" autofocus @click.self="close">
     <div class="qr-dialog-body">
@@ -50,8 +50,8 @@
 
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight } from "lucide-vue-next";
-import { SITE_SETTINGS_QUERY, WIFI_SETTINGS_QUERY, type SiteSettings, type WifiSettings } from "~/composables/useSiteSettings";
-import { INSTAGRAM_LOGO, WIFI_LOGO, cherubLogo, qrSvg, wifiQrText, type QrLogo } from "~/utils/qrSvg";
+import { SITE_SETTINGS_QUERY, WIFI_SETTINGS_QUERY, useGoogleReviewUrl, type SiteSettings, type WifiSettings } from "~/composables/useSiteSettings";
+import { GOOGLE_LOGO, INSTAGRAM_LOGO, WIFI_LOGO, cherubLogo, qrSvg, wifiQrText, type QrLogo } from "~/utils/qrSvg";
 
 // Colores: fondo negro y el QR (y el logo) en el crema del texto de la web (--text en main.css).
 const QR_COLOR = "#f3ead0";
@@ -62,6 +62,7 @@ const track = ref<HTMLElement | null>(null);
 const current = ref(0);
 
 const { result: settingsResult } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
+const googleReviewUrl = useGoogleReviewUrl();
 // Solo personal; se pide al abrir por primera vez.
 const wifiEnabled = ref(false);
 const { result: wifiResult, refetch: refetchWifi } = useQuery<{ wifiSettings: WifiSettings }>(WIFI_SETTINGS_QUERY, null, () => ({
@@ -112,6 +113,15 @@ const slides = computed<Slide[]>(() => {
       hint: "Escanéalo con la cámara del móvil",
       svg: make(instagram, INSTAGRAM_LOGO),
       caption: handle && handle !== instagram ? `@${handle}` : instagram.replace(/^https?:\/\//, ""),
+    });
+  }
+  if (googleReviewUrl.value) {
+    list.push({
+      id: "google",
+      title: "Déjanos tu reseña en Google",
+      hint: "Escanéalo con la cámara del móvil",
+      svg: make(googleReviewUrl.value, GOOGLE_LOGO),
+      caption: "¡Gracias por tu opinión!",
     });
   }
   const wifi = wifiResult.value?.wifiSettings;
