@@ -64,7 +64,7 @@ const current = ref(0);
 const { result: settingsResult } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
 // Solo personal; se pide al abrir por primera vez.
 const wifiEnabled = ref(false);
-const { result: wifiResult } = useQuery<{ wifiSettings: WifiSettings }>(WIFI_SETTINGS_QUERY, null, () => ({
+const { result: wifiResult, refetch: refetchWifi } = useQuery<{ wifiSettings: WifiSettings }>(WIFI_SETTINGS_QUERY, null, () => ({
   enabled: wifiEnabled.value,
   fetchPolicy: "cache-and-network",
 }));
@@ -147,6 +147,9 @@ function onKeydown(e: KeyboardEvent) {
 
 async function open() {
   origin.value = window.location.origin;
+  // La primera vez se activa la consulta; las siguientes se vuelve a pedir, por si gestion ha
+  // cambiado el wifi con el panel ya abierto en la tablet.
+  if (wifiEnabled.value) refetchWifi()?.catch(() => {});
   wifiEnabled.value = true;
   loadCherub();
   dialog.value?.showModal();

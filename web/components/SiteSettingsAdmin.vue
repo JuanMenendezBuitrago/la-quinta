@@ -157,7 +157,7 @@
             <div class="field-row">
               <label class="field">
                 <span class="field-label">Wifi para clientes: nombre de la red</span>
-                <input v-model="form.wifiSsid" type="text" maxlength="32" autocomplete="off" placeholder="LA QUINTA" />
+                <input v-model="form.wifiSsid" type="text" maxlength="32" autocomplete="off" placeholder="Nombre exacto, como sale en el móvil" />
               </label>
               <label class="field">
                 <span class="field-label">Contraseña del wifi</span>
@@ -629,9 +629,14 @@ function stampsCategoryIdsInput() {
 }
 
 async function submit() {
-  saving.value = true;
   formError.value = "";
   saved.value = false;
+  // Sin el nombre de la red no se puede hacer el QR del wifi (solo con la contraseña no vale).
+  if (form.wifiPassword && !form.wifiSsid.trim()) {
+    formError.value = "Falta el nombre de la red del wifi: sin él no se puede hacer su QR.";
+    return;
+  }
+  saving.value = true;
   try {
     // Los pluses primero: si algo no vale, no se guarda nada a medias.
     const payrollPayload = payroll.value ? payrollInput() : null;
