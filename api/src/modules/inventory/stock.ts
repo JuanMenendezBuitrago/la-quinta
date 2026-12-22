@@ -40,14 +40,25 @@ export async function applyMovement(data: MovementData): Promise<SupplyDoc> {
   const delta = roundQty(data.delta);
   const movement = await StockMovement.create({ ...data, delta });
   // Atomico. Salida: no baja de 0 (y si ya estuviera por debajo, no baja mas). Entrada: suma tal cual.
-  const before = await Supply.findOneAndUpdate(
-    { _id: data.supplyId },
-    delta < 0
-      ? [{ $set: { stock: { $round: [{ $max: [{ $min: ["$stock", 0] }, { $add: ["$stock", delta] }] }, 2] } } }]
-      : { $inc: { stock: delta } },
-    { new: false }
-  ).lean();
-  if (!before) throw new Error("Insumo no encontrado");
+  // updatePipeline: mongoose 9 rechaza las actualizaciones con pipeline (array) si no se piden asi.
+  let before: SupplyDoc | null;
+  try {
+    before = await Supply.findOneAndUpdate(
+      { _id: data.supplyId },
+      delta < 0
+        ? [{ $set: { stock: { $round: [{ $max: [{ $min: ["$stock", 0] }, { $add: ["$stock", delta] }] }, 2] } } }]
+        : { $inc: { stock: delta } },
+      { new: false, updatePipeline: true }
+    ).lean<SupplyDoc>();
+  } catch (err) {
+    // Sin saldo actualizado, el movimiento no debe quedar en el ledger (descuadraria el stock).
+    await StockMovement.deleteOne({ _id: movement._id });
+    throw err;
+  }
+  if (!before) {
+    await StockMovement.deleteOne({ _id: movement._id });
+    throw new Error("Insumo no encontrado");
+  }
   const after = delta < 0 ? roundQty(Math.max(Math.min(before.stock, 0), before.stock + delta)) : roundQty(before.stock + delta);
   const applied = roundQty(after - before.stock);
   if (applied !== delta) {
