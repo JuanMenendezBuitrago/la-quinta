@@ -5,7 +5,8 @@
        modules/instagram en la API); Facebook vuelve a /staff/instagram/callback, que deja el codigo
        en sessionStorage y trae aqui, donde se termina la conexion. -->
   <section class="social-panel">
-    <div class="card ig-account">
+    <!-- Conexion de la cuenta: solo gestion -->
+    <div v-if="isGestion" class="card ig-account">
       <Instagram :size="22" aria-hidden="true" />
       <div class="ig-account-text">
         <template v-if="!status">
@@ -17,18 +18,17 @@
         </template>
         <template v-else-if="!status.connected">
           <strong>Instagram sin conectar</strong>
-          <span class="muted">{{ isGestion ? "Conecta la cuenta del local con tu Facebook." : "Gestión tiene que conectar la cuenta del local." }}</span>
+          <span class="muted">Conecta la cuenta del local con tu Facebook.</span>
         </template>
         <template v-else>
           <strong>@{{ status.username }}</strong>
           <span v-if="status.needsReconnect" class="muted warn">
-            <TriangleAlert :size="14" aria-hidden="true" /> Instagram ya no acepta el acceso:
-            {{ isGestion ? "vuelve a conectar la cuenta." : "gestión tiene que volver a conectarla." }}
+            <TriangleAlert :size="14" aria-hidden="true" /> Instagram ya no acepta el acceso: vuelve a conectar la cuenta.
           </span>
           <span v-else-if="status.expiresAt" class="muted" :class="{ warn: expiresSoon }">Acceso hasta el {{ formatDate(status.expiresAt) }}</span>
         </template>
       </div>
-      <div v-if="isGestion && status?.configured" class="ig-account-actions">
+      <div v-if="status?.configured" class="ig-account-actions">
         <button class="button" :class="{ secondary: status.connected && !status.needsReconnect }" type="button" :disabled="busy" @click="connect">
           <RefreshCw v-if="status.connected" :size="16" aria-hidden="true" />
           {{ status.connected ? "Reconectar" : "Conectar Instagram" }}
@@ -47,6 +47,9 @@
         </button>
       </div>
     </div>
+
+    <!-- El resto no ve la tarjeta: solo un aviso cuando no se puede publicar -->
+    <p v-else-if="!canPublish" class="muted">{{ cannotPublishText }}</p>
 
     <!-- Ubicacion del local (gestion): en Instagram es una pagina de Facebook con direccion -->
     <div v-if="isGestion && status?.connected" class="card ig-location">
@@ -247,6 +250,12 @@ const { result: statusResult, loading: statusLoading, refetch: refetchStatus } =
 });
 const status = computed(() => statusResult.value?.instagramStatus ?? null);
 const canPublish = computed(() => !!status.value?.configured && status.value.connected && !status.value.needsReconnect);
+
+/** Para quien no es gestion: por que no sale el formulario de publicar. */
+const cannotPublishText = computed(() => {
+  if (!status.value) return statusLoading.value ? "Cargando…" : "No se pudo cargar el estado de Instagram";
+  return "Ahora no se puede publicar: gestión tiene que conectar la cuenta de Instagram.";
+});
 
 const { result: mediaResult, loading: mediaLoading } = useQuery<{ instagramMediaOptions: MediaOption[] }>(MEDIA_QUERY, null, () => ({
   enabled: canPublish.value,
