@@ -72,6 +72,9 @@ export const settingsTypeDefs = /* GraphQL */ `
     menuPhotosEnabled: Boolean!
     """Precios de la carta publica: NORMAL ("$ 5.500"), SIN_SIMBOLO ("5.500") o ABREVIADO ("5,5k")."""
     menuPriceFormat: String!
+    """Ultima publicacion de Instagram en la portada: si sale y donde."""
+    homeInstagramEnabled: Boolean!
+    homeInstagramPosition: HomeInstagramPosition!
     """Recargo por empaque (pesos) que se suma una vez a cada pedido para llevar: los "Para llevar"
     del personal y los de recogida de la web (no los de mesa o barra). 0 = sin recargo."""
     packagingFeeCents: Int!
@@ -136,6 +139,9 @@ export const settingsTypeDefs = /* GraphQL */ `
     menuPhotosEnabled: Boolean
     """NORMAL, SIN_SIMBOLO o ABREVIADO."""
     menuPriceFormat: String
+    """Ultima publicacion de Instagram en la portada: si sale y donde."""
+    homeInstagramEnabled: Boolean
+    homeInstagramPosition: HomeInstagramPosition
     packagingFeeCents: Int
     """Entre 1.000 y 20.000."""
     copPerEur: Int

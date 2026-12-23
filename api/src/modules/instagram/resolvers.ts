@@ -19,6 +19,7 @@ import {
   InstagramSettings,
   POSTS_PER_DAY,
 } from "./model";
+import { latestPostForHome, refreshLatestPost } from "./latest";
 import { enqueuePublish } from "./publish";
 
 const STATE_TTL = 600;
@@ -103,6 +104,7 @@ async function toItems(posts: PostLean[]) {
 
 export const instagramResolvers = {
   Query: {
+    latestInstagramPost: () => latestPostForHome(),
     instagramStatus: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
       requireSocialMedia(ctx);
       return status();
@@ -171,6 +173,7 @@ export const instagramResolvers = {
         if (err instanceof GraphError) throw bad(err.message);
         throw err;
       }
+      void refreshLatestPost();
       return status();
     },
     disconnectInstagram: async (_: unknown, __: unknown, ctx: GraphQLContext) => {

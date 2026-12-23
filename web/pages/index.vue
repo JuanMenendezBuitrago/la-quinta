@@ -1,7 +1,7 @@
 <template>
   <main class="container page-menu">
     <header class="menu-hero">
-      <HeroCarousel />
+      <HeroCarousel :extra-slide="instagramSlide" />
     </header>
 
     <div
@@ -30,6 +30,8 @@
         Ver
       </button>
     </div>
+
+    <InstagramPostCard v-if="instagramPost?.position === 'ARRIBA'" :post="instagramPost" class="home-instagram" />
 
     <p v-if="loading" class="muted">Cargando la carta…</p>
     <p v-else-if="error" class="muted">No se pudo cargar la carta. ¿Está la API en marcha?</p>
@@ -118,6 +120,8 @@
       </div>
     </section>
 
+    <InstagramPostCard v-if="instagramPost?.position === 'FINAL'" :post="instagramPost" class="home-instagram home-instagram--end" />
+
     <div v-if="canOrder && cartCount" class="cart-bar">
       <span class="cart-summary">{{ cartCount }} {{ cartCount === 1 ? "producto" : "productos" }} · <span class="price">{{ formatPrice(totalCents) }}</span></span>
       <NuxtLink to="/carrito" class="button">Ver pedido</NuxtLink>
@@ -162,6 +166,9 @@ import {
 import { useLightbox } from "~/composables/useLightbox";
 import { useImageUrl } from "~/composables/useImageUrl";
 import ImageLightbox from "~/components/ImageLightbox.vue";
+import InstagramPostCard from "~/components/InstagramPostCard.vue";
+import type { HeroSlide } from "~/composables/useHeroSlides";
+import { LATEST_INSTAGRAM_QUERY, type LatestInstagramPost } from "~/composables/useLatestInstagram";
 
 const { result, loading, error, refetch } = useQuery<{ menu: MenuCategory[]; menuPricesChangeAt: string | null; menuOffers: MenuOffer[] }>(
   MENU_QUERY
@@ -176,6 +183,30 @@ const showPhotos = useMenuPhotosEnabled();
 // Precios de la carta: normales o abreviados ("5,5k"), segun Configuracion > Carta.
 const { menuPrice, abbreviated } = useMenuPriceFormat();
 const { customer } = useAuth();
+
+// Ultima publicacion de Instagram: si sale y donde, en Configuracion > Carta (la API da null si no).
+const { result: instagramResult } = useQuery<{ latestInstagramPost: LatestInstagramPost | null }>(LATEST_INSTAGRAM_QUERY);
+const instagramPost = computed(() => instagramResult.value?.latestInstagramPost ?? null);
+/** En el carrusel es una diapositiva mas, con el principio del texto. */
+const instagramSlide = computed<HeroSlide | null>(() => {
+  const post = instagramPost.value;
+  if (post?.position !== "CARRUSEL") return null;
+  const text = Array.from(post.caption.replace(/\s+/g, " "));
+  return {
+    id: `instagram-${post.id}`,
+    tag: "Instagram",
+    title: "Lo último en Instagram",
+    text: text.length > 110 ? `${text.slice(0, 110).join("").trimEnd()}…` : text.join("") || null,
+    tone: "brown",
+    linkUrl: post.permalink,
+    linkLabel: `Ver en @${post.username}`,
+    imageUrl: post.imageUrl,
+    startDate: null,
+    endDate: null,
+    active: true,
+    position: 0,
+  };
+});
 
 // Productos que dan sello al pedirlos: solo en el modo «por producto» de Configuración (en los
 // otros modos el sello va por pedido o por importe, no por producto). Sin categorías elegidas
@@ -466,6 +497,8 @@ function openProduct(item: any) {
   font-weight: 600;
 }
 
+.home-instagram { margin-top: 16px; }
+.home-instagram--end { margin-top: 36px; }
 .category { margin-top: 36px; scroll-margin-top: 140px; }
 .category-title { margin-bottom: 14px; text-transform: uppercase; }
 

@@ -114,6 +114,8 @@ export const settingsResolvers = {
     menuPhotosEnabled: (doc: any) => doc.menuPhotosEnabled !== false,
     // Sin valor (guardado antes de existir el campo): abreviado, como se pidio.
     menuPriceFormat: (doc: any) => (MENU_PRICE_FORMATS.includes(doc.menuPriceFormat) ? doc.menuPriceFormat : "ABREVIADO"),
+    homeInstagramEnabled: (doc: any) => !!doc.homeInstagramEnabled,
+    homeInstagramPosition: (doc: any) => doc.homeInstagramPosition ?? "FINAL",
     packagingFeeCents: (doc: any) => doc.packagingFeeCents ?? DEFAULT_PACKAGING_FEE_CENTS,
     copPerEur: (doc: any) => doc.copPerEur ?? DEFAULT_COP_PER_EUR,
     ticketPrintingEnabled: (doc: any) => !!doc.ticketPrintingEnabled,
@@ -233,7 +235,7 @@ export const settingsResolvers = {
       for (const [key, value] of Object.entries(args.input)) {
         // null en un booleano no significa "borrar": se ignora como si no viniera.
         if (
-          (key === "staffOnlyOrders" || key === "orderQueueEnabled" || key === "showInactiveStaff" || key === "menuPhotosEnabled" || key === "menuPriceFormat" || key === "packagingFeeCents" || key === "copPerEur" || key === "ticketPrintingEnabled" || key === "rewardThresholdStamps" ||
+          (key === "staffOnlyOrders" || key === "orderQueueEnabled" || key === "showInactiveStaff" || key === "menuPhotosEnabled" || key === "menuPriceFormat" || key === "homeInstagramEnabled" || key === "homeInstagramPosition" || key === "packagingFeeCents" || key === "copPerEur" || key === "ticketPrintingEnabled" || key === "rewardThresholdStamps" ||
             key === "stampsMode" || key === "stampsPerOrder" || key === "stampsPerItem" || key === "stampsAmountCents" || key === "stampsCategoryIds") &&
           value === null
         ) continue;

@@ -26,6 +26,11 @@ export const DEFAULT_STAMPS_RULE = {
   stampsAmountCents: 10_000,
 };
 
+// Donde sale la ultima publicacion de Instagram en la portada: como diapositiva del carrusel, entre el
+// carrusel y la carta, o al final de la carta.
+export const HOME_INSTAGRAM_POSITIONS = ["CARRUSEL", "ARRIBA", "FINAL"] as const;
+export type HomeInstagramPosition = (typeof HOME_INSTAGRAM_POSITIONS)[number];
+
 export interface SiteSettingsDoc {
   address?: string;
   addressMapUrl?: string;
@@ -58,6 +63,9 @@ export interface SiteSettingsDoc {
   menuPhotosEnabled: boolean;
   // Precios de la carta publica: NORMAL ("$ 5.500"), SIN_SIMBOLO ("5.500") o ABREVIADO ("5,5k").
   menuPriceFormat: "NORMAL" | "SIN_SIMBOLO" | "ABREVIADO";
+  // Ultima publicacion de Instagram en la portada (modules/instagram/latest.ts): si sale y donde.
+  homeInstagramEnabled: boolean;
+  homeInstagramPosition: HomeInstagramPosition;
   // Recargo fijo por pedido para llevar (personal "Para llevar" y web de recogida), en pesos. 0 = sin recargo.
   packagingFeeCents: number;
   // Pesos por euro, para la referencia en euros de «Precios» (no se usa para cobrar nada).
@@ -112,6 +120,8 @@ const siteSettingsSchema = new Schema<SiteSettingsDoc>({
   showInactiveStaff: { type: Boolean, default: true },
   menuPhotosEnabled: { type: Boolean, default: true },
   menuPriceFormat: { type: String, enum: ["NORMAL", "SIN_SIMBOLO", "ABREVIADO"], default: "ABREVIADO" },
+  homeInstagramEnabled: { type: Boolean, default: false },
+  homeInstagramPosition: { type: String, enum: HOME_INSTAGRAM_POSITIONS, default: "FINAL" },
   packagingFeeCents: { type: Number, default: DEFAULT_PACKAGING_FEE_CENTS, min: 0 },
   copPerEur: { type: Number, default: DEFAULT_COP_PER_EUR, min: 1 },
   ticketPrintingEnabled: { type: Boolean, default: false },

@@ -52,6 +52,36 @@ const settingsSchema = new Schema<InstagramSettingsDoc>({
 
 export const InstagramSettings = model<InstagramSettingsDoc>("InstagramSettings", settingsSchema);
 
+/** Ultima publicacion de la cuenta, para la portada (ver latest.ts). Una sola: key "main". */
+export interface InstagramLatestDoc {
+  key: "main";
+  /** Cuenta de la que es: si se conecta otra, deja de valer. */
+  igUserId: string;
+  igMediaId: string;
+  caption: string;
+  permalink: string;
+  isVideo: boolean;
+  /** Copia de la imagen en /uploads/instagram-feed/. */
+  imageUrl: string;
+  publishedAt: Date;
+  /** Ultima vez que se pudo leer la cuenta. */
+  fetchedAt: Date;
+}
+
+const latestSchema = new Schema<InstagramLatestDoc>({
+  key: { type: String, enum: ["main"], required: true, unique: true },
+  igUserId: { type: String, required: true },
+  igMediaId: { type: String, required: true },
+  caption: { type: String, default: "" },
+  permalink: { type: String, required: true },
+  isVideo: { type: Boolean, default: false },
+  imageUrl: { type: String, required: true },
+  publishedAt: { type: Date, required: true },
+  fetchedAt: { type: Date, required: true },
+});
+
+export const InstagramLatest = model<InstagramLatestDoc>("InstagramLatest", latestSchema);
+
 export type InstagramPostKind = "FEED" | "STORY";
 export type InstagramPostStatus = "PUBLICANDO" | "PUBLICADA" | "ERROR";
 

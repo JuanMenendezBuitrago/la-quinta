@@ -27,6 +27,7 @@ import { seedPairingsOnce } from "./modules/menu/pairings-seed";
 import { PHOTO_DIR, uploadsRouter, UPLOAD_DIR } from "./modules/uploads/router";
 import { markInterruptedVideos } from "./modules/photos/video";
 import { markInterruptedPosts } from "./modules/instagram/publish";
+import { startLatestPostScheduler } from "./modules/instagram/latest";
 import { ensureInitialPriceList } from "./modules/pricing/history";
 import { startPriceListScheduler } from "./modules/pricing/apply";
 
@@ -49,6 +50,7 @@ async function main() {
   await markInterruptedPosts();
   registerLoyaltyListeners();
   startPriceListScheduler();
+  startLatestPostScheduler();
   registerInventoryListeners();
   await registerSheetsListeners();
 

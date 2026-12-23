@@ -1,4 +1,5 @@
 import { gql } from "graphql-tag";
+import type { HomeInstagramPosition } from "./useLatestInstagram";
 import { shortPrice } from "./useMenu";
 
 // Compartida entre el pie de pagina (lectura) y el panel de personal (lectura + edicion),
@@ -32,6 +33,8 @@ export const SITE_SETTINGS_QUERY = gql`
       showInactiveStaff
       menuPhotosEnabled
       menuPriceFormat
+      homeInstagramEnabled
+      homeInstagramPosition
       packagingFeeCents
       copPerEur
       ticketPrintingEnabled
@@ -94,6 +97,8 @@ export const UPDATE_SITE_SETTINGS = gql`
       showInactiveStaff
       menuPhotosEnabled
       menuPriceFormat
+      homeInstagramEnabled
+      homeInstagramPosition
       packagingFeeCents
       copPerEur
       ticketPrintingEnabled
@@ -152,6 +157,9 @@ export interface SiteSettings {
   menuPhotosEnabled: boolean;
   /** Precios de la carta publica: NORMAL ("$ 5.500"), SIN_SIMBOLO ("5.500") o ABREVIADO ("5,5k"). */
   menuPriceFormat: "NORMAL" | "SIN_SIMBOLO" | "ABREVIADO";
+  /** Ultima publicacion de Instagram en la portada: si sale y donde (ver useLatestInstagram.ts). */
+  homeInstagramEnabled: boolean;
+  homeInstagramPosition: HomeInstagramPosition;
   /** Recargo por empaque de cada pedido para llevar (pesos). 0 = sin recargo. */
   packagingFeeCents: number;
   copPerEur: number;

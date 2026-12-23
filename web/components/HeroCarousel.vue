@@ -30,7 +30,9 @@ import { HERO_SLIDES_QUERY, type HeroSlide } from "~/composables/useHeroSlides";
 
 // Las gestiona el personal en el panel ("Portada"): solo llegan las activas y vigentes hoy.
 const { result } = useQuery<{ heroSlides: HeroSlide[] }>(HERO_SLIDES_QUERY);
-const slides = computed(() => result.value?.heroSlides ?? []);
+/** Diapositiva que no sale del panel (la ultima publicacion de Instagram): va la ultima. */
+const props = defineProps<{ extraSlide?: HeroSlide | null }>();
+const slides = computed(() => [...(result.value?.heroSlides ?? []), ...(props.extraSlide ? [props.extraSlide] : [])]);
 
 const track = ref<HTMLElement | null>(null);
 const current = ref(0);

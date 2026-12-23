@@ -68,7 +68,32 @@ export const instagramTypeDefs = /* GraphQL */ `
     createdAt: String!
   }
 
+  """Donde sale la ultima publicacion de Instagram en la portada."""
+  enum HomeInstagramPosition {
+    """Como una diapositiva mas del carrusel de arriba, la ultima."""
+    CARRUSEL
+    """Tarjeta entre el carrusel y la carta."""
+    ARRIBA
+    """Tarjeta al final de la carta, antes del pie."""
+    FINAL
+  }
+
+  """Ultima publicacion de la cuenta de Instagram del local, para la portada."""
+  type LatestInstagramPost {
+    id: ID!
+    username: String!
+    """Texto de la publicacion, recortado; vacio si no tiene."""
+    caption: String!
+    permalink: String!
+    imageUrl: String!
+    isVideo: Boolean!
+    publishedAt: String!
+    position: HomeInstagramPosition!
+  }
+
   extend type Query {
+    """Publica. null: desactivada en la configuracion, sin cuenta conectada o sin nada reciente que enseñar."""
+    latestInstagramPost: LatestInstagramPost
     """Permiso «Redes sociales»."""
     instagramStatus: InstagramStatus!
     """Permiso «Redes sociales»: fotos y videos del personal aprobados, los mas recientes primero."""

@@ -6,6 +6,7 @@ import { CustomerPhoto, PHOTO_UPLOAD_PREFIX } from "../photos/model";
 import { run } from "../photos/video";
 import { decryptToken } from "./crypto";
 import { createCarousel, createContainer, GraphError, mediaPermalink, MediaInput, postComment, publishContainer, waitContainer } from "./graph";
+import { refreshLatestPost } from "./latest";
 import { InstagramConnection, InstagramPost } from "./model";
 
 /**
@@ -103,6 +104,7 @@ async function publish(postId: string) {
       { _id: post._id },
       { $set: { status: "PUBLICADA", igMediaId: mediaId, permalink: permalink ?? undefined, commentError, finishedAt: new Date(), tempFiles: [] } }
     );
+    if (!story) void refreshLatestPost(); // la portada la enseña ya
   } catch (err) {
     if (err instanceof GraphError && err.tokenInvalid) await InstagramConnection.updateOne({ key: "main" }, { $set: { invalid: true } });
     const message =

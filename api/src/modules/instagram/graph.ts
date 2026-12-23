@@ -168,6 +168,42 @@ export async function mediaPermalink(mediaId: string, token: string) {
   return data.permalink ?? null;
 }
 
+type RawMedia = { media_type?: string; media_url?: string; thumbnail_url?: string };
+
+/** Imagen de una publicacion: la foto, la portada del video o la del primer elemento del carrusel. */
+function mediaImage(m: RawMedia & { children?: { data?: RawMedia[] } }): string | null {
+  if (m.media_type === "VIDEO") return m.thumbnail_url ?? null;
+  const first = m.media_type === "CAROUSEL_ALBUM" ? m.children?.data?.[0] : undefined;
+  return (first && mediaImage(first)) || m.media_url || null;
+}
+
+/**
+ * Ultima publicacion de la cuenta (las historias no vienen aqui). Se piden varias porque Meta no da la
+ * imagen de algunas (p. ej. con musica con derechos): vale la mas reciente que la tenga.
+ */
+export async function latestMedia(igUserId: string, token: string) {
+  const { data } = await call<{
+    data?: (RawMedia & { id: string; caption?: string; permalink?: string; timestamp?: string; children?: { data?: RawMedia[] } })[];
+  }>("GET", `${igUserId}/media`, {
+    fields: "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,children{media_type,media_url,thumbnail_url}",
+    limit: "5",
+    access_token: token,
+  });
+  for (const m of data ?? []) {
+    const imageUrl = mediaImage(m);
+    if (!imageUrl?.startsWith("https://") || !m.permalink?.startsWith("https://www.instagram.com/")) continue;
+    return {
+      id: m.id,
+      caption: (m.caption ?? "").trim(),
+      permalink: m.permalink,
+      imageUrl,
+      isVideo: m.media_type === "VIDEO",
+      publishedAt: m.timestamp ? new Date(m.timestamp) : new Date(),
+    };
+  }
+  return null;
+}
+
 /** Comentario de la propia cuenta en una publicacion (necesita instagram_manage_comments). */
 export async function postComment(mediaId: string, token: string, message: string) {
   const { id } = await call<{ id: string }>("POST", `${mediaId}/comments`, { message, access_token: token });

@@ -245,6 +245,18 @@
               </select>
               <span class="muted">En la carta y en la ficha de cada producto. El carrito, los pedidos y los tickets siempre llevan el precio completo.</span>
             </label>
+            <div class="field">
+              <label class="toggle-row">
+                <input v-model="form.homeInstagramEnabled" type="checkbox" role="switch" />
+                <span>Mostrar la última publicación de Instagram</span>
+              </label>
+              <select v-if="form.homeInstagramEnabled" v-model="form.homeInstagramPosition" aria-label="Posición de la publicación de Instagram">
+                <option value="CARRUSEL">En el carrusel de arriba, la última</option>
+                <option value="ARRIBA">Entre el carrusel y la carta</option>
+                <option value="FINAL">Al final de la carta</option>
+              </select>
+              <span class="muted">De la cuenta conectada en «Redes sociales» (sin las historias). Se actualiza sola cada media hora y al publicar desde el panel. Si pasan 7 días sin poder leer la cuenta, deja de salir hasta que se reconecte.</span>
+            </div>
           </template>
 
           <!-- Pluses del sueldo: el sueldo de cada mes es lo de las horas (tarifa de cada cuenta en
@@ -342,6 +354,7 @@
 import { BookOpen, Check, ClipboardList, Contact, MapPin, PanelsTopLeft, Plus, Printer, ShieldCheck, Stamp, Trash2, Wallet } from "lucide-vue-next";
 import { gql } from "graphql-tag";
 import { useStaffAuth } from "~/composables/useAuth";
+import type { HomeInstagramPosition } from "~/composables/useLatestInstagram";
 import MobileTabs from "~/components/MobileTabs.vue";
 import {
   SITE_SETTINGS_QUERY,
@@ -446,6 +459,8 @@ function emptyForm() {
     orderQueueEnabled: true,
     showInactiveStaff: true,
     menuPhotosEnabled: true,
+    homeInstagramEnabled: false,
+    homeInstagramPosition: "FINAL" as HomeInstagramPosition,
     menuPriceFormat: "ABREVIADO" as "NORMAL" | "SIN_SIMBOLO" | "ABREVIADO",
     packagingFeeCents: 0 as number | "",
     copPerEur: 3800 as number | "",
@@ -496,6 +511,8 @@ watch(
       showInactiveStaff: val.showInactiveStaff,
       menuPhotosEnabled: val.menuPhotosEnabled,
       menuPriceFormat: val.menuPriceFormat,
+      homeInstagramEnabled: val.homeInstagramEnabled,
+      homeInstagramPosition: val.homeInstagramPosition,
       packagingFeeCents: val.packagingFeeCents,
       copPerEur: val.copPerEur,
       ticketPrintingEnabled: val.ticketPrintingEnabled,
@@ -665,6 +682,8 @@ async function submit() {
         showInactiveStaff: form.showInactiveStaff,
         menuPhotosEnabled: form.menuPhotosEnabled,
         menuPriceFormat: form.menuPriceFormat,
+        homeInstagramEnabled: form.homeInstagramEnabled,
+        homeInstagramPosition: form.homeInstagramPosition,
         packagingFeeCents: Math.round(Number(form.packagingFeeCents) || 0),
         copPerEur: Math.round(Number(form.copPerEur) || 0),
         ticketPrintingEnabled: form.ticketPrintingEnabled,
@@ -681,6 +700,8 @@ async function submit() {
     });
     if (payrollPayload) await useMutation(UPDATE_PAYROLL_SETTINGS).mutate({ input: payrollPayload });
     await refetch();
+    // La portada, si ya se habia abierto en esta sesion, la vuelve a pedir con lo recien guardado.
+    useNuxtApp().$apollo.defaultClient.cache.evict({ id: "ROOT_QUERY", fieldName: "latestInstagramPost" });
     if (wifi.value) await refetchWifi();
     if (payrollPayload) await refetchPayroll();
     saved.value = true;
