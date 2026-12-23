@@ -1,81 +1,66 @@
 <template>
   <!-- Fotos que envian los clientes de lo que pidieron y las que sube el personal (para sustituir
        las de IA): se aprueban (salen en la ficha del producto; las de clientes suman un sello) o se
-       rechazan (se borra la foto). Solo gestion. -->
-  <section class="photos-moderation">
-    <div class="filters" role="group" aria-label="Estado de las fotos">
-      <button
-        v-for="s in STATUSES"
-        :key="s.id"
-        type="button"
-        class="chip"
-        :class="{ active: status === s.id }"
-        :aria-pressed="status === s.id"
-        @click="status = s.id"
-      >
-        {{ s.label }}<template v-if="s.id === 'PENDIENTE' && pendingCount"> ({{ pendingCount }})</template>
-      </button>
-    </div>
-    <p class="muted intro">
-      Al aprobar una foto sale en la ficha del producto con el nombre e inicial del cliente («Foto de Ana T.»), y el cliente
-      suma un sello (uno por producto y pedido<template v-if="maxPhotoStamps !== null">, y como mucho {{ maxPhotoStamps }} por tarjeta</template>; si ya tiene la tarjeta llena<template v-if="maxPhotoStamps !== null"> o el tope de fotos</template>, se publica sin sello). Las del personal salen como «Foto de La Quinta» y no dan sellos: son las que
-      sustituyen a las fotos hechas con IA, así que lo normal es usarlas como principal. Rechazarla o retirarla la quita de la carta, pero no la borra: quien la envió la sigue viendo en sus fotos enviadas, con el motivo, y solo esa persona puede borrarla. No publiques fotos en las que se reconozca a otras personas.
-      «Usar como principal» reemplaza la imagen del producto en la carta; si después se cambia en Carta, vale la última.
-    </p>
+       rechazan (se borra la foto). Solo gestion. En la tablet en horizontal, las aprobadas van
+       siempre a la vista en una columna a la derecha (y el filtro «Aprobadas» sobra). -->
+  <section class="wide-layout">
+    <div class="wide-main">
+      <div class="filters" role="group" aria-label="Estado de las fotos">
+        <button
+          v-for="s in shownStatuses"
+          :key="s.id"
+          type="button"
+          class="chip"
+          :class="{ active: status === s.id }"
+          :aria-pressed="status === s.id"
+          @click="status = s.id"
+        >
+          {{ s.label }}<template v-if="s.id === 'PENDIENTE' && pendingCount"> ({{ pendingCount }})</template>
+        </button>
+      </div>
+      <p class="muted intro">
+        Al aprobar una foto sale en la ficha del producto con el nombre e inicial del cliente («Foto de Ana T.»), y el cliente
+        suma un sello (uno por producto y pedido<template v-if="maxPhotoStamps !== null">, y como mucho {{ maxPhotoStamps }} por tarjeta</template>; si ya tiene la tarjeta llena<template v-if="maxPhotoStamps !== null"> o el tope de fotos</template>, se publica sin sello). Las del personal salen como «Foto de La Quinta» y no dan sellos: son las que
+        sustituyen a las fotos hechas con IA, así que lo normal es usarlas como principal. Rechazarla o retirarla la quita de la carta, pero no la borra: quien la envió la sigue viendo en sus fotos enviadas, con el motivo, y solo esa persona puede borrarla. No publiques fotos en las que se reconozca a otras personas.
+        «Usar como principal» reemplaza la imagen del producto en la carta; si después se cambia en Carta, vale la última.
+      </p>
 
-    <p v-if="message" class="muted notice" :class="{ error: messageIsError }" role="status">{{ message }}</p>
-    <p v-if="loading && !photos.length" class="muted">Cargando…</p>
-    <EmptyState v-else-if="!photos.length" :icon="Camera" :title="EMPTY_TITLES[status]" />
+      <p v-if="message" class="muted notice" :class="{ error: messageIsError }" role="status">{{ message }}</p>
+      <p v-if="loading && !photos.length" class="muted">Cargando…</p>
+      <EmptyState v-else-if="!photos.length" :icon="Camera" :title="EMPTY_TITLES[status]" />
 
-    <div class="photo-grid">
-      <article v-for="p in photos" :key="p.id" class="card photo-card">
-        <video
-          v-if="p.url && p.mediaType === 'VIDEO'"
-          class="photo-video"
-          :src="resolveImageUrl(p.url) ?? ''"
-          :poster="resolveImageUrl(p.posterUrl) ?? undefined"
-          controls
-          playsinline
-          preload="none"
-          :aria-label="`Vídeo de ${p.menuItemName}`"
+      <div class="photo-grid">
+        <PhotoReviewCard
+          v-for="p in photos"
+          :key="p.id"
+          :photo="p"
+          :busy="busyId === p.id"
+          @approve="(asMain) => moderate(p, true, asMain)"
+          @reject="(reason) => moderate(p, false, false, reason)"
         />
-        <a v-else-if="p.url" :href="resolveImageUrl(p.url) ?? ''" target="_blank" rel="noopener" class="photo-link" title="Ver a tamaño completo">
-          <img :src="resolveImageUrl(p.url) ?? ''" :alt="`Foto de ${p.menuItemName}`" loading="lazy" />
-        </a>
-        <div class="photo-info">
-          <strong>{{ p.menuItemName }}<span v-if="p.mediaType === 'VIDEO'" class="tag tag--video">Vídeo</span></strong>
-          <span class="muted">{{ p.customerName }}{{ p.fromStaff ? " · personal" : "" }}{{ p.customerCode ? ` · ${p.customerCode}` : "" }}{{ p.orderCode ? ` · ${p.orderCode}` : "" }}</span>
-          <span class="muted">{{ formatDateTime(p.createdAt) }}</span>
-          <span v-if="p.usedAsMain" class="tag">Foto principal del producto</span>
-          <span v-if="p.status !== 'PENDIENTE' && p.reviewedByName" class="muted">
-            {{ p.status === "APROBADA" ? "Aprobada" : "Rechazada" }} por {{ p.reviewedByName }}{{ p.rejectReason ? `: ${p.rejectReason}` : "" }}
-          </span>
-        </div>
+      </div>
 
-        <!-- Motivo del rechazo (opcional), antes de confirmar -->
-        <div v-if="rejectingId === p.id" class="reject-box">
-          <input v-model="rejectReason" type="text" maxlength="200" placeholder="Motivo (opcional), lo verá quien la envió" aria-label="Motivo del rechazo" />
-          <div class="actions">
-            <button class="button danger-solid" type="button" :disabled="busyId === p.id" @click="moderate(p, false)">Rechazar</button>
-            <button class="button secondary" type="button" :disabled="busyId === p.id" @click="rejectingId = ''">Volver</button>
-          </div>
-        </div>
-        <div v-else class="actions">
-          <template v-if="p.status === 'PENDIENTE'">
-            <button class="button" type="button" :disabled="busyId === p.id" @click="moderate(p, true)">Aprobar</button>
-            <button v-if="p.mediaType !== 'VIDEO'" class="button secondary" type="button" :disabled="busyId === p.id" @click="moderate(p, true, true)">Aprobar y usar como principal</button>
-          </template>
-          <button v-else-if="p.status === 'APROBADA' && !p.usedAsMain && p.mediaType !== 'VIDEO'" class="button secondary" type="button" :disabled="busyId === p.id" @click="moderate(p, true, true)">
-            Usar como principal
-          </button>
-          <button v-if="p.status !== 'RECHAZADA'" class="button secondary cancel" type="button" :disabled="busyId === p.id" @click="startReject(p)">
-            {{ p.status === "APROBADA" ? "Retirar de la carta" : "Rechazar" }}
-          </button>
-        </div>
-      </article>
+      <button v-if="photos.length < total" class="button secondary more" type="button" :disabled="loading" @click="main.load(true)">Ver más</button>
     </div>
 
-    <button v-if="photos.length < total" class="button secondary more" type="button" :disabled="loading" @click="loadMore">Ver más</button>
+    <!-- Tablet en horizontal: las aprobadas, en mosaico por filas (la mas reciente arriba a la izquierda) -->
+    <aside v-if="isWide" class="wide-aside wide-aside--sticky" aria-labelledby="approved-title">
+      <h2 id="approved-title" class="approved-title">Aprobadas<template v-if="approvedTotal"> ({{ approvedTotal }})</template></h2>
+      <p v-if="approvedLoading && !approvedPhotos.length" class="muted">Cargando…</p>
+      <EmptyState v-else-if="!approvedPhotos.length" :icon="Camera" :title="EMPTY_TITLES.APROBADA" />
+      <div ref="approvedGrid" class="approved-grid">
+        <PhotoReviewCard
+          v-for="p in approvedPhotos"
+          :key="p.id"
+          class="approved-card"
+          :photo="p"
+          :busy="busyId === p.id"
+          @approve="(asMain) => moderate(p, true, asMain)"
+          @reject="(reason) => moderate(p, false, false, reason)"
+        />
+      </div>
+      <button v-if="approvedPhotos.length < approvedTotal" class="button secondary more" type="button" :disabled="approvedLoading" @click="approved.load(true)">Ver más</button>
+    </aside>
   </section>
 </template>
 
@@ -83,27 +68,10 @@
 import { gql } from "graphql-tag";
 import { Camera } from "lucide-vue-next";
 import EmptyState from "~/components/EmptyState.vue";
-import { useImageUrl } from "~/composables/useImageUrl";
+import PhotoReviewCard, { type PhotoStatus, type StaffPhoto } from "~/components/PhotoReviewCard.vue";
+import { useMasonry } from "~/composables/useMasonry";
 import { usePendingPhotosCount } from "~/composables/useStaffSections";
 import { useMaxPhotoStamps } from "~/composables/useSiteSettings";
-
-type PhotoStatus = "PENDIENTE" | "APROBADA" | "RECHAZADA";
-interface StaffPhoto {
-  id: string;
-  url: string | null;
-  mediaType: "FOTO" | "VIDEO";
-  posterUrl: string | null;
-  menuItemName: string;
-  orderCode: string | null;
-  fromStaff: boolean;
-  customerName: string;
-  customerCode: string | null;
-  status: PhotoStatus;
-  rejectReason: string | null;
-  usedAsMain: boolean;
-  reviewedByName: string | null;
-  createdAt: string;
-}
 
 const STATUSES: { id: PhotoStatus; label: string }[] = [
   { id: "PENDIENTE", label: "Pendientes" },
@@ -130,69 +98,89 @@ const MODERATE = gql`
   }
 `;
 
-const { resolveImageUrl } = useImageUrl();
-const { formatDateTime } = useStoreTime();
 const status = ref<PhotoStatus>("PENDIENTE");
-const photos = ref<StaffPhoto[]>([]);
-const total = ref(0);
 // Compartido con el contador del menu del panel (lo actualiza tambien al moderar).
 const pendingCount = usePendingPhotosCount();
 const maxPhotoStamps = useMaxPhotoStamps();
-const loading = ref(false);
 const busyId = ref("");
-const rejectingId = ref("");
-const rejectReason = ref("");
 const message = ref("");
 const messageIsError = ref(false);
 
-async function load(append = false) {
-  loading.value = true;
-  try {
-    const { data } = await useNuxtApp().$apollo.defaultClient.query({
-      query: PHOTOS_QUERY,
-      variables: { status: status.value, limit: PAGE_SIZE, offset: append ? photos.value.length : 0 },
-      fetchPolicy: "network-only",
-    });
-    const page = data.productPhotosForReview;
-    photos.value = append ? [...photos.value, ...page.items] : page.items;
-    total.value = page.total;
-    pendingCount.value = data.pendingProductPhotosCount;
-  } catch (err: any) {
-    message.value = err?.message ?? "No se pudieron cargar las fotos";
-    messageIsError.value = true;
-  } finally {
-    loading.value = false;
+/** Una lista paginada de fotos por estado: la del filtro y, en la tablet, la de aprobadas. */
+function usePhotoList(statusOf: () => PhotoStatus) {
+  const photos = ref<StaffPhoto[]>([]);
+  const total = ref(0);
+  const loading = ref(false);
+  let lastRequest = 0;
+  async function load(append = false) {
+    const request = ++lastRequest;
+    loading.value = true;
+    try {
+      const { data } = await useNuxtApp().$apollo.defaultClient.query({
+        query: PHOTOS_QUERY,
+        variables: { status: statusOf(), limit: PAGE_SIZE, offset: append ? photos.value.length : 0 },
+        fetchPolicy: "network-only",
+      });
+      if (request !== lastRequest) return; // ya se pidio otra cosa (cambio de filtro)
+      const page = data.productPhotosForReview;
+      photos.value = append ? [...photos.value, ...page.items] : page.items;
+      total.value = page.total;
+      pendingCount.value = data.pendingProductPhotosCount;
+    } catch (err: any) {
+      if (request !== lastRequest) return;
+      message.value = err?.message ?? "No se pudieron cargar las fotos";
+      messageIsError.value = true;
+    } finally {
+      if (request === lastRequest) loading.value = false;
+    }
   }
+  return { photos, total, loading, load };
 }
-function loadMore() {
-  load(true);
+const main = usePhotoList(() => status.value);
+const { photos, total, loading } = main;
+const approved = usePhotoList(() => "APROBADA");
+const { photos: approvedPhotos, total: approvedTotal, loading: approvedLoading } = approved;
+
+const approvedGrid = ref<HTMLElement | null>(null);
+useMasonry(approvedGrid);
+
+// Tablet en horizontal (el mismo corte que .wide-layout): aprobadas en su columna.
+const WIDE_QUERY = "(min-width: 1000px) and (orientation: landscape)";
+const isWide = ref(false);
+let wideMedia: MediaQueryList | null = null;
+const shownStatuses = computed(() => (isWide.value ? STATUSES.filter((s) => s.id !== "APROBADA") : STATUSES));
+function onWideChange() {
+  isWide.value = !!wideMedia?.matches;
+  if (!isWide.value) return;
+  approved.load();
+  if (status.value === "APROBADA") status.value = "PENDIENTE";
 }
+onMounted(() => {
+  wideMedia = window.matchMedia(WIDE_QUERY);
+  onWideChange();
+  wideMedia.addEventListener("change", onWideChange);
+  main.load();
+});
+onBeforeUnmount(() => wideMedia?.removeEventListener("change", onWideChange));
+
 watch(status, () => {
   message.value = "";
-  rejectingId.value = "";
-  load();
+  main.load();
 });
-onMounted(() => load());
 
-function startReject(p: StaffPhoto) {
-  rejectingId.value = p.id;
-  rejectReason.value = "";
-}
-
-async function moderate(p: StaffPhoto, approve: boolean, setAsMain = false) {
+async function moderate(p: StaffPhoto, approve: boolean, setAsMain = false, reason = "") {
   busyId.value = p.id;
   message.value = "";
   try {
     const { mutate } = useMutation(MODERATE);
-    await mutate({ id: p.id, approve, reason: approve ? null : rejectReason.value.trim() || null, setAsMain });
+    await mutate({ id: p.id, approve, reason: approve ? null : reason || null, setAsMain });
     message.value = !approve
       ? `Foto de ${p.menuItemName} ${p.status === "APROBADA" ? "retirada de la carta" : "rechazada"}.`
       : setAsMain
         ? `Foto aprobada y puesta como foto principal de ${p.menuItemName}.`
         : `Foto de ${p.menuItemName} aprobada.`;
     messageIsError.value = false;
-    rejectingId.value = "";
-    await load();
+    await Promise.all([main.load(), isWide.value ? approved.load() : null]);
   } catch (err: any) {
     message.value = err?.message ?? "No se pudo guardar";
     messageIsError.value = true;
@@ -203,15 +191,6 @@ async function moderate(p: StaffPhoto, approve: boolean, setAsMain = false) {
 </script>
 
 <style scoped>
-.photos-moderation { display: flex; flex-direction: column; gap: 14px; }
-/* Tan ancha como Pedidos y la cabecera (.wide-head), aunque sea de una sola columna (como CompetitorsAdmin.vue) */
-@media (min-width: 1000px) and (orientation: landscape) {
-  .photos-moderation {
-    --wide-width: var(--staff-wide, min(1160px, calc(100vw - 40px)));
-    width: var(--wide-width);
-    margin-left: calc((100% - var(--wide-width)) / 2);
-  }
-}
 .filters { display: flex; gap: 8px; flex-wrap: wrap; }
 /* Como los filtros de Opiniones (ReviewsAdmin.vue) */
 .chip {
@@ -230,13 +209,21 @@ async function moderate(p: StaffPhoto, approve: boolean, setAsMain = false) {
 .notice.error { color: var(--danger); }
 /* Mosaico tipo masonry: columnas de ~240px y cada foto con su proporcion real, sin recortar. */
 .photo-grid { columns: 240px; column-gap: 14px; }
-.photo-card { display: flex; flex-direction: column; gap: 10px; break-inside: avoid; margin-bottom: 14px; }
-.photo-link img { display: block; width: 100%; height: auto; min-height: 100px; border-radius: 8px; background: var(--surface-alt); }
-.photo-info { display: flex; flex-direction: column; gap: 2px; font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
-.photo-video { display: block; width: 100%; height: auto; min-height: 100px; border-radius: 8px; background: #000; }
-.tag--video { margin: 0 0 0 8px; vertical-align: middle; }
-.tag { align-self: flex-start; margin-top: 4px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--on-accent-soft); font-size: 12px; font-weight: 600; }
-.actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.reject-box { display: flex; flex-direction: column; gap: 8px; }
+.photo-grid > * { break-inside: avoid; margin-bottom: 14px; }
+/* Aprobadas: masonry con grid, como el muro de «Mis fotos de productos» (ver useMasonry) */
+.approved-title { margin: 0; text-transform: uppercase; }
+.approved-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  grid-auto-rows: 4px;
+  column-gap: 12px;
+  row-gap: 0;
+  align-items: start;
+}
+@supports (grid-template-rows: masonry) {
+  .approved-grid { grid-template-rows: masonry; grid-auto-rows: auto; row-gap: 12px; }
+}
+/* Poco relleno: en un muro manda la foto */
+.approved-card { padding: 8px 8px 10px; }
 .more { align-self: center; }
 </style>
