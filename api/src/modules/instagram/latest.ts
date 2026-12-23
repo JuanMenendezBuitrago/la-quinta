@@ -4,8 +4,8 @@ import path from "path";
 import { run } from "../photos/video";
 import { SiteSettings } from "../settings/model";
 import { decryptToken } from "./crypto";
-import { GraphError, latestMedia, metaConfigured } from "./graph";
-import { InstagramConnection, InstagramLatest } from "./model";
+import { GraphError, latestMedia, metaConfigured, profilePicture } from "./graph";
+import { InstagramConnection, InstagramLatest, InstagramLatestDoc } from "./model";
 
 /**
  * Ultima publicacion de la cuenta del local, para la portada. Se lee cada cierto tiempo (y al
@@ -23,7 +23,7 @@ const MAX_STALE_MS = 7 * 24 * 3600_000;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const CAPTION_SHOWN = 300;
 
-async function saveImage(url: string) {
+async function saveImage(url: string, maxWidth = 1080) {
   const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
   if (!res.ok) throw new Error(`la imagen respondio ${res.status}`);
   if (Number(res.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) throw new Error("imagen demasiado grande");
@@ -34,8 +34,8 @@ async function saveImage(url: string) {
   const source = path.join(FEED_DIR, `${id}.tmp`);
   try {
     await fs.writeFile(source, data);
-    // Se vuelve a codificar: siempre queda un JPEG, sin metadatos y de como mucho 1080 px de ancho.
-    await run("ffmpeg", ["-nostdin", "-y", "-i", source, "-vf", "scale='min(1080,iw)':-2", "-frames:v", "1", "-map_metadata", "-1", "-q:v", "3", path.join(FEED_DIR, `${id}.jpg`)], 60_000);
+    // Se vuelve a codificar: siempre queda un JPEG, sin metadatos y de como mucho maxWidth de ancho.
+    await run("ffmpeg", ["-nostdin", "-y", "-i", source, "-vf", `scale='min(${maxWidth},iw)':-2`, "-frames:v", "1", "-map_metadata", "-1", "-q:v", "3", path.join(FEED_DIR, `${id}.jpg`)], 60_000);
   } finally {
     await fs.unlink(source).catch(() => {});
   }
@@ -43,13 +43,30 @@ async function saveImage(url: string) {
 }
 
 /** Borra las copias que ya no se usan; las de hoy no, por si alguien tiene la portada abierta. */
-async function cleanImages(current: string | null) {
+async function cleanImages(current: (string | null)[]) {
+  const keep = current.filter((u): u is string => !!u).map((u) => path.basename(u));
   const names = await fs.readdir(FEED_DIR).catch(() => [] as string[]);
   for (const name of names) {
-    if (current && name === path.basename(current)) continue;
+    if (keep.includes(name)) continue;
     const file = path.join(FEED_DIR, name);
     const stat = await fs.stat(file).catch(() => null);
     if (stat && Date.now() - stat.mtimeMs > 24 * 3600_000) await fs.unlink(file).catch(() => {});
+  }
+}
+
+/** Foto de perfil: se baja solo si ha cambiado. Si falla, se queda la que hubiera (o el logo). */
+async function readAvatar(igUserId: string, token: string, saved: InstagramLatestDoc | null) {
+  const before = { avatarUrl: saved?.avatarUrl ?? null, avatarSource: saved?.avatarSource ?? null };
+  try {
+    const url = await profilePicture(igUserId, token);
+    if (!url) return { avatarUrl: null, avatarSource: null };
+    // Los parametros de la direccion (firma, caducidad) cambian cada vez; el archivo, no.
+    const source = new URL(url).pathname;
+    if (before.avatarUrl && before.avatarSource === source) return before;
+    return { avatarUrl: await saveImage(url, 160), avatarSource: source };
+  } catch (err) {
+    console.warn("[instagram] no se pudo leer la foto de perfil:", err instanceof Error ? err.message : err);
+    return before;
   }
 }
 
@@ -68,6 +85,7 @@ async function refresh() {
     // La misma de antes: no se vuelve a descargar (el texto si, se puede editar en Instagram).
     const same = saved?.igMediaId === media.id && saved.igUserId === conn.igUserId;
     const imageUrl = same ? saved.imageUrl : await saveImage(media.imageUrl);
+    const avatar = await readAvatar(conn.igUserId, token, saved?.igUserId === conn.igUserId ? saved : null);
     await InstagramLatest.updateOne(
       { key: "main" },
       {
@@ -78,13 +96,14 @@ async function refresh() {
           permalink: media.permalink,
           isVideo: media.isVideo,
           imageUrl,
+          ...avatar,
           publishedAt: media.publishedAt,
           fetchedAt: new Date(),
         },
       },
       { upsert: true }
     );
-    await cleanImages(imageUrl);
+    await cleanImages([imageUrl, avatar.avatarUrl]);
   } catch (err) {
     // Solo si sigue siendo el mismo acceso: gestion puede haber reconectado mientras tanto.
     if (err instanceof GraphError && err.tokenInvalid) {
@@ -124,6 +143,7 @@ export async function latestPostForHome() {
     caption: chars.length > CAPTION_SHOWN ? `${chars.slice(0, CAPTION_SHOWN).join("").trimEnd()}…` : post.caption,
     permalink: post.permalink,
     imageUrl: post.imageUrl,
+    avatarUrl: post.avatarUrl ?? null,
     isVideo: post.isVideo,
     publishedAt: post.publishedAt.toISOString(),
     position: settings.homeInstagramPosition ?? "FINAL",

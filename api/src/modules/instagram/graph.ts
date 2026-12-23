@@ -106,6 +106,12 @@ export async function igUsername(igUserId: string, token: string) {
   return data.username;
 }
 
+/** Foto de perfil de la cuenta (direccion temporal de Meta); null si no tiene. */
+export async function profilePicture(igUserId: string, token: string) {
+  const data = await call<{ profile_picture_url?: string }>("GET", igUserId, { fields: "profile_picture_url", access_token: token });
+  return data.profile_picture_url?.startsWith("https://") ? data.profile_picture_url : null;
+}
+
 export type MediaInput = { kind: "IMAGE" | "VIDEO"; url: string };
 
 export type ContainerOptions = {

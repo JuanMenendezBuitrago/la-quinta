@@ -86,6 +86,8 @@ export const instagramTypeDefs = /* GraphQL */ `
     caption: String!
     permalink: String!
     imageUrl: String!
+    """Foto de perfil de la cuenta; null si no se pudo leer."""
+    avatarUrl: String
     isVideo: Boolean!
     publishedAt: String!
     position: HomeInstagramPosition!

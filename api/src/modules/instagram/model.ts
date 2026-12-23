@@ -63,6 +63,9 @@ export interface InstagramLatestDoc {
   isVideo: boolean;
   /** Copia de la imagen en /uploads/instagram-feed/. */
   imageUrl: string;
+  /** Copia de la foto de perfil, y de que archivo de Meta salio (para no bajarla cada vez). */
+  avatarUrl?: string | null;
+  avatarSource?: string | null;
   publishedAt: Date;
   /** Ultima vez que se pudo leer la cuenta. */
   fetchedAt: Date;
@@ -76,6 +79,8 @@ const latestSchema = new Schema<InstagramLatestDoc>({
   permalink: { type: String, required: true },
   isVideo: { type: Boolean, default: false },
   imageUrl: { type: String, required: true },
+  avatarUrl: { type: String, default: null },
+  avatarSource: { type: String, default: null },
   publishedAt: { type: Date, required: true },
   fetchedAt: { type: Date, required: true },
 });

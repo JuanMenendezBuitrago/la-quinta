@@ -7,7 +7,11 @@
       <span v-if="post.isVideo" class="ig-play"><Play :size="16" aria-hidden="true" /></span>
     </span>
     <span class="ig-body">
-      <span class="ig-user"><Instagram :size="16" :stroke-width="1.8" aria-hidden="true" /> @{{ post.username }}</span>
+      <span class="ig-user">
+        <img v-if="post.avatarUrl" :src="resolveImageUrl(post.avatarUrl) ?? ''" alt="" class="ig-avatar" loading="lazy" />
+        <Instagram v-else :size="16" :stroke-width="1.8" aria-hidden="true" />
+        @{{ post.username }}
+      </span>
       <span v-if="post.caption" class="ig-caption">{{ post.caption }}</span>
       <span class="ig-link">Ver en Instagram →</span>
     </span>
@@ -42,6 +46,7 @@ const { resolveImageUrl } = useImageUrl();
 }
 .ig-body { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
 .ig-user { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; overflow-wrap: anywhere; }
+.ig-avatar { flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: var(--surface-alt); }
 .ig-caption {
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
   font-size: 14px; color: var(--text-muted); white-space: pre-line; overflow-wrap: anywhere;
