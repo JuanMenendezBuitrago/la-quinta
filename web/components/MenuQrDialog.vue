@@ -101,7 +101,7 @@ const slides = computed<Slide[]>(() => {
       title: "Nuestra web y la carta",
       hint: "Escanéalo con la cámara del móvil",
       svg: make(`${origin.value}/`, cherub.value),
-      caption: origin.value.replace(/^https?:\/\//, ""),
+      caption: "NUESTRA CARTA",
     },
   ];
   const instagram = settingsResult.value?.siteSettings.socialInstagram?.trim();
