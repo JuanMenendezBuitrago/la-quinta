@@ -2,33 +2,8 @@
   <!-- Celular, al marcar en «Tomar pedido» un producto con personalizaciones: panel que sube desde
        abajo con sus opciones (las de por defecto ya elegidas) y "Añadir". Se abre con open(producto)
        y emite add(producto, opciones). Las personalizaciones se pueden seguir cambiando en el ticket. -->
-  <dialog
-    ref="dialog"
-    class="options-sheet"
-    tabindex="-1"
-    autofocus
-    :class="{ dragging: dragStartY !== null }"
-    :style="dragY ? { transform: `translateY(${dragY}px)` } : undefined"
-    :aria-labelledby="`${uid}-title`"
-    @click.self="close"
-    @close="onClosed"
-  >
-    <form v-if="item" class="sheet-body" @submit.prevent="confirm">
-      <!-- Asa: arrastrandola hacia abajo se cierra el panel -->
-      <div
-        class="sheet-grab"
-        @pointerdown="onDragStart"
-        @pointermove="onDragMove"
-        @pointerup="onDragEnd"
-        @pointercancel="onDragEnd"
-      >
-        <div class="sheet-handle" aria-hidden="true" />
-        <div class="sheet-head">
-          <h2 :id="`${uid}-title`">{{ item.name }}</h2>
-          <button type="button" class="sheet-close" aria-label="Cerrar" @click="close">×</button>
-        </div>
-      </div>
-
+  <BottomSheet ref="sheet" :title="item?.name ?? ''" @closed="item = null">
+    <form v-if="item" class="options-form" @submit.prevent="confirm">
       <fieldset v-for="m in groups" :key="m.group.id" class="sheet-group">
         <legend>
           {{ modifierLabel(m) }}
@@ -56,12 +31,12 @@
         {{ missing ? "Elige las opciones" : `Añadir · ${formatPrice(totalCents)}` }}
       </button>
     </form>
-  </dialog>
+  </BottomSheet>
 </template>
 
 <script setup lang="ts">
 import { Check } from "lucide-vue-next";
-import { dialogExit } from "~/composables/useDialogContent";
+import BottomSheet from "~/components/BottomSheet.vue";
 import type { CartLineOption } from "~/composables/useCart";
 import {
   activeModifiers,
@@ -77,8 +52,7 @@ import {
 
 const emit = defineEmits<{ add: [item: MenuItem, options: CartLineOption[]] }>();
 
-const uid = useId();
-const dialog = ref<HTMLDialogElement | null>(null);
+const sheet = ref<InstanceType<typeof BottomSheet> | null>(null);
 const item = shallowRef<MenuItem | null>(null);
 const options = ref<CartLineOption[]>([]);
 
@@ -121,47 +95,10 @@ function hasChoices(target: MenuItem) {
 function open(target: MenuItem) {
   item.value = target;
   options.value = defaultCartOptions(target);
-  dialog.value?.showModal();
+  sheet.value?.open();
 }
 function close() {
-  dialog.value?.close();
-}
-async function onClosed() {
-  await dialogExit(dialog.value);
-  if (dialog.value?.open) return; // abierto otra vez mientras se iba
-  item.value = null;
-  dragY.value = 0;
-  dragStartY.value = null;
-}
-
-// --- Arrastrar hacia abajo para cerrar ---
-const dragY = ref(0);
-const dragStartY = ref<number | null>(null);
-let dragStartTime = 0;
-
-function onDragStart(event: PointerEvent) {
-  if ((event.target as HTMLElement).closest("button")) return; // la × cierra con su clic
-  dragStartY.value = event.clientY;
-  dragStartTime = event.timeStamp;
-  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-}
-function onDragMove(event: PointerEvent) {
-  if (dragStartY.value === null) return;
-  dragY.value = Math.max(0, event.clientY - dragStartY.value); // hacia arriba no se mueve
-}
-function onDragEnd(event: PointerEvent) {
-  if (dragStartY.value === null) return;
-  const distance = dragY.value;
-  const speed = distance / Math.max(event.timeStamp - dragStartTime, 1); // px/ms
-  const height = dialog.value?.offsetHeight ?? 400;
-  dragStartY.value = null;
-  // Se cierra si se baja una cuarta parte o con un gesto rapido; si no, vuelve a su sitio.
-  if (distance > Math.min(120, height / 4) || (distance > 30 && speed > 0.5)) {
-    dragY.value = height;
-    setTimeout(close, 180);
-  } else {
-    dragY.value = 0;
-  }
+  sheet.value?.close();
 }
 function confirm() {
   if (!item.value || missing.value) return;
@@ -176,73 +113,11 @@ function formatPrice(priceCents: number) {
 }
 </script>
 
+<!-- El panel y las opciones (.sheet-*), en BottomSheet -->
 <style scoped>
-.options-sheet {
-  /* Pegado abajo, a todo el ancho: posicion explicita, sin depender de los margenes del navegador */
-  position: fixed;
-  inset: auto 0 0 0;
-  margin: 0;
-  width: 100%;
-  max-width: none;
-  height: auto;
-  max-height: 85dvh;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  box-sizing: border-box;
-  padding: 0;
-  border: none;
-  border-top: 1px solid var(--field-border);
-  border-radius: 16px 16px 0 0;
-  background: var(--surface);
-  color: var(--text);
-}
-.options-sheet::backdrop { background: rgba(0, 0, 0, 0.5); }
-/* Sube desde abajo y se va por donde vino (la transicion, en assets/main.css) */
-.options-sheet { --dialog-hidden: translateY(100%); --dialog-hidden-opacity: 1; }
-.sheet-body { display: flex; flex-direction: column; gap: 12px; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); }
-.options-sheet.dragging { transition: none; }
-/* Al abrirse, el foco va al propio panel (autofocus): sin el anillo azul que el movil pinta
-   alrededor, ni sobre la primera opcion. Con teclado, las opciones si lo muestran. */
-.options-sheet:focus, .options-sheet:focus-visible { outline: none; }
-.options-sheet button { -webkit-tap-highlight-color: transparent; }
-.sheet-option:focus-visible, .sheet-close:focus-visible, .add:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* Zona del asa: arrastrable con el dedo (sin que el navegador lo tome por scroll) */
-.sheet-grab { display: flex; flex-direction: column; gap: 8px; margin: -8px -16px 0; padding: 8px 16px 0; touch-action: none; cursor: grab; }
-.sheet-handle { width: 40px; height: 5px; margin: 4px auto 0; border-radius: 3px; background: var(--field-border); }
-.sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.sheet-head h2 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
-.sheet-close {
-  flex-shrink: 0;
-  width: 40px;
-  height: 40px;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 26px;
-  line-height: 1;
-  cursor: pointer;
-}
+.options-form { display: flex; flex-direction: column; gap: 12px; }
 .sheet-group { border: none; margin: 0; padding: 0; min-width: 0; }
 .sheet-group legend { padding: 0; margin-bottom: 6px; font-size: 14px; color: var(--text-muted); overflow-wrap: anywhere; }
 .required { margin-left: 6px; color: var(--danger); font-weight: 700; }
-.sheet-options { display: flex; flex-direction: column; gap: 6px; }
-.sheet-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 10px 14px;
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 15px;
-  text-align: left;
-  cursor: pointer;
-}
-.sheet-option-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.sheet-option.selected { border: 2px solid var(--accent); font-weight: 700; }
-.sheet-check { color: var(--accent); flex-shrink: 0; }
 .add { min-height: 48px; margin-top: 4px; }
 </style>

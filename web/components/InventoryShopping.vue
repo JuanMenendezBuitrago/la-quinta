@@ -1,7 +1,21 @@
 <template>
   <!-- Lista de la compra: lo que el personal apunta a mano, con su urgencia, aparte del stock -->
   <div class="shopping">
-    <p class="muted intro">Lo que haga falta comprar, esté o no bajo mínimo. Lo más urgente sale arriba.</p>
+    <div class="intro-row">
+      <p class="muted intro">Lo que haga falta comprar, esté o no bajo mínimo. Lo más urgente sale arriba.</p>
+      <!-- Abre WhatsApp con la lista escrita; alli se elige a quien se envia -->
+      <a
+        v-if="pending.length"
+        class="button secondary share"
+        :href="shareUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Compartir la lista por WhatsApp"
+        title="Compartir la lista por WhatsApp"
+      >
+        <Share2 :size="16" :stroke-width="1.8" aria-hidden="true" /> Compartir
+      </a>
+    </div>
 
     <!-- Compacto para la tablet (sin scroll): producto y urgencia en una fila, nota y boton en otra -->
     <form class="card add-form" @submit.prevent="add">
@@ -206,7 +220,7 @@
 
 <script setup lang="ts">
 import { gql } from "graphql-tag";
-import { Check, Clock, Flame, Hourglass, Pencil, ShoppingCart, X } from "lucide-vue-next";
+import { Check, Clock, Flame, Hourglass, Pencil, Share2, ShoppingCart, X } from "lucide-vue-next";
 import type { Component } from "vue";
 import EditorDialog from "~/components/EditorDialog.vue";
 import EmptyState from "~/components/EmptyState.vue";
@@ -268,6 +282,14 @@ const bought = computed(() => items.value.filter((i) => i.status === "COMPRADO")
 const groups = computed(() =>
   URGENCIES.map((u) => ({ ...u, items: pending.value.filter((i) => i.urgency === u.id) })).filter((g) => g.items.length)
 );
+
+// Lo pendiente como texto de WhatsApp (*negrita*), por urgencia y con la cantidad o nota.
+const shareUrl = computed(() => {
+  const sections = groups.value.map(
+    (g) => `*${g.label}*\n${g.items.map((i) => `- ${i.name}${i.note ? `: ${i.note}` : ""}`).join("\n")}`
+  );
+  return `https://wa.me/?text=${encodeURIComponent(["*Lista de la compra · La Quinta*", ...sections].join("\n\n"))}`;
+});
 
 const { result: suppliesResult, refetch: refetchSupplies } = useQuery<{ supplies: Supply[] }>(SUPPLIES_QUERY, null, () => ({
   fetchPolicy: "cache-first",
@@ -458,7 +480,9 @@ function remove(item: ShoppingItem) {
 
 <style scoped>
 .shopping { display: flex; flex-direction: column; gap: 16px; }
-.intro { margin: 0; }
+.intro-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.intro { margin: 0; min-width: 0; }
+.share { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .add-form { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
 .form-row { display: flex; gap: 8px; align-items: center; }
 .grow { flex: 1; min-width: 0; }
@@ -562,10 +586,13 @@ function remove(item: ShoppingItem) {
 .bought-hint { margin: 0 0 6px; font-size: 13px; }
 .link-button { border: none; background: none; padding: 2px 0; color: var(--accent); font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }
 
-/* Movil: urgencia y quitar debajo del nombre */
+/* Movil: urgencia y editar debajo del nombre; quitar, en la esquina */
 @media (max-width: 560px) {
   .item-row { grid-template-columns: auto minmax(0, 1fr); }
   .item-actions { grid-column: 2; }
+  .item-row { position: relative; }
+  .item-actions .remove { position: absolute; top: 4px; right: 0; }
+  .item-row:has(.item-actions .remove) .item-info { padding-right: 44px; }
 }
 
 /* Tablet (y pantallas anchas): cada cosa en su tarjeta, en cuatro columnas (dos en vertical), con la
@@ -588,6 +615,10 @@ function remove(item: ShoppingItem) {
   }
   .row-URGENTE { box-shadow: none; border-left: 3px solid var(--danger); }
   .item-actions { grid-column: 1 / -1; }
+  /* Quitar, en la esquina superior derecha de la tarjeta */
+  .item-row { position: relative; }
+  .item-actions .remove { position: absolute; top: 4px; right: 4px; }
+  .item-row:has(.item-actions .remove) .item-info { padding-right: 36px; }
   .item-actions select { flex: 1; min-width: 0; height: 40px; }
   /* Cantidad comprada y la X en una fila; los dos botones, debajo */
   .buy-qty { flex: 1 1 calc(100% - 48px); }

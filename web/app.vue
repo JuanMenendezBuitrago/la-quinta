@@ -60,6 +60,8 @@
     <StaffQuickBar v-if="inStaff && staff" />
     <!-- Aviso de version nueva tras un despliegue (solo en el navegador: depende del service worker) -->
     <ClientOnly><UpdateBanner /></ClientOnly>
+    <!-- Celular: los desplegables (<select>) abren sus opciones en un panel desde abajo -->
+    <ClientOnly><SelectSheet /></ClientOnly>
   </div>
 </template>
 
@@ -77,6 +79,7 @@ import StaffActingSwitcher from "~/components/StaffActingSwitcher.vue";
 import StaffQuickBar from "~/components/StaffQuickBar.vue";
 import UserAvatar from "~/components/UserAvatar.vue";
 import UpdateBanner from "~/components/UpdateBanner.vue";
+import SelectSheet from "~/components/SelectSheet.vue";
 import TopbarPairings from "~/components/TopbarPairings.vue";
 import { useTopbarPairings } from "~/composables/useTopbarPairings";
 
