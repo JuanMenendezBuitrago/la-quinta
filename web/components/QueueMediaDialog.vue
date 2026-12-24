@@ -31,6 +31,7 @@
 </template>
 
 <script setup lang="ts">
+import { dialogExit } from "~/composables/useDialogContent";
 import { Camera, ImageOff } from "lucide-vue-next";
 import { MENU_QUERY, type MenuCategory } from "~/composables/useMenu";
 import { useImageUrl } from "~/composables/useImageUrl";
@@ -82,9 +83,12 @@ async function upload(product: { id: string; name: string }, event: Event) {
   }
 }
 
-function close() {
+async function close() {
   // Con una subida a medias no se cierra (se perderia el aviso de si llego)
-  if (!uploadingId.value) emit("close");
+  if (uploadingId.value || !dialog.value?.open) return;
+  dialog.value.close();
+  await dialogExit(dialog.value);
+  emit("close"); // quien lo usa lo desmonta
 }
 
 const dialog = ref<HTMLDialogElement | null>(null);

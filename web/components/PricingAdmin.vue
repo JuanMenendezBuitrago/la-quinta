@@ -295,37 +295,39 @@
           </span>
           <span class="badge" :class="badgeClass(list)">{{ badgeLabel(list) }}</span>
         </button>
-        <div v-if="openList === list.id" class="list-body">
-          <ul class="entries">
-            <li v-for="i in list.items" :key="i.menuItemId">
-              <span>{{ i.name }}</span>
-              <span class="tabular-nums">
-                <template v-if="list.status !== 'APLICADA' && i.previousCents != null"><span class="muted">{{ formatPrice(i.previousCents) }} → </span></template>{{ formatPrice(i.priceCents) }}
-                <span v-if="i.priceCents" class="eur">{{ formatEur(i.priceCents) }}</span>
-              </span>
-            </li>
-            <li v-for="o in list.options" :key="o.optionId">
-              <span>{{ o.name }}</span>
-              <span class="tabular-nums">
-                <template v-if="list.status !== 'APLICADA' && o.previousCents != null"><span class="muted">+{{ formatPrice(o.previousCents) }} → </span></template>+{{ formatPrice(o.priceDeltaCents) }}
-                <span v-if="o.priceDeltaCents" class="eur">{{ formatEur(o.priceDeltaCents, "+") }}</span>
-              </span>
-            </li>
-          </ul>
-          <div v-if="list.status === 'APLICADA' && !list.current" class="actions">
-            <button class="button secondary small" type="button" :disabled="previewBusy" @click="startRevert(list)">
-              <Undo2 :size="15" :stroke-width="2" aria-hidden="true" />Volver a estos precios
-            </button>
+        <ExpandTransition>
+          <div v-if="openList === list.id" class="list-body">
+            <ul class="entries">
+              <li v-for="i in list.items" :key="i.menuItemId">
+                <span>{{ i.name }}</span>
+                <span class="tabular-nums">
+                  <template v-if="list.status !== 'APLICADA' && i.previousCents != null"><span class="muted">{{ formatPrice(i.previousCents) }} → </span></template>{{ formatPrice(i.priceCents) }}
+                  <span v-if="i.priceCents" class="eur">{{ formatEur(i.priceCents) }}</span>
+                </span>
+              </li>
+              <li v-for="o in list.options" :key="o.optionId">
+                <span>{{ o.name }}</span>
+                <span class="tabular-nums">
+                  <template v-if="list.status !== 'APLICADA' && o.previousCents != null"><span class="muted">+{{ formatPrice(o.previousCents) }} → </span></template>+{{ formatPrice(o.priceDeltaCents) }}
+                  <span v-if="o.priceDeltaCents" class="eur">{{ formatEur(o.priceDeltaCents, "+") }}</span>
+                </span>
+              </li>
+            </ul>
+            <div v-if="list.status === 'APLICADA' && !list.current" class="actions">
+              <button class="button secondary small" type="button" :disabled="previewBusy" @click="startRevert(list)">
+                <Undo2 :size="15" :stroke-width="2" aria-hidden="true" />Volver a estos precios
+              </button>
+            </div>
+            <div v-if="list.status === 'PROGRAMADA'" class="actions">
+              <template v-if="cancelling === list.id">
+                <span class="muted">¿Cancelar la subida «{{ list.name }}»?</span>
+                <button class="button secondary small danger" type="button" :disabled="saveBusy" @click="cancelList(list.id)">Sí, cancelar</button>
+                <button class="button secondary small" type="button" @click="cancelling = null">No</button>
+              </template>
+              <button v-else class="button secondary small" type="button" @click="cancelling = list.id">Cancelar subida</button>
+            </div>
           </div>
-          <div v-if="list.status === 'PROGRAMADA'" class="actions">
-            <template v-if="cancelling === list.id">
-              <span class="muted">¿Cancelar la subida «{{ list.name }}»?</span>
-              <button class="button secondary small danger" type="button" :disabled="saveBusy" @click="cancelList(list.id)">Sí, cancelar</button>
-              <button class="button secondary small" type="button" @click="cancelling = null">No</button>
-            </template>
-            <button v-else class="button secondary small" type="button" @click="cancelling = list.id">Cancelar subida</button>
-          </div>
-        </div>
+        </ExpandTransition>
       </div>
     </div>
 
@@ -376,6 +378,7 @@
 </template>
 
 <script setup lang="ts">
+import ExpandTransition from "~/components/ExpandTransition.vue";
 import { gql } from "graphql-tag";
 import { BadgePercent, ChartScatter, Check, ChevronRight, History, Layers, Pencil, Trash2, TrendingUp, Undo2 } from "lucide-vue-next";
 import MenuEngineeringReport from "~/components/MenuEngineeringReport.vue";

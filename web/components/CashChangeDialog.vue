@@ -10,7 +10,7 @@
         <button type="button" class="close" aria-label="Cerrar" @click="close">×</button>
       </div>
 
-      <p class="total"><span class="muted">Total</span><strong>{{ formatPrice(totalCents) }}</strong></p>
+      <p class="total"><span class="muted">Total</span><strong>{{ formatPrice(total) }}</strong></p>
 
       <label class="field">
         <span class="muted">Paga con</span>
@@ -27,13 +27,13 @@
       <!-- Atajos: el importe exacto y los billetes (o redondeos) que mas se ven por encima del total -->
       <div class="quick" aria-label="Cantidades rápidas">
         <button v-for="amount in quickAmounts" :key="amount" type="button" class="quick-btn" :class="{ active: paid === amount }" @click="paid = amount">
-          {{ amount === totalCents ? "Exacto" : formatPrice(amount) }}
+          {{ amount === total ? "Exacto" : formatPrice(amount) }}
         </button>
       </div>
 
-      <p v-if="paid !== null" class="change" :class="{ short: paid < totalCents }" aria-live="polite">
-        <span>{{ paid < totalCents ? "Falta" : "Devolver" }}</span>
-        <strong>{{ formatPrice(Math.abs(paid - totalCents)) }}</strong>
+      <p v-if="paid !== null" class="change" :class="{ short: paid < total }" aria-live="polite">
+        <span>{{ paid < total ? "Falta" : "Devolver" }}</span>
+        <strong>{{ formatPrice(Math.abs(paid - total)) }}</strong>
       </p>
 
       <div class="actions">
@@ -64,14 +64,20 @@ function onInput(event: Event) {
   el.value = paidText.value;
 }
 
+// Al cobrar, quien lo usa pasa ya al siguiente pedido (total 0): el modal sigue con el cobrado
+// mientras se cierra.
+const chargedTotal = ref<number | null>(null);
+const total = computed(() => chargedTotal.value ?? props.totalCents);
+
 const BILLS = [2000, 5000, 10000, 20000, 50000, 100000];
 const quickAmounts = computed(() => {
-  const total = props.totalCents;
-  const rounded = BILLS.map((bill) => Math.ceil(total / bill) * bill).filter((amount) => amount > total);
-  return [total, ...new Set(rounded)].slice(0, 5);
+  const exact = total.value;
+  const rounded = BILLS.map((bill) => Math.ceil(exact / bill) * bill).filter((amount) => amount > exact);
+  return [exact, ...new Set(rounded)].slice(0, 5);
 });
 
 async function open() {
+  chargedTotal.value = null;
   paid.value = null;
   dialog.value?.showModal();
   await nextTick();
@@ -81,9 +87,10 @@ function close() {
   dialog.value?.close();
 }
 // Hay que indicar lo que entrega (o "Exacto"): asi el tiquet siempre lleva lo recibido y el cambio.
-const canCharge = computed(() => paid.value !== null && paid.value >= props.totalCents);
+const canCharge = computed(() => paid.value !== null && paid.value >= total.value);
 function confirm() {
   if (props.busy || paid.value === null || !canCharge.value) return;
+  chargedTotal.value = total.value;
   emit("confirm", paid.value);
 }
 

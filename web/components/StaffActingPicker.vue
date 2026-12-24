@@ -2,7 +2,7 @@
   <!-- Cuenta compartida: al guardar cada pedido (tomar pedido), quien lo toma, y al cobrar en la
        cola, quien cobra. Al entrar no se pregunta: solo aqui. Sin contraseña: solo decide a nombre de quien queda (los permisos siguen
        siendo los de la cuenta). Se puede volver al ticket sin elegir, y entonces no se guarda. -->
-  <dialog ref="dialog" class="acting-picker" aria-labelledby="acting-picker-title" tabindex="-1" @cancel.prevent="emit('cancel')">
+  <dialog ref="dialog" class="acting-picker" aria-labelledby="acting-picker-title" tabindex="-1" @cancel.prevent="leave('cancel')">
     <h2 id="acting-picker-title">{{ title }}</h2>
     <p class="muted">Entraste con <strong>{{ staff?.name }}</strong>.</p>
     <p v-if="loading && !options.length" class="muted">Cargando…</p>
@@ -21,11 +21,12 @@
       </li>
     </ul>
     <p v-if="error" class="muted error" role="alert">{{ error }}</p>
-    <button type="button" class="link-button" :disabled="busy" @click="emit('cancel')">{{ backLabel }}</button>
+    <button type="button" class="link-button" :disabled="busy" @click="leave('cancel')">{{ backLabel }}</button>
   </dialog>
 </template>
 
 <script setup lang="ts">
+import { dialogExit } from "~/composables/useDialogContent";
 import { ACTING_STAFF_OPTIONS, useStaffAuth, type StaffPerson } from "~/composables/useAuth";
 import UserAvatar from "~/components/UserAvatar.vue";
 
@@ -53,13 +54,24 @@ onMounted(() => {
   dialog.value?.focus();
 });
 
+// Quien lo usa lo desmonta al avisarle: primero se cierra, para que se vea la salida.
+let leaving = false;
+async function leave(event: "chosen" | "cancel") {
+  if (leaving) return;
+  leaving = true;
+  dialog.value?.close();
+  await dialogExit(dialog.value);
+  if (event === "chosen") emit("chosen");
+  else emit("cancel");
+}
+
 async function choose(person: StaffPerson) {
   busy.value = true;
   error.value = "";
   try {
     // Si ya era esa persona no hace falta pedir otro token.
     if (person.id !== staff.value?.actingAs?.id) await setActingStaff(person);
-    emit("chosen");
+    await leave("chosen");
   } catch (err: any) {
     error.value = err?.message ?? "No se pudo elegir";
   } finally {

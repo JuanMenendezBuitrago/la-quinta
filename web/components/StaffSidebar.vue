@@ -37,24 +37,28 @@
           <span v-if="group.badge && expanded && !openGroups.has(group.id)" class="side-badge" :class="{ danger: group.danger }">{{ group.badge }}</span>
           <ChevronDown class="side-chevron" :size="16" :stroke-width="2" aria-hidden="true" />
         </button>
-        <component
-          :is="entry.external ? 'a' : 'button'"
-          v-for="entry in openGroups.has(group.id) ? group.entries : []"
-          :key="entry.id"
-          v-bind="entryAttrs(entry)"
-          class="side-entry"
-          :class="{ current: entry.id === section }"
-          :aria-label="expanded ? undefined : entryAria(entry)"
-          :title="expanded ? undefined : entry.label"
-          @click="select(entry)"
-        >
-          <span class="side-icon">
-            <component :is="ENTRY_ICONS[entry.id]" :size="20" :stroke-width="1.8" />
-            <span v-if="entry.badge && !expanded" class="side-dot" :class="{ danger: entry.danger }" aria-hidden="true">{{ entry.badge }}</span>
-          </span>
-          <span class="side-label">{{ entry.label }}</span>
-          <span v-if="entry.badge && expanded" class="side-badge" :class="{ danger: entry.danger }">{{ entry.badge }}</span>
-        </component>
+        <ExpandTransition>
+          <div v-if="openGroups.has(group.id)" class="side-entries">
+            <component
+              :is="entry.external ? 'a' : 'button'"
+              v-for="entry in group.entries"
+              :key="entry.id"
+              v-bind="entryAttrs(entry)"
+              class="side-entry"
+              :class="{ current: entry.id === section }"
+              :aria-label="expanded ? undefined : entryAria(entry)"
+              :title="expanded ? undefined : entry.label"
+              @click="select(entry)"
+            >
+              <span class="side-icon">
+                <component :is="ENTRY_ICONS[entry.id]" :size="20" :stroke-width="1.8" />
+                <span v-if="entry.badge && !expanded" class="side-dot" :class="{ danger: entry.danger }" aria-hidden="true">{{ entry.badge }}</span>
+              </span>
+              <span class="side-label">{{ entry.label }}</span>
+              <span v-if="entry.badge && expanded" class="side-badge" :class="{ danger: entry.danger }">{{ entry.badge }}</span>
+            </component>
+          </div>
+        </ExpandTransition>
       </div>
     </div>
 
@@ -114,6 +118,7 @@
 </template>
 
 <script setup lang="ts">
+import ExpandTransition from "~/components/ExpandTransition.vue";
 import { Camera, ChevronDown, CircleUserRound, Eye, EyeOff, Globe, LogOut, PanelLeftClose, PanelLeftOpen, ReceiptText, Store } from "lucide-vue-next";
 import type { Component } from "vue";
 import UserAvatar from "~/components/UserAvatar.vue";
@@ -250,17 +255,17 @@ onBeforeUnmount(() => {
     scrollbar-width: none;
   }
   .side-groups::-webkit-scrollbar { display: none; }
-  .side-group { display: flex; flex-direction: column; gap: 2px; }
+  .side-group, .side-entries { display: flex; flex-direction: column; gap: 2px; }
   .side-group + .side-group { border-top: 1px solid var(--border); padding-top: 6px; }
   .side-group-btn { color: var(--text); font-weight: 600; }
   .side-group-btn.active { color: var(--accent); }
-  .side-chevron { flex-shrink: 0; color: var(--text-muted); transition: transform 0.15s ease; }
+  .side-chevron { flex-shrink: 0; color: var(--text-muted); transition: transform 0.2s ease; }
   .side-group.open .side-chevron { transform: rotate(180deg); }
   /* Plegada (solo iconos): la flecha, pequeña debajo del icono del grupo */
   .staff-sidebar:not(.expanded) .side-group-btn { flex-direction: column; gap: 0; min-height: 52px; }
   .staff-sidebar:not(.expanded) .side-chevron { width: 12px; height: 12px; }
   /* Las entradas de un grupo abierto, un poco metidas cuando se ven los nombres */
-  .expanded .side-group-btn ~ .side-entry { padding-left: 20px; }
+  .expanded .side-entries .side-entry { padding-left: 20px; }
 
   .side-entry {
     position: relative;
@@ -337,6 +342,6 @@ onBeforeUnmount(() => {
 }
 
 @media (min-width: 900px) and (orientation: landscape) and (prefers-reduced-motion: reduce) {
-  .staff-sidebar { transition: none; }
+  .staff-sidebar, .side-chevron { transition: none; }
 }
 </style>

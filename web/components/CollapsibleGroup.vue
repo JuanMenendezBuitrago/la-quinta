@@ -13,13 +13,16 @@
       </button>
       <span v-if="$slots.actions" class="group-actions"><slot name="actions" /></span>
     </h3>
-    <div v-show="open" :id="contentId">
-      <slot />
-    </div>
+    <ExpandTransition>
+      <div v-show="open" :id="contentId">
+        <slot />
+      </div>
+    </ExpandTransition>
   </section>
 </template>
 
 <script setup lang="ts">
+import ExpandTransition from "~/components/ExpandTransition.vue";
 import { ChevronDown } from "lucide-vue-next";
 
 defineProps<{ title: string; open: boolean }>();

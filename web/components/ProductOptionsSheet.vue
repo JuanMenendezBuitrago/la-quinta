@@ -61,6 +61,7 @@
 
 <script setup lang="ts">
 import { Check } from "lucide-vue-next";
+import { dialogExit } from "~/composables/useDialogContent";
 import type { CartLineOption } from "~/composables/useCart";
 import {
   activeModifiers,
@@ -125,7 +126,9 @@ function open(target: MenuItem) {
 function close() {
   dialog.value?.close();
 }
-function onClosed() {
+async function onClosed() {
+  await dialogExit(dialog.value);
+  if (dialog.value?.open) return; // abierto otra vez mientras se iba
   item.value = null;
   dragY.value = 0;
   dragStartY.value = null;
@@ -186,7 +189,6 @@ function formatPrice(priceCents: number) {
   overflow-y: auto;
   overscroll-behavior: contain;
   box-sizing: border-box;
-  transition: transform 0.18s ease-out;
   padding: 0;
   border: none;
   border-top: 1px solid var(--field-border);
@@ -194,15 +196,9 @@ function formatPrice(priceCents: number) {
   background: var(--surface);
   color: var(--text);
 }
-.options-sheet[open] { animation: sheet-up 0.22s ease-out; }
 .options-sheet::backdrop { background: rgba(0, 0, 0, 0.5); }
-@keyframes sheet-up {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .options-sheet[open] { animation: none; }
-}
+/* Sube desde abajo y se va por donde vino (la transicion, en assets/main.css) */
+.options-sheet { --dialog-hidden: translateY(100%); --dialog-hidden-opacity: 1; }
 .sheet-body { display: flex; flex-direction: column; gap: 12px; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); }
 .options-sheet.dragging { transition: none; }
 /* Al abrirse, el foco va al propio panel (autofocus): sin el anillo azul que el movil pinta

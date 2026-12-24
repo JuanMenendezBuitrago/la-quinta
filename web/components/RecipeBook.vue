@@ -28,51 +28,53 @@
             <ChevronDown class="chevron" :size="20" :stroke-width="2" aria-hidden="true" />
           </button>
 
-          <div v-if="openId === entry.id" class="entry-body">
-            <p v-if="entry.estimatedMinutes != null || entry.yieldText" class="facts">
-              <span v-if="entry.estimatedMinutes != null" class="fact">
-                <Clock :size="16" :stroke-width="2" aria-hidden="true" />
-                {{ formatMinutes(entry.estimatedMinutes) }} {{ entry.per }}
-              </span>
-              <span v-if="entry.yieldText" class="fact">
-                <Scale :size="16" :stroke-width="2" aria-hidden="true" />
-                {{ entry.yieldText }}
-              </span>
-            </p>
+          <ExpandTransition>
+            <div v-if="openId === entry.id" class="entry-body">
+              <p v-if="entry.estimatedMinutes != null || entry.yieldText" class="facts">
+                <span v-if="entry.estimatedMinutes != null" class="fact">
+                  <Clock :size="16" :stroke-width="2" aria-hidden="true" />
+                  {{ formatMinutes(entry.estimatedMinutes) }} {{ entry.per }}
+                </span>
+                <span v-if="entry.yieldText" class="fact">
+                  <Scale :size="16" :stroke-width="2" aria-hidden="true" />
+                  {{ entry.yieldText }}
+                </span>
+              </p>
 
-            <template v-if="entry.ingredients.length">
-              <h4>Ingredientes</h4>
-              <ul class="ingredients">
-                <li v-for="(ing, i) in entry.ingredients" :key="i">
-                  <span class="qty tabular-nums">{{ ing.qty }}</span> {{ ing.name }}
-                  <span v-if="ing.onlyTakeaway" class="muted takeaway">· solo para llevar</span>
-                </li>
-              </ul>
-            </template>
+              <template v-if="entry.ingredients.length">
+                <h4>Ingredientes</h4>
+                <ul class="ingredients">
+                  <li v-for="(ing, i) in entry.ingredients" :key="i">
+                    <span class="qty tabular-nums">{{ ing.qty }}</span> {{ ing.name }}
+                    <span v-if="ing.onlyTakeaway" class="muted takeaway">· solo para llevar</span>
+                  </li>
+                </ul>
+              </template>
 
-            <template v-if="entry.steps.length">
-              <h4>Pasos</h4>
-              <ol class="steps">
-                <li v-for="(step, i) in entry.steps" :key="i" class="step">
-                  <span class="step-n tabular-nums" aria-hidden="true">{{ i + 1 }}</span>
-                  <div class="step-body">
-                    <p v-if="step.text" class="step-text">{{ step.text }}</p>
-                    <a
-                      v-if="step.imageUrl"
-                      :href="resolveImageUrl(step.imageUrl) ?? undefined"
-                      target="_blank"
-                      rel="noopener"
-                      class="step-photo"
-                      :aria-label="`Ver la foto del paso ${i + 1} en grande`"
-                    >
-                      <img :src="resolveImageUrl(step.imageUrl) ?? undefined" :alt="step.text || `Paso ${i + 1}`" loading="lazy" />
-                    </a>
-                  </div>
-                </li>
-              </ol>
-            </template>
-            <p v-else class="muted">Todavía no tiene pasos.</p>
-          </div>
+              <template v-if="entry.steps.length">
+                <h4>Pasos</h4>
+                <ol class="steps">
+                  <li v-for="(step, i) in entry.steps" :key="i" class="step">
+                    <span class="step-n tabular-nums" aria-hidden="true">{{ i + 1 }}</span>
+                    <div class="step-body">
+                      <p v-if="step.text" class="step-text">{{ step.text }}</p>
+                      <a
+                        v-if="step.imageUrl"
+                        :href="resolveImageUrl(step.imageUrl) ?? undefined"
+                        target="_blank"
+                        rel="noopener"
+                        class="step-photo"
+                        :aria-label="`Ver la foto del paso ${i + 1} en grande`"
+                      >
+                        <img :src="resolveImageUrl(step.imageUrl) ?? undefined" :alt="step.text || `Paso ${i + 1}`" loading="lazy" />
+                      </a>
+                    </div>
+                  </li>
+                </ol>
+              </template>
+              <p v-else class="muted">Todavía no tiene pasos.</p>
+            </div>
+          </ExpandTransition>
         </li>
       </ul>
     </section>
@@ -80,6 +82,7 @@
 </template>
 
 <script setup lang="ts">
+import ExpandTransition from "~/components/ExpandTransition.vue";
 import { BookOpen, ChevronDown, Clock, Scale, SearchX } from "lucide-vue-next";
 import EmptyState from "~/components/EmptyState.vue";
 import {
@@ -199,10 +202,10 @@ const groups = computed(() => {
 }
 .count { font-weight: 600; letter-spacing: 0; }
 .entries { list-style: none; margin: 0; padding: 0; }
-/* Con todo el ancho (menu lateral): dos columnas de recetas; la abierta ocupa las dos */
+/* Con todo el ancho (menu lateral): dos columnas de recetas; la abierta ocupa las dos (tambien mientras se recoge) */
 @media (min-width: 900px) and (orientation: landscape) {
   body:has(.staff-sidebar) .entries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-items: start; }
-  body:has(.staff-sidebar) .entry.open { grid-column: 1 / -1; }
+  body:has(.staff-sidebar) .entry:has(> .entry-body) { grid-column: 1 / -1; }
 }
 .entry { border-bottom: 1px solid var(--border); }
 .entry-head {

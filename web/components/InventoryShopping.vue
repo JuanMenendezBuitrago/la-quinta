@@ -98,6 +98,17 @@
               <option v-for="u in URGENCIES" :key="u.id" :value="u.id">{{ u.label }}</option>
             </select>
             <button
+              class="edit"
+              type="button"
+              :disabled="busy.has(item.id)"
+              :aria-label="`Editar ${item.name}`"
+              aria-haspopup="dialog"
+              title="Editar"
+              @click="startEdit(item)"
+            >
+              <Pencil :size="18" :stroke-width="1.8" aria-hidden="true" />
+            </button>
+            <button
               class="remove"
               type="button"
               :disabled="busy.has(item.id)"
@@ -121,7 +132,7 @@
               class="buy-qty"
               :unit="item.supply.unit"
               large-unit
-              placeholder="Cantidad comprada"
+              placeholder="Cantidad"
               :aria-label="`Cantidad comprada de ${item.name}`"
             />
             <button class="button" type="submit" :disabled="!buyQty || busy.has(item.id)">Sumar al stock</button>
@@ -161,13 +172,43 @@
         </li>
       </ul>
     </section>
+
+    <!-- Editar algo pendiente: que es, cuanto o nota, y urgencia -->
+    <EditorDialog :open="editOpen" :title="`Editar · ${edit.original}`" narrow :busy="editSaving" :dirty="editDirty" @close="editOpen = false">
+      <form class="edit-form" @submit.prevent="saveEdit">
+        <FuzzyCombobox v-model="edit.name" :items="supplyOptions" :maxlength="60" placeholder="¿Qué hay que comprar?" aria-label="Qué hay que comprar" />
+        <input v-model="edit.note" class="note-input" type="text" maxlength="120" placeholder="Cantidad o nota (opcional)" aria-label="Cantidad o nota" autocomplete="off" />
+        <div class="edit-urgency" role="radiogroup" aria-label="Urgencia">
+          <button
+            v-for="u in URGENCIES"
+            :key="u.id"
+            type="button"
+            role="radio"
+            :aria-checked="edit.urgency === u.id"
+            :class="['urgency-option', `urgency-${u.id}`, { active: edit.urgency === u.id }]"
+            @click="edit.urgency = u.id"
+          >
+            <component :is="u.icon" :size="18" :stroke-width="1.8" aria-hidden="true" />
+            {{ u.label }}
+          </button>
+        </div>
+        <p v-if="editError" class="error" role="alert">{{ editError }}</p>
+        <div class="edit-actions">
+          <button class="button" type="submit" :disabled="!edit.name.trim() || editSaving">{{ editSaving ? "Guardando…" : "Guardar" }}</button>
+          <button class="button secondary cancel" type="button" :disabled="editSaving" @click="editOpen = false">
+            <X :size="16" :stroke-width="1.8" aria-hidden="true" /> Cancelar
+          </button>
+        </div>
+      </form>
+    </EditorDialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { gql } from "graphql-tag";
-import { Check, Clock, Flame, Hourglass, ShoppingCart, X } from "lucide-vue-next";
+import { Check, Clock, Flame, Hourglass, Pencil, ShoppingCart, X } from "lucide-vue-next";
 import type { Component } from "vue";
+import EditorDialog from "~/components/EditorDialog.vue";
 import EmptyState from "~/components/EmptyState.vue";
 import QtyInput from "~/components/QtyInput.vue";
 import { formatQty, SUPPLIES_QUERY, type Supply } from "~/composables/useInventory";
@@ -205,8 +246,8 @@ const ADD_ITEM = gql`
   }
 `;
 const UPDATE_ITEM = gql`
-  mutation UpdateShoppingItem($id: ID!, $urgency: ShoppingUrgency!, $note: String) {
-    updateShoppingItem(id: $id, urgency: $urgency, note: $note) { ${ITEM_FIELDS} }
+  mutation UpdateShoppingItem($id: ID!, $urgency: ShoppingUrgency!, $note: String, $supplyId: ID, $name: String) {
+    updateShoppingItem(id: $id, urgency: $urgency, note: $note, supplyId: $supplyId, name: $name) { ${ITEM_FIELDS} }
   }
 `;
 const SET_BOUGHT = gql`
@@ -259,10 +300,12 @@ const saving = ref(false);
 const error = ref("");
 
 const key = normalizeText;
-const matchedSupply = computed(() => {
-  const k = key(name.value);
+/** El insumo que se llama asi, si lo hay (si no, es texto libre). */
+function supplyNamed(text: string) {
+  const k = key(text);
   return k ? activeSupplies.value.find((s) => key(s.name) === k) ?? null : null;
-});
+}
+const matchedSupply = computed(() => supplyNamed(name.value));
 // Lo mismo que la API: un insumo por su id, el texto libre por el texto.
 const pendingMatch = computed(() => {
   const k = key(name.value);
@@ -324,6 +367,44 @@ const { mutate: removeItem } = useMutation(REMOVE_ITEM);
 function changeUrgency(item: ShoppingItem, value: Urgency) {
   return withBusy(item, () => updateItem({ id: item.id, urgency: value, note: item.note }));
 }
+
+// --- Editar algo pendiente (en un modal) ---
+const editOpen = ref(false);
+const editSaving = ref(false);
+const editError = ref("");
+const edit = reactive({ id: "", original: "", name: "", note: "", urgency: "PRONTO" as Urgency });
+const editKey = () => JSON.stringify([edit.name, edit.note, edit.urgency]);
+const editInitial = ref("");
+const editDirty = computed(() => editKey() !== editInitial.value);
+function startEdit(item: ShoppingItem) {
+  Object.assign(edit, { id: item.id, original: item.name, name: item.name, note: item.note ?? "", urgency: item.urgency });
+  editInitial.value = editKey();
+  editError.value = "";
+  editOpen.value = true;
+}
+async function saveEdit() {
+  const newName = edit.name.trim();
+  if (!newName || editSaving.value) return;
+  editSaving.value = true;
+  editError.value = "";
+  try {
+    // El nombre solo si cambia: asi un insumo sigue siendo el mismo
+    const supply = newName === edit.original ? null : supplyNamed(newName);
+    await updateItem({
+      id: edit.id,
+      urgency: edit.urgency,
+      note: edit.note.trim() || null,
+      ...(newName === edit.original ? {} : supply ? { supplyId: supply.id } : { name: newName }),
+    });
+    await refetch();
+    editOpen.value = false;
+  } catch (err: any) {
+    editError.value = err?.message ?? "No se pudo guardar";
+  } finally {
+    editSaving.value = false;
+  }
+}
+
 // Comprar o devolver cambia el stock: tambien se refresca la lista de insumos (Stock, sugerencias).
 function setBought(item: ShoppingItem, value: boolean, qty: number | null = null) {
   return withBusy(item, async () => {
@@ -448,7 +529,7 @@ function remove(item: ShoppingItem) {
 .item-meta { font-size: 13px; }
 .item-actions { display: flex; align-items: center; gap: 6px; }
 .item-actions select { width: auto; padding: 6px 8px; font-size: 14px; }
-.remove {
+.remove, .edit {
   display: inline-flex;
   border: none;
   background: none;
@@ -457,7 +538,16 @@ function remove(item: ShoppingItem) {
   border-radius: 6px;
   cursor: pointer;
 }
+.item-actions .edit, .item-actions .remove { align-items: center; justify-content: center; width: 40px; height: 40px; }
 .remove:hover:not(:disabled) { color: var(--danger); }
+.edit:hover:not(:disabled) { color: var(--accent); }
+
+.edit-form { display: flex; flex-direction: column; gap: 10px; padding-bottom: 18px; }
+/* Las sugerencias, dentro del formulario: flotando, el borde del modal las cortaria */
+.edit-form :deep(.suggestions) { position: static; width: 100%; max-height: 200px; margin-top: 4px; box-shadow: none; }
+.edit-urgency { display: flex; gap: 6px; }
+.edit-urgency .urgency-option { flex: 1 1 auto; width: auto; gap: 6px; padding: 0 8px; font: inherit; font-size: 14px; }
+.edit-actions { display: flex; gap: 8px; margin-top: 4px; }
 .bought .item-name { text-decoration: line-through; color: var(--text-muted); }
 .added { color: var(--accent-strong); }
 .buy-row {
@@ -476,5 +566,37 @@ function remove(item: ShoppingItem) {
 @media (max-width: 560px) {
   .item-row { grid-template-columns: auto minmax(0, 1fr); }
   .item-actions { grid-column: 2; }
+}
+
+/* Tablet (y pantallas anchas): cada cosa en su tarjeta, en cuatro columnas (dos en vertical), con la
+   urgencia y los botones al pie */
+.shopping { container-type: inline-size; }
+@container (min-width: 640px) {
+  .item-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+  /* Al marcar un insumo como comprado su tarjeta crece: las de su fila no se estiran con ella */
+  .item-list:has(.buy-row) { align-items: start; }
+  .item-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    align-items: start;
+    gap: 10px 12px;
+    min-width: 0;
+    padding: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .row-URGENTE { box-shadow: none; border-left: 3px solid var(--danger); }
+  .item-actions { grid-column: 1 / -1; }
+  .item-actions select { flex: 1; min-width: 0; height: 40px; }
+  /* Cantidad comprada y la X en una fila; los dos botones, debajo */
+  .buy-qty { flex: 1 1 calc(100% - 48px); }
+  .buy-row .button, .buy-row .link-button { order: 1; }
+}
+@container (min-width: 900px) {
+  .item-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* Tarjeta estrecha: los dos botones de la compra, en la misma fila */
+  .buy-row .button { padding-inline: 10px; font-size: 12px; }
+  .buy-row .link-button { font-size: 13px; }
 }
 </style>

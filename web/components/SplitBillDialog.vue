@@ -5,7 +5,7 @@
        vivo). Al tocar un metodo emite pay({ mode, method, units | parts, amountCents }): quien lo usa cobra
        la parte (en efectivo, antes pasa por el modal del cambio) y, si falla, lo dice con `error`.
        "Deshacer última" emite undo. El importe que vale es el que calcula la API; aqui, vista previa. -->
-  <dialog ref="dialog" class="split-dialog" aria-labelledby="split-dialog-title" @click.self="close" @close="emit('closed')">
+  <dialog ref="dialog" class="split-dialog" aria-labelledby="split-dialog-title" @click.self="close" @close="onClosed">
     <div v-if="order" class="split-body">
       <div class="split-head">
         <h2 id="split-dialog-title">Dividir cuenta · {{ order.code }}</h2>
@@ -105,6 +105,7 @@
 </template>
 
 <script setup lang="ts">
+import { dialogExit } from "~/composables/useDialogContent";
 import { PAYMENT_LABELS, PAYMENT_OPTIONS, type OrderPayment, type PaymentMethod } from "~/composables/useStaffOrders";
 
 type Mode = "PRODUCTOS" | "IGUALES" | "LIBRE";
@@ -249,6 +250,11 @@ function open() {
 }
 function close() {
   dialog.value?.close();
+}
+// «closed» quita el pedido: se avisa cuando ya no se ve
+async function onClosed() {
+  await dialogExit(dialog.value);
+  if (!dialog.value?.open) emit("closed");
 }
 
 defineExpose({ open, close, partDone });

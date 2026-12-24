@@ -38,9 +38,9 @@
     <section v-for="group in groups" :key="group.title" class="group">
       <h3 :class="{ 'low-title': group.low }">{{ group.title }} ({{ group.items.length }})</h3>
       <ul class="supply-list">
-        <li v-for="supply in group.items" :key="supply.id" class="supply-row" :class="{ low: supply.low && supply.active, inactive: !supply.active, open: openId === supply.id }">
+        <li v-for="supply in group.items" :key="supply.id" class="supply-row" :class="{ low: supply.low && supply.active, inactive: !supply.active }">
           <div class="supply-main">
-            <button type="button" class="supply-name" :aria-expanded="isOpen(supply, 'historial')" @click="toggle(supply, 'historial')">
+            <button type="button" class="supply-name" aria-haspopup="dialog" @click="openAction(supply, 'historial')">
               {{ supply.name }}
             </button>
             <span class="supply-qty">
@@ -54,122 +54,144 @@
           </div>
           <div class="row-actions">
             <template v-if="supply.active">
-              <button v-if="prepFor(supply.id)" type="button" class="button secondary small" @click="toggle(supply, 'producir')">Producir</button>
+              <button v-if="prepFor(supply.id)" type="button" class="button secondary small icon-action" title="Producir" :aria-label="`Producir: ${supply.name}`" aria-haspopup="dialog" @click="openAction(supply, 'producir')"><CookingPot :size="18" :stroke-width="1.8" aria-hidden="true" /></button>
               <!-- Una elaboracion no se compra: se produce -->
-              <button v-if="!prepFor(supply.id)" type="button" class="button secondary small" @click="toggle(supply, 'entrada')">Entrada</button>
-              <button type="button" class="button secondary small" @click="toggle(supply, 'merma')">Merma</button>
-              <button type="button" class="button secondary small" @click="toggle(supply, 'ajuste')">Ajuste</button>
+              <button v-if="!prepFor(supply.id)" type="button" class="button secondary small icon-action" title="Entrada" :aria-label="`Entrada: ${supply.name}`" aria-haspopup="dialog" @click="openAction(supply, 'entrada')"><Plus :size="18" :stroke-width="1.8" aria-hidden="true" /></button>
+              <button type="button" class="button secondary small icon-action" title="Merma" :aria-label="`Merma: ${supply.name}`" aria-haspopup="dialog" @click="openAction(supply, 'merma')"><Minus :size="18" :stroke-width="1.8" aria-hidden="true" /></button>
+              <button type="button" class="button secondary small icon-action" title="Ajuste" :aria-label="`Ajuste: ${supply.name}`" aria-haspopup="dialog" @click="openAction(supply, 'ajuste')"><SlidersHorizontal :size="18" :stroke-width="1.8" aria-hidden="true" /></button>
             </template>
-            <button v-if="isGestion" type="button" class="button secondary small" @click="toggle(supply, 'editar')">Editar</button>
-          </div>
-
-          <!-- Entrada / merma / ajuste -->
-          <form v-if="openId === supply.id && ['entrada', 'merma', 'ajuste'].includes(mode)" class="panel" @submit.prevent="saveMovement(supply)">
-            <label class="field">
-              <span class="muted">{{ movementLabel }}</span>
-              <QtyInput v-model="qty" :unit="supply.unit" :allow-negative="mode === 'ajuste'" :placeholder="mode === 'ajuste' ? 'Ej. -250 o 250' : '0'" :aria-label="movementLabel" />
-            </label>
-            <label class="field">
-              <span class="muted">{{ mode === "entrada" ? "Nota (opcional: proveedor, factura…)" : "Motivo" }}</span>
-              <input v-model="note" type="text" maxlength="200" :placeholder="mode === 'merma' ? 'Ej. leche cortada, vaso roto' : ''" />
-            </label>
-            <p v-if="panelError" class="error">{{ panelError }}</p>
-            <div class="actions">
-              <button class="button" type="submit" :disabled="saving || !canSaveMovement">{{ saving ? "Guardando…" : "Guardar" }}</button>
-              <button class="button secondary cancel" type="button" @click="close"><X :size="16" :stroke-width="1.8" aria-hidden="true" /> Cancelar</button>
-            </div>
-          </form>
-
-          <!-- Producir una elaboracion: resta los ingredientes en proporcion a la tanda -->
-          <form v-else-if="openId === supply.id && mode === 'producir' && prepFor(supply.id)" class="panel" @submit.prevent="saveProduction(supply)">
-            <div class="produce-row">
-              <QtyInput :key="qtyKey" v-model="qty" :unit="supply.unit" large-unit aria-label="Cantidad producida" placeholder="Cantidad producida" />
-              <button
-                v-for="n in [1, 2]"
-                :key="n"
-                type="button"
-                class="button secondary small"
-                :title="`${n} tanda${n > 1 ? 's' : ''}: ${formatQty(prepFor(supply.id)!.yieldQty * n, supply.unit)}`"
-                @click="setBatches(supply, n)"
-              >
-                ×{{ n }}
-              </button>
-            </div>
-            <ul v-if="productionPreview.length" class="preview">
-              <li v-for="p in productionPreview" :key="p.supply.id" :class="{ short: p.short }">
-                −{{ formatQty(p.qty, p.supply.unit) }} {{ p.supply.name }}
-                <span class="muted">(hay {{ formatQty(Math.max(p.supply.stock, 0), p.supply.unit) }})</span>
-              </li>
-            </ul>
-            <input v-model="note" type="text" maxlength="200" placeholder="Nota (opcional)" aria-label="Nota" class="note-input" />
-            <p v-if="panelError" class="error">{{ panelError }}</p>
-            <div class="actions">
-              <button class="button" type="submit" :disabled="saving || !qty || qty <= 0">{{ saving ? "Guardando…" : "Guardar" }}</button>
-              <button class="button secondary cancel" type="button" @click="close"><X :size="16" :stroke-width="1.8" aria-hidden="true" /> Cancelar</button>
-            </div>
-          </form>
-
-          <!-- Editar (gestion) -->
-          <form v-else-if="openId === supply.id && mode === 'editar'" class="panel" @submit.prevent="saveEdit(supply)">
-            <SupplyFields v-model="form" :categories="categories" :price-updated-at="supply.priceUpdatedAt" :hide-price="!!prepFor(supply.id)" />
-            <!-- Elaboracion: no se compra, su coste sale de su receta por tanda -->
-            <div v-if="prepCost(supply)" class="prep-cost">
-              <p>
-                <template v-if="prepCost(supply)!.unitCost != null">
-                  Coste: <strong>{{ formatUnitCost(prepCost(supply)!.unitCost!, supply.unit) }}</strong>, calculado con su receta
-                  ({{ formatCop(prepCost(supply)!.total) }} por tanda de {{ formatQty(prepCost(supply)!.yieldQty, supply.unit) }}).
-                </template>
-                <template v-else>Coste: <strong>sin calcular</strong>, a algún ingrediente le falta el precio.</template>
-              </p>
-              <ul class="muted prep-cost-lines">
-                <li v-for="l in prepCost(supply)!.lines" :key="l.name">
-                  {{ formatQty(l.qty, l.unit) }} {{ l.name }} ·
-                  <span v-if="l.cost != null">{{ formatCop(l.cost) }}</span>
-                  <button v-else type="button" class="link-button no-price" @click="showNoPrice">sin precio</button>
-                </li>
-              </ul>
-              <button type="button" class="link-button" @click="editRecipe(supply.id)">Editar receta</button>
-            </div>
-            <p v-if="panelError" class="error">{{ panelError }}</p>
-            <div class="actions">
-              <button class="button" type="submit" :disabled="saving">{{ saving ? "Guardando…" : "Guardar" }}</button>
-              <button class="button secondary cancel" type="button" @click="close"><X :size="16" :stroke-width="1.8" aria-hidden="true" /> Cancelar</button>
-              <button class="button secondary push" type="button" :disabled="saving" @click="toggleActive(supply)">
-                {{ supply.active ? "Desactivar" : "Activar" }}
-              </button>
-              <button class="button secondary delete" type="button" :disabled="saving" @click="remove(supply)"><Trash2 :size="16" :stroke-width="1.8" aria-hidden="true" /> Borrar</button>
-            </div>
-          </form>
-
-          <!-- Historial -->
-          <div v-else-if="openId === supply.id && mode === 'historial'" class="panel">
-            <p v-if="movementsLoading && !movements.length" class="muted">Cargando movimientos…</p>
-            <EmptyState v-else-if="!movements.length" compact :icon="History" title="Sin movimientos todavía" />
-            <ul class="movements">
-              <li v-for="m in movements" :key="m.id">
-                <span class="mv-delta" :class="{ neg: m.delta < 0 }">{{ formatDelta(m.delta, supply.unit) }}</span>
-                <span class="mv-info">
-                  <strong>{{ REASON_LABELS[m.reason] }}</strong>
-                  <template v-if="m.reason === 'conteo' && m.countedQty !== null"> · contado {{ formatQty(m.countedQty, supply.unit) }}</template>
-                  <template v-if="m.orderCode"> · pedido <span class="code">{{ m.orderCode }}</span></template>
-                  <template v-if="m.note"> · {{ m.note }}</template>
-                  <span class="muted mv-meta">{{ formatDateTime(m.createdAt) }}{{ m.staffName ? ` · ${m.staffName}` : "" }}</span>
-                </span>
-              </li>
-            </ul>
-            <button v-if="hasMoreMovements" class="button secondary small" type="button" :disabled="movementsLoading" @click="loadMovements(supply, true)">
-              Ver más
-            </button>
+            <button v-if="isGestion" type="button" class="button secondary small icon-action" title="Editar" :aria-label="`Editar: ${supply.name}`" aria-haspopup="dialog" @click="openAction(supply, 'editar')"><Pencil :size="18" :stroke-width="1.8" aria-hidden="true" /></button>
           </div>
         </li>
       </ul>
     </section>
+
+    <!-- Accion de un insumo (entrada, merma, ajuste, producir, editar) o su historial: en un modal -->
+    <dialog
+      ref="actionDialog"
+      class="action-dialog"
+      :class="{ wide: mode === 'editar' }"
+      tabindex="-1"
+      aria-labelledby="stock-action-title"
+      @click.self="dismiss"
+      @cancel="onDialogCancel"
+      @close="onDialogClose"
+    >
+      <template v-if="actionShown && openSupply">
+        <div class="dialog-head">
+          <div class="dialog-title">
+            <h2 id="stock-action-title">{{ MODE_LABELS[mode] }} · {{ openSupply.name }}</h2>
+            <span class="muted">Hay {{ formatQty(openSupply.stock, openSupply.unit) }} · mín. {{ formatQty(openSupply.minStock, openSupply.unit) }}</span>
+          </div>
+          <button type="button" class="dialog-close" aria-label="Cerrar" :disabled="saving" @click="dismiss"><X :size="22" :stroke-width="2" aria-hidden="true" /></button>
+        </div>
+
+        <!-- Entrada / merma / ajuste -->
+        <form v-if="['entrada', 'merma', 'ajuste'].includes(mode)" class="panel" @submit.prevent="saveMovement(openSupply)">
+          <label class="field">
+            <span class="muted">{{ movementLabel }}</span>
+            <QtyInput v-model="qty" :unit="openSupply.unit" :allow-negative="mode === 'ajuste'" :placeholder="mode === 'ajuste' ? 'Ej. -250 o 250' : '0'" :aria-label="movementLabel" />
+          </label>
+          <label class="field">
+            <span class="muted">{{ mode === "entrada" ? "Nota (opcional: proveedor, factura…)" : "Motivo" }}</span>
+            <input v-model="note" type="text" maxlength="200" :placeholder="mode === 'merma' ? 'Ej. leche cortada, vaso roto' : ''" />
+          </label>
+          <p v-if="panelError" class="error">{{ panelError }}</p>
+          <div class="actions">
+            <button class="button" type="submit" :disabled="saving || !canSaveMovement">{{ saving ? "Guardando…" : "Guardar" }}</button>
+            <button class="button secondary cancel" type="button" @click="dismiss"><X :size="16" :stroke-width="1.8" aria-hidden="true" /> Cancelar</button>
+          </div>
+        </form>
+
+        <!-- Producir una elaboracion: resta los ingredientes en proporcion a la tanda -->
+        <form v-else-if="mode === 'producir' && prepFor(openSupply.id)" class="panel" @submit.prevent="saveProduction(openSupply)">
+          <div class="produce-row">
+            <QtyInput :key="qtyKey" v-model="qty" :unit="openSupply.unit" large-unit aria-label="Cantidad producida" placeholder="Cantidad producida" />
+            <button
+              v-for="n in [1, 2]"
+              :key="n"
+              type="button"
+              class="button secondary small"
+              :title="`${n} tanda${n > 1 ? 's' : ''}: ${formatQty(prepFor(openSupply.id)!.yieldQty * n, openSupply.unit)}`"
+              @click="setBatches(openSupply, n)"
+            >
+              ×{{ n }}
+            </button>
+          </div>
+          <ul v-if="productionPreview.length" class="preview">
+            <li v-for="p in productionPreview" :key="p.supply.id" :class="{ short: p.short }">
+              −{{ formatQty(p.qty, p.supply.unit) }} {{ p.supply.name }}
+              <span class="muted">(hay {{ formatQty(Math.max(p.supply.stock, 0), p.supply.unit) }})</span>
+            </li>
+          </ul>
+          <input v-model="note" type="text" maxlength="200" placeholder="Nota (opcional)" aria-label="Nota" class="note-input" />
+          <p v-if="panelError" class="error">{{ panelError }}</p>
+          <div class="actions">
+            <button class="button" type="submit" :disabled="saving || !qty || qty <= 0">{{ saving ? "Guardando…" : "Guardar" }}</button>
+            <button class="button secondary cancel" type="button" @click="dismiss"><X :size="16" :stroke-width="1.8" aria-hidden="true" /> Cancelar</button>
+          </div>
+        </form>
+
+        <!-- Editar (gestion) -->
+        <form v-else-if="mode === 'editar'" class="panel" @submit.prevent="saveEdit(openSupply)">
+          <SupplyFields v-model="form" :categories="categories" :price-updated-at="openSupply.priceUpdatedAt" :hide-price="!!prepFor(openSupply.id)" />
+          <!-- Elaboracion: no se compra, su coste sale de su receta por tanda -->
+          <div v-if="prepCost(openSupply)" class="prep-cost">
+            <p>
+              <template v-if="prepCost(openSupply)!.unitCost != null">
+                Coste: <strong>{{ formatUnitCost(prepCost(openSupply)!.unitCost!, openSupply.unit) }}</strong>, calculado con su receta
+                ({{ formatCop(prepCost(openSupply)!.total) }} por tanda de {{ formatQty(prepCost(openSupply)!.yieldQty, openSupply.unit) }}).
+              </template>
+              <template v-else>Coste: <strong>sin calcular</strong>, a algún ingrediente le falta el precio.</template>
+            </p>
+            <ul class="muted prep-cost-lines">
+              <li v-for="l in prepCost(openSupply)!.lines" :key="l.name">
+                {{ formatQty(l.qty, l.unit) }} {{ l.name }} ·
+                <span v-if="l.cost != null">{{ formatCop(l.cost) }}</span>
+                <button v-else type="button" class="link-button no-price" @click="showNoPrice">sin precio</button>
+              </li>
+            </ul>
+            <button type="button" class="link-button" @click="editRecipe(openSupply.id)">Editar receta</button>
+          </div>
+          <p v-if="panelError" class="error">{{ panelError }}</p>
+          <div class="actions">
+            <button class="button" type="submit" :disabled="saving">{{ saving ? "Guardando…" : "Guardar" }}</button>
+            <button class="button secondary cancel" type="button" @click="dismiss"><X :size="16" :stroke-width="1.8" aria-hidden="true" /> Cancelar</button>
+            <button class="button secondary push" type="button" :disabled="saving" @click="toggleActive(openSupply)">
+              {{ openSupply.active ? "Desactivar" : "Activar" }}
+            </button>
+            <button class="button secondary delete" type="button" :disabled="saving" @click="remove(openSupply)"><Trash2 :size="16" :stroke-width="1.8" aria-hidden="true" /> Borrar</button>
+          </div>
+        </form>
+
+        <!-- Historial -->
+        <div v-else-if="mode === 'historial'" class="panel">
+          <p v-if="movementsLoading && !movements.length" class="muted">Cargando movimientos…</p>
+          <EmptyState v-else-if="!movements.length" compact :icon="History" title="Sin movimientos todavía" />
+          <ul class="movements">
+            <li v-for="m in movements" :key="m.id">
+              <span class="mv-delta" :class="{ neg: m.delta < 0 }">{{ formatDelta(m.delta, openSupply.unit) }}</span>
+              <span class="mv-info">
+                <strong>{{ REASON_LABELS[m.reason] }}</strong>
+                <template v-if="m.reason === 'conteo' && m.countedQty !== null"> · contado {{ formatQty(m.countedQty, openSupply.unit) }}</template>
+                <template v-if="m.orderCode"> · pedido <span class="code">{{ m.orderCode }}</span></template>
+                <template v-if="m.note"> · {{ m.note }}</template>
+                <span class="muted mv-meta">{{ formatDateTime(m.createdAt) }}{{ m.staffName ? ` · ${m.staffName}` : "" }}</span>
+              </span>
+            </li>
+          </ul>
+          <button v-if="hasMoreMovements" class="button secondary small" type="button" :disabled="movementsLoading" @click="loadMovements(openSupply, true)">
+            Ver más
+          </button>
+        </div>
+      </template>
+    </dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import EmptyState from "~/components/EmptyState.vue";
-import { History, Package, SearchX, Trash2, X } from "lucide-vue-next";
+import { CookingPot, History, Minus, Package, Pencil, Plus, SearchX, SlidersHorizontal, Trash2, X } from "lucide-vue-next";
 import {
   ADJUST_STOCK,
   CREATE_SUPPLY,
@@ -194,6 +216,7 @@ import {
   type Supply,
   type SupplyForm,
 } from "~/composables/useInventory";
+import { useDialogContent } from "~/composables/useDialogContent";
 import { useStoreTime } from "~/composables/useStoreTime";
 import QtyInput from "~/components/QtyInput.vue";
 import SupplyFields from "~/components/SupplyFields.vue";
@@ -318,25 +341,45 @@ async function saveNew() {
   }
 }
 
-// --- Paneles por fila (uno abierto a la vez) ---
+// --- Accion sobre un insumo, en un modal ---
 type Mode = "entrada" | "merma" | "ajuste" | "producir" | "editar" | "historial";
+const MODE_LABELS: Record<Mode, string> = {
+  entrada: "Entrada",
+  merma: "Merma",
+  ajuste: "Ajuste",
+  producir: "Producir",
+  editar: "Editar",
+  historial: "Historial",
+};
 const openId = ref("");
+const actionOpen = ref(false);
+// Si se borra, se sigue viendo hasta que el modal acaba de cerrarse
+const openSupply = computed<Supply | null>((old) => supplies.value.find((s) => s.id === openId.value) ?? (old?.id === openId.value ? old : null));
 const mode = ref<Mode>("entrada");
 const qty = ref<number | null>(null);
 const note = ref("");
 const panelError = ref("");
 
-function isOpen(supply: Supply, m: Mode) {
-  return openId.value === supply.id && mode.value === m;
-}
+const actionDialog = ref<HTMLDialogElement | null>(null);
+const actionShown = useDialogContent(actionDialog, () => actionOpen.value, { focusDialog: true });
+
 function close() {
-  openId.value = "";
-  panelError.value = "";
+  actionOpen.value = false;
 }
-function toggle(supply: Supply, m: Mode) {
-  if (isOpen(supply, m)) return close();
+/** Cerrar sin guardar (X, Cancelar, Esc o el fondo); no mientras se guarda. */
+function dismiss() {
+  if (!saving.value) close();
+}
+function onDialogCancel(event: Event) {
+  if (saving.value) event.preventDefault();
+}
+function onDialogClose() {
+  if (actionOpen.value && !actionDialog.value?.open) close();
+}
+function openAction(supply: Supply, m: Mode) {
   creating.value = false;
   openId.value = supply.id;
+  actionOpen.value = true;
   mode.value = m;
   qty.value = null;
   note.value = "";
@@ -507,11 +550,6 @@ async function loadMovements(supply: Supply, more: boolean) {
 .group h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin: 0 0 6px; }
 .group h3.low-title { color: var(--danger); }
 .supply-list { list-style: none; padding: 0; margin: 0; }
-/* Con todo el ancho (menu lateral): dos columnas de insumos; el abierto ocupa las dos */
-@media (min-width: 900px) and (orientation: landscape) {
-  body:has(.staff-sidebar) .supply-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-items: start; }
-  body:has(.staff-sidebar) .supply-row.open { grid-column: 1 / -1; }
-}
 .supply-row {
   display: flex;
   flex-wrap: wrap;
@@ -541,6 +579,8 @@ async function loadMovements(supply: Supply, more: boolean) {
 .supply-qty { font-size: 14px; }
 .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .button.small { padding: 6px 10px; font-size: 13px; min-height: 36px; }
+/* Solo icono (el nombre, en el title) */
+.button.icon-action { min-width: 44px; min-height: 40px; }
 
 .produce-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .preview { list-style: none; padding: 0; margin: 0; font-size: 14px; display: flex; flex-direction: column; gap: 2px; }
@@ -554,7 +594,50 @@ async function loadMovements(supply: Supply, more: boolean) {
   font-size: 15px;
   font-family: inherit;
 }
-.panel { flex-basis: 100%; display: flex; flex-direction: column; gap: 10px; padding: 10px 10px 4px 0; }
+.action-dialog {
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid var(--field-border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  overscroll-behavior: contain;
+}
+.action-dialog.wide { width: min(640px, calc(100vw - 32px)); }
+.action-dialog:focus { outline: none; }
+.action-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+.dialog-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: flex-start; gap: 10px; padding: 16px 12px 10px 20px; background: var(--surface); }
+.dialog-title { flex: 1; min-width: 0; }
+.dialog-title h2 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.dialog-close { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 44px; height: 44px; margin-top: -8px; border: none; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.dialog-close:hover { color: var(--text); }
+.panel { display: flex; flex-direction: column; gap: 12px; padding: 4px 20px 20px; }
+
+/* Tablet (y pantallas anchas): cuatro columnas (tres en vertical), cada insumo en su ficha con los botones al pie */
+.stock-view { container-type: inline-size; }
+@container (min-width: 640px) {
+  .supply-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .supply-row {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .supply-row.low { border-left: 3px solid var(--danger); }
+  .supply-main { flex: 1 1 auto; gap: 2px; }
+  .row-actions { flex-wrap: nowrap; }
+  .row-actions .button { flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px; }
+}
+/* Tablet en vertical: tres columnas */
+@container (min-width: 640px) and (max-width: 899px) {
+  .supply-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .movements { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .movements li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 10px; font-size: 14px; }
 .mv-delta { font-weight: 700; color: var(--accent-strong); text-align: right; white-space: nowrap; }

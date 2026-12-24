@@ -239,7 +239,8 @@ onBeforeUnmount(() => {
 }
 .group-btn:hover, .menu-toggle:hover { color: var(--text); }
 .group.active > .group-btn { color: var(--accent); border-bottom-color: var(--accent); }
-.caret { flex-shrink: 0; }
+.caret { flex-shrink: 0; transition: transform 0.2s ease; }
+.group-btn[aria-expanded="true"] .caret { transform: rotate(180deg); }
 
 .badge {
   display: inline-flex;
@@ -295,7 +296,7 @@ onBeforeUnmount(() => {
   transition: clip-path 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
 }
 @media (prefers-reduced-motion: reduce) {
-  .dropdown, .dropdown.open { transition: none; }
+  .dropdown, .dropdown.open, .caret { transition: none; }
 }
 .entry {
   width: 100%;

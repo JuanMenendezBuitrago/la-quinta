@@ -37,16 +37,14 @@
         <span v-if="group.missing" class="group-missing">· {{ group.missing }} sin receta</span>
       </template>
       <ul class="product-list">
-        <li v-for="item in group.items" :key="item.id" class="product-row" :class="{ editing: editingId === item.id }">
-          <!-- Toda la fila abre el editor (crear o editar la receta); con el editor abierto, lo cierra
-               sin guardar, igual que la X -->
+        <li v-for="item in group.items" :key="item.id" class="product-row">
+          <!-- Toda la fila abre el editor (crear o editar la receta), en un modal -->
           <button
             class="product-head"
             type="button"
-            :disabled="saving && editingId === item.id"
-            :aria-expanded="editingId === item.id"
-            :title="editingId === item.id ? 'Cerrar sin guardar' : recipeFor(item.id) ? 'Editar receta' : 'Crear receta'"
-            @click="editingId === item.id ? (editingId = '') : startEdit(item.id)"
+            aria-haspopup="dialog"
+            :title="recipeFor(item.id) ? 'Editar receta' : 'Crear receta'"
+            @click="startEdit(item.id)"
           >
             <span class="product-info">
               <span class="product-name">
@@ -61,7 +59,7 @@
                 {{ howToSummary(recipeFor(item.id)!) }}
               </span>
             </span>
-            <template v-if="recipeFor(item.id) && editingId !== item.id">
+            <template v-if="recipeFor(item.id)">
               <FoodCostChip
                 v-if="(serverCost(item.id)?.costCents ?? 0) > 0"
                 :pct="foodCostPct(serverCost(item.id)!.costCents, item.priceCents)"
@@ -72,90 +70,88 @@
               <FoodCostChip v-else :pct="null" class="head-cost" />
             </template>
           </button>
-          <!-- Cerrar el editor sin guardar -->
-          <button
-            v-if="editingId === item.id"
-            class="close-editor"
-            type="button"
-            aria-label="Cerrar sin guardar"
-            title="Cerrar sin guardar"
-            :disabled="saving"
-            @click="editingId = ''"
-          >
-            <X :size="22" :stroke-width="2" aria-hidden="true" />
-          </button>
-
-          <!-- Editor -->
-          <form v-if="editingId === item.id" class="editor" @submit.prevent="save(item.id)">
-            <p v-if="!draft.length" class="muted">Sin ingredientes. Añade el primero.</p>
-            <div v-for="(line, index) in draft" :key="line.key" class="line">
-              <!-- "Solo para llevar", a la izquierda del insumo. Interruptor con icono: el checkbox sigue ahi (oculto) para teclado y lectores de pantalla -->
-              <label class="icon-toggle" title="Solo para llevar">
-                <input v-model="line.onlyTakeaway" type="checkbox" class="visually-hidden" aria-label="Solo para llevar" />
-                <CupSoda :size="20" :stroke-width="1.8" aria-hidden="true" />
-              </label>
-              <select v-model="line.supplyId" aria-label="Insumo">
-                <option value="" disabled>Insumo…</option>
-                <option v-for="s in selectableSupplies(line.supplyId)" :key="s.id" :value="s.id">{{ s.name }}</option>
-              </select>
-              <QtyInput
-                v-if="supplyById(line.supplyId)"
-                :key="line.supplyId"
-                v-model="line.qty"
-                :unit="supplyById(line.supplyId)!.unit"
-                class="line-qty"
-                aria-label="Cantidad por unidad"
-              />
-              <span v-else class="line-qty" />
-              <span class="line-cost muted">{{ lineCostText(line) }}</span>
-              <button class="remove" type="button" :aria-label="`Quitar ingrediente ${index + 1}`" @click="draft.splice(index, 1)">×</button>
-            </div>
-            <button class="button secondary small add-line" type="button" @click="addLine">+ Ingrediente</button>
-
-            <RecipeSteps v-model:steps="draftSteps" v-model:estimated-minutes="draftMinutes" />
-
-            <!-- Coste con lo que hay en el editor (sin guardar): se ve al cambiar una cantidad. Las
-                 personalizaciones (lo que añade o cambia cada opcion) salen de la receta guardada. -->
-            <p v-if="draftCost.cents > 0 || draftCost.missing.length || optionExtra(item.id).max" class="cost-summary">
-              <FoodCostChip :pct="foodCostPct(draftCost.cents + optionExtra(item.id).max, item.priceCents)" :incomplete="draftCost.missing.length > 0" />
-              <span>
-                <template v-if="optionExtra(item.id).max || optionExtra(item.id).min">
-                  Receta {{ formatCop(draftCost.cents) }} + personalizaciones
-                  {{ optionExtra(item.id).min === optionExtra(item.id).max ? formatCop(optionExtra(item.id).max) : `${formatCop(optionExtra(item.id).min)} a ${formatCop(optionExtra(item.id).max)}` }}
-                  =
-                </template>
-                Coste <strong>{{ formatCop(draftCost.cents + optionExtra(item.id).max) }}</strong>
-                <template v-if="item.priceCents > 0"> de {{ formatCop(item.priceCents) }} · margen {{ formatCop(item.priceCents - draftCost.cents - optionExtra(item.id).max) }}</template>
-                <template v-if="draftCost.takeawayCents > 0"> · para llevar +{{ formatCop(draftCost.takeawayCents) }}</template>
-              </span>
-            </p>
-            <p v-if="optionExtra(item.id).max || optionExtra(item.id).min" class="muted cost-missing">
-              Las personalizaciones cuentan con la opción que más cuesta (descontando su suplemento). Lo variable
-              (mantequilla o queso, mermelada o miel) va en cada opción, en «Opciones de la carta», al final.
-            </p>
-            <p v-if="draftCost.missing.length" class="muted cost-missing">
-              Sin precio (el coste se queda corto): {{ draftCost.missing.join(", ") }}. Ponlo en «Stock» → Editar.
-            </p>
-
-            <p v-if="error" class="error">{{ error }}</p>
-            <div class="actions">
-              <button class="button" type="submit" :disabled="saving || !canSave">{{ saving ? "Guardando…" : "Guardar" }}</button>
-              <button v-if="recipeFor(item.id)" class="button secondary danger push" type="button" :disabled="saving" @click="save(item.id, true)">
-                Quitar receta
-              </button>
-            </div>
-          </form>
         </li>
       </ul>
     </CollapsibleGroup>
+
+    <!-- Receta de un producto -->
+    <EditorDialog
+      :open="editorOpen"
+      :title="editItem?.name ?? ''"
+      :subtitle="editItem && !recipeFor(editItem.id) ? 'Nueva receta' : 'Lo que gasta una unidad'"
+      :busy="saving"
+      :dirty="dirty"
+      @close="editorOpen = false"
+    >
+      <form v-if="editItem" class="editor" @submit.prevent="save(editItem.id)">
+        <p v-if="!draft.length" class="muted">Sin ingredientes. Añade el primero.</p>
+        <div v-for="(line, index) in draft" :key="line.key" class="line">
+          <!-- "Solo para llevar", a la izquierda del insumo. Interruptor con icono: el checkbox sigue ahi (oculto) para teclado y lectores de pantalla -->
+          <label class="icon-toggle" title="Solo para llevar">
+            <input v-model="line.onlyTakeaway" type="checkbox" class="visually-hidden" aria-label="Solo para llevar" />
+            <CupSoda :size="20" :stroke-width="1.8" aria-hidden="true" />
+          </label>
+          <select v-model="line.supplyId" aria-label="Insumo">
+            <option value="" disabled>Insumo…</option>
+            <option v-for="s in selectableSupplies(line.supplyId)" :key="s.id" :value="s.id">{{ s.name }}</option>
+          </select>
+          <QtyInput
+            v-if="supplyById(line.supplyId)"
+            :key="line.supplyId"
+            v-model="line.qty"
+            :unit="supplyById(line.supplyId)!.unit"
+            class="line-qty"
+            aria-label="Cantidad por unidad"
+          />
+          <span v-else class="line-qty" />
+          <span class="line-cost muted">{{ lineCostText(line) }}</span>
+          <button class="remove" type="button" :aria-label="`Quitar ingrediente ${index + 1}`" @click="draft.splice(index, 1)">×</button>
+        </div>
+        <button class="button secondary small add-line" type="button" @click="addLine">+ Ingrediente</button>
+
+        <RecipeSteps v-model:steps="draftSteps" v-model:estimated-minutes="draftMinutes" />
+
+        <!-- Coste con lo que hay en el editor (sin guardar): se ve al cambiar una cantidad. Las
+             personalizaciones (lo que añade o cambia cada opcion) salen de la receta guardada. -->
+        <p v-if="draftCost.cents > 0 || draftCost.missing.length || optionExtra(editItem.id).max" class="cost-summary">
+          <FoodCostChip :pct="foodCostPct(draftCost.cents + optionExtra(editItem.id).max, editItem.priceCents)" :incomplete="draftCost.missing.length > 0" />
+          <span>
+            <template v-if="optionExtra(editItem.id).max || optionExtra(editItem.id).min">
+              Receta {{ formatCop(draftCost.cents) }} + personalizaciones
+              {{ optionExtra(editItem.id).min === optionExtra(editItem.id).max ? formatCop(optionExtra(editItem.id).max) : `${formatCop(optionExtra(editItem.id).min)} a ${formatCop(optionExtra(editItem.id).max)}` }}
+              =
+            </template>
+            Coste <strong>{{ formatCop(draftCost.cents + optionExtra(editItem.id).max) }}</strong>
+            <template v-if="editItem.priceCents > 0"> de {{ formatCop(editItem.priceCents) }} · margen {{ formatCop(editItem.priceCents - draftCost.cents - optionExtra(editItem.id).max) }}</template>
+            <template v-if="draftCost.takeawayCents > 0"> · para llevar +{{ formatCop(draftCost.takeawayCents) }}</template>
+          </span>
+        </p>
+        <p v-if="optionExtra(editItem.id).max || optionExtra(editItem.id).min" class="muted cost-missing">
+          Las personalizaciones cuentan con la opción que más cuesta (descontando su suplemento). Lo variable
+          (mantequilla o queso, mermelada o miel) va en cada opción, en «Opciones de la carta», al final.
+        </p>
+        <p v-if="draftCost.missing.length" class="muted cost-missing">
+          Sin precio (el coste se queda corto): {{ draftCost.missing.join(", ") }}. Ponlo en «Stock» → Editar.
+        </p>
+
+        <p v-if="error" class="error">{{ error }}</p>
+        <div class="actions">
+          <button class="button" type="submit" :disabled="saving || !canSave">{{ saving ? "Guardando…" : "Guardar" }}</button>
+          <button v-if="recipeFor(editItem.id)" class="button secondary danger push" type="button" :disabled="saving" @click="save(editItem.id, true)">
+            Quitar receta
+          </button>
+        </div>
+      </form>
+    </EditorDialog>
 
     <InventoryOptionSupplies :supplies="supplies" />
   </div>
 </template>
 
 <script setup lang="ts">
+import EditorDialog from "~/components/EditorDialog.vue";
 import EmptyState from "~/components/EmptyState.vue";
-import { ClipboardCheck, ClipboardX, CupSoda, ListOrdered, SearchX, X } from "lucide-vue-next";
+import { ClipboardCheck, ClipboardX, CupSoda, ListOrdered, SearchX } from "lucide-vue-next";
 import {
   foodCostPct,
   formatCop,
@@ -311,6 +307,11 @@ interface DraftLine {
 }
 let nextKey = 0;
 const editingId = ref("");
+const editorOpen = ref(false);
+// Si al guardar deja de estar en la lista, se sigue viendo hasta que el modal acaba de cerrarse
+const editItem = computed<RecipeMenuCategory["items"][number] | null>(
+  (old) => categories.value.flatMap((c) => c.items).find((i) => i.id === editingId.value) ?? (old?.id === editingId.value ? old : null)
+);
 const draft = ref<DraftLine[]>([]);
 const draftSteps = ref<RecipeStep[]>([]);
 const draftMinutes = ref<number | null>(null);
@@ -334,7 +335,13 @@ function startEdit(menuItemId: string) {
   draftSteps.value = editableSteps(recipeFor(menuItemId)?.steps);
   draftMinutes.value = recipeFor(menuItemId)?.estimatedMinutes ?? null;
   if (!draft.value.length) addLine();
+  initialDraft.value = draftKey();
+  editorOpen.value = true;
 }
+// Lo que habia al abrir, para saber si hay cambios sin guardar
+const draftKey = () => JSON.stringify([draft.value, draftSteps.value, draftMinutes.value]);
+const initialDraft = ref("");
+const dirty = computed(() => draftKey() !== initialDraft.value);
 function addLine() {
   draft.value.push({ key: nextKey++, supplyId: "", qty: null, onlyTakeaway: false });
 }
@@ -361,7 +368,7 @@ async function save(menuItemId: string, removeRecipe = false) {
       estimatedMinutes: removeRecipe ? null : draftMinutes.value,
     });
     await Promise.all([refetchRecipes(), refetchCosts()]);
-    editingId.value = "";
+    editorOpen.value = false;
   } catch (err: any) {
     error.value = err?.message ?? "No se pudo guardar la receta";
   } finally {
@@ -371,6 +378,7 @@ async function save(menuItemId: string, removeRecipe = false) {
 </script>
 
 <style scoped>
+.recipes-view { container-type: inline-size; }
 .intro { font-size: 14px; margin: 0 0 14px; }
 .toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
 .search {
@@ -386,26 +394,6 @@ async function save(menuItemId: string, removeRecipe = false) {
 .group-missing { color: var(--danger); }
 .product-list { list-style: none; padding: 0; margin: 0; }
 .product-row { position: relative; border-bottom: 1px solid var(--border); }
-.product-row.editing .product-head { padding-right: 52px; }
-.close-editor {
-  position: absolute;
-  top: 4px;
-  right: 2px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: none;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.close-editor:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
-.close-editor:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.close-editor:disabled { opacity: 0.45; cursor: not-allowed; }
 .product-head {
   width: 100%;
   display: flex;
@@ -509,7 +497,22 @@ async function save(menuItemId: string, removeRecipe = false) {
 }
 .add-line { align-self: flex-start; }
 .error { color: var(--danger); margin: 0; }
-.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Siempre a la vista, aunque la receta sea larga */
+.actions { position: sticky; bottom: 0; z-index: 1; display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 0 16px; background: var(--surface); }
 .actions .push { margin-left: auto; }
 .danger { color: var(--danger); border-color: var(--danger); }
+/* Tablet (y pantallas anchas): cada receta en su tarjeta, en tres columnas (dos en vertical). */
+@container (min-width: 640px) {
+  .product-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+  .product-row { display: flex; flex-direction: column; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+    .product-head { flex: 1 1 auto; padding: 12px 14px; border-radius: 11px; }
+  .product-row .summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  /* El coste, al pie de la tarjeta */
+  .product-head { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .product-info { gap: 2px; }
+  .head-cost { margin: auto 0 0; }
+}
+@container (min-width: 900px) {
+  .product-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 </style>

@@ -1,82 +1,90 @@
 <template>
   <!-- Elaboraciones (guacamole, almibar...): insumos con su propia receta por tanda. Plegado por defecto -->
-  <CollapsibleGroup title="Elaboraciones" :open="open" @update:open="open = $event">
-    <template #meta>{{ preparations.length }}</template>
-    <p class="muted intro">
-      Insumos que se preparan aquí (guacamole, almíbar…). Se indica lo que gasta <strong>una tanda</strong>
-      y cuánto sale. Al registrar «Producir» en Stock se restan los ingredientes y se suma lo producido;
-      en las recetas de la carta se usan como cualquier otro insumo.
-    </p>
+  <div>
+    <CollapsibleGroup title="Elaboraciones" :open="open" @update:open="open = $event">
+      <template #meta>{{ preparations.length }}</template>
+      <p class="muted intro">
+        Insumos que se preparan aquí (guacamole, almíbar…). Se indica lo que gasta <strong>una tanda</strong>
+        y cuánto sale. Al registrar «Producir» en Stock se restan los ingredientes y se suma lo producido;
+        en las recetas de la carta se usan como cualquier otro insumo.
+      </p>
 
-    <ul class="prep-list">
-      <li v-for="row in rows" :key="row.supply.id" class="prep-row" :class="{ editing: editingId === row.supply.id }">
-        <button
-          class="prep-head"
-          type="button"
-          :disabled="saving && editingId === row.supply.id"
-          :aria-expanded="editingId === row.supply.id"
-          :title="editingId === row.supply.id ? 'Cerrar sin guardar' : 'Editar elaboración'"
-          @click="editingId === row.supply.id ? close() : startEdit(row.supply.id)"
-        >
-          <span class="prep-name">{{ row.supply.name }}</span>
-          <span v-if="row.prep" class="muted summary">{{ summary(row.prep) }}</span>
-          <span v-else class="muted summary">Nueva elaboración</span>
-          <span v-if="row.prep && howToSummary(row.prep)" class="muted how-summary">
-            <ListOrdered :size="13" :stroke-width="2" aria-hidden="true" class="inline-icon" />
-            {{ howToSummary(row.prep) }}
-          </span>
-        </button>
-        <button v-if="editingId === row.supply.id" class="close-editor" type="button" aria-label="Cerrar sin guardar" title="Cerrar sin guardar" :disabled="saving" @click="close">
-          <X :size="22" :stroke-width="2" aria-hidden="true" />
-        </button>
+      <ul class="prep-list">
+        <li v-for="row in preparations" :key="row.supply.id" class="prep-row">
+          <button
+            class="prep-head"
+            type="button"
+            aria-haspopup="dialog"
+            title="Editar elaboración"
+            @click="startEdit(row.supply.id)"
+          >
+            <span class="prep-name">{{ row.supply.name }}</span>
+            <span class="muted summary">{{ summary(row) }}</span>
+            <span v-if="howToSummary(row)" class="muted how-summary">
+              <ListOrdered :size="13" :stroke-width="2" aria-hidden="true" class="inline-icon" />
+              {{ howToSummary(row) }}
+            </span>
+          </button>
+        </li>
+      </ul>
 
-        <form v-if="editingId === row.supply.id" class="editor" @submit.prevent="save(row.supply.id)">
-          <div class="yield">
-            <span class="muted">Una tanda da</span>
-            <QtyInput v-model="yieldQty" :unit="row.supply.unit" large-unit class="line-qty" aria-label="Lo que sale de una tanda" />
-          </div>
-          <div v-for="(line, index) in draft" :key="line.key" class="line">
-            <select v-model="line.supplyId" aria-label="Ingrediente">
-              <option value="" disabled>Ingrediente…</option>
-              <option v-for="s in ingredientOptions(row.supply.id, line.supplyId)" :key="s.id" :value="s.id">{{ s.name }}</option>
-            </select>
-            <QtyInput
-              v-if="supplyById(line.supplyId)"
-              :key="line.supplyId"
-              v-model="line.qty"
-              :unit="supplyById(line.supplyId)!.unit"
-              large-unit
-              class="line-qty"
-              aria-label="Cantidad por tanda"
-            />
-            <span v-else class="line-qty" />
-            <button class="remove" type="button" :aria-label="`Quitar ingrediente ${index + 1}`" @click="draft.splice(index, 1)">×</button>
-          </div>
-          <button class="button secondary small add-line" type="button" @click="addLine">+ Ingrediente</button>
+      <!-- Convertir un insumo existente en elaboracion -->
+      <select v-if="candidates.length" class="new-prep" :value="''" aria-label="Nueva elaboración" @change="startNew($event)">
+        <option value="" disabled>+ Nueva elaboración (elige el insumo)…</option>
+        <option v-for="s in candidates" :key="s.id" :value="s.id">{{ s.name }}</option>
+      </select>
+    </CollapsibleGroup>
 
-          <RecipeSteps v-model:steps="draftSteps" v-model:estimated-minutes="draftMinutes" per="de una tanda" />
+    <!-- Receta por tanda de una elaboracion -->
+    <EditorDialog
+      :open="editorOpen"
+      :title="editSupply?.name ?? ''"
+      :subtitle="editSupply && !prepFor(editSupply.id) ? 'Nueva elaboración' : 'Lo que gasta una tanda'"
+      :busy="saving"
+      :dirty="dirty"
+      @close="close"
+    >
+      <form v-if="editSupply" class="editor" @submit.prevent="save(editSupply.id)">
+        <div class="yield">
+          <span class="muted">Una tanda da</span>
+          <QtyInput v-model="yieldQty" :unit="editSupply.unit" large-unit class="line-qty" aria-label="Lo que sale de una tanda" />
+        </div>
+        <div v-for="(line, index) in draft" :key="line.key" class="line">
+          <select v-model="line.supplyId" aria-label="Ingrediente">
+            <option value="" disabled>Ingrediente…</option>
+            <option v-for="s in ingredientOptions(editSupply.id, line.supplyId)" :key="s.id" :value="s.id">{{ s.name }}</option>
+          </select>
+          <QtyInput
+            v-if="supplyById(line.supplyId)"
+            :key="line.supplyId"
+            v-model="line.qty"
+            :unit="supplyById(line.supplyId)!.unit"
+            large-unit
+            class="line-qty"
+            aria-label="Cantidad por tanda"
+          />
+          <span v-else class="line-qty" />
+          <button class="remove" type="button" :aria-label="`Quitar ingrediente ${index + 1}`" @click="draft.splice(index, 1)">×</button>
+        </div>
+        <button class="button secondary small add-line" type="button" @click="addLine">+ Ingrediente</button>
 
-          <p v-if="error" class="error">{{ error }}</p>
-          <div class="actions">
-            <button class="button" type="submit" :disabled="saving || !canSave">{{ saving ? "Guardando…" : "Guardar" }}</button>
-            <button v-if="row.prep" class="button secondary danger push" type="button" :disabled="saving" @click="save(row.supply.id, true)">
-              Quitar elaboración
-            </button>
-          </div>
-        </form>
-      </li>
-    </ul>
+        <RecipeSteps v-model:steps="draftSteps" v-model:estimated-minutes="draftMinutes" per="de una tanda" />
 
-    <!-- Convertir un insumo existente en elaboracion -->
-    <select v-if="candidates.length" class="new-prep" :value="''" aria-label="Nueva elaboración" @change="startNew(($event.target as HTMLSelectElement).value)">
-      <option value="" disabled>+ Nueva elaboración (elige el insumo)…</option>
-      <option v-for="s in candidates" :key="s.id" :value="s.id">{{ s.name }}</option>
-    </select>
-  </CollapsibleGroup>
+        <p v-if="error" class="error">{{ error }}</p>
+        <div class="actions">
+          <button class="button" type="submit" :disabled="saving || !canSave">{{ saving ? "Guardando…" : "Guardar" }}</button>
+          <button v-if="prepFor(editSupply.id)" class="button secondary danger push" type="button" :disabled="saving" @click="save(editSupply.id, true)">
+            Quitar elaboración
+          </button>
+        </div>
+      </form>
+    </EditorDialog>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { ListOrdered, X } from "lucide-vue-next";
+import EditorDialog from "~/components/EditorDialog.vue";
+import { ListOrdered } from "lucide-vue-next";
 import {
   editableSteps,
   formatQty,
@@ -101,8 +109,6 @@ const preparations = computed(() =>
 );
 
 const open = ref(false);
-// Insumo que se esta convirtiendo en elaboracion (aun sin receta guardada): sale arriba de la lista.
-const newId = ref("");
 
 function supplyById(id: string) {
   return props.supplies.find((s) => s.id === id) ?? null;
@@ -111,13 +117,7 @@ function prepFor(id: string) {
   return preparations.value.find((p) => p.supply.id === id) ?? null;
 }
 
-const rows = computed(() => {
-  const list: { supply: Supply; prep: Preparation | null }[] = preparations.value.map((p) => ({ supply: p.supply, prep: p }));
-  const pending = newId.value && !prepFor(newId.value) ? supplyById(newId.value) : null;
-  return pending ? [{ supply: pending, prep: null }, ...list] : list;
-});
-
-const candidates = computed(() => props.supplies.filter((s) => s.active && !prepFor(s.id) && s.id !== newId.value));
+const candidates = computed(() => props.supplies.filter((s) => s.active && !prepFor(s.id)));
 
 function summary(prep: Preparation) {
   const parts = prep.lines.map((l) => `${formatQty(l.qty, l.supply.unit)} ${l.supply.name}`).join(" · ");
@@ -138,6 +138,9 @@ interface DraftLine {
 }
 let nextKey = 0;
 const editingId = ref("");
+const editorOpen = ref(false);
+/** Lo que se edita: una elaboracion, o un insumo que se esta convirtiendo en una (sin receta aun). */
+const editSupply = computed(() => prepFor(editingId.value)?.supply ?? supplyById(editingId.value));
 const yieldQty = ref<number | null>(null);
 const draft = ref<DraftLine[]>([]);
 const draftSteps = ref<RecipeStep[]>([]);
@@ -154,30 +157,36 @@ function startEdit(supplyId: string) {
   draftSteps.value = editableSteps(prep?.steps);
   draftMinutes.value = prep?.estimatedMinutes ?? null;
   if (!draft.value.length) addLine();
+  initialDraft.value = draftKey();
+  editorOpen.value = true;
 }
+// Lo que habia al abrir, para saber si hay cambios sin guardar
+function draftKey() {
+  return JSON.stringify([yieldQty.value, draft.value, draftSteps.value, draftMinutes.value]);
+}
+const initialDraft = ref("");
+const dirty = computed(() => draftKey() !== initialDraft.value);
+
 // «Editar receta» desde Stock: abre esta elaboracion (en cuanto esten cargadas) y la muestra.
 const requested = useState("lq-edit-preparation", () => "");
 watch(
   [requested, preparations],
-  async ([id]) => {
+  ([id]) => {
     if (!id || !prepFor(id)) return;
     requested.value = "";
     open.value = true;
     startEdit(id);
-    await nextTick();
-    document.querySelector(".prep-row.editing")?.scrollIntoView({ behavior: "smooth", block: "center" });
   },
   { immediate: true }
 );
 
-function startNew(supplyId: string) {
-  if (!supplyId) return;
-  newId.value = supplyId;
-  startEdit(supplyId);
+function startNew(event: Event) {
+  const select = event.target as HTMLSelectElement;
+  if (select.value) startEdit(select.value);
+  select.value = "";
 }
 function close() {
-  editingId.value = "";
-  newId.value = "";
+  editorOpen.value = false;
 }
 function addLine() {
   draft.value.push({ key: nextKey++, supplyId: "", qty: null });
@@ -214,7 +223,6 @@ async function save(supplyId: string, remove = false) {
 .intro { font-size: 14px; margin: 10px 0; }
 .prep-list { list-style: none; padding: 0; margin: 0; }
 .prep-row { position: relative; border-bottom: 1px solid var(--border); }
-.prep-row.editing .prep-head { padding-right: 52px; }
 .prep-head {
   width: 100%;
   display: flex;
@@ -236,24 +244,6 @@ async function save(supplyId: string, remove = false) {
 .summary { font-size: 13.5px; overflow-wrap: anywhere; }
 .how-summary { font-size: 13px; }
 .inline-icon { vertical-align: -2px; }
-.close-editor {
-  position: absolute;
-  top: 4px;
-  right: 2px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: none;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.close-editor:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
-.close-editor:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .editor { display: flex; flex-direction: column; gap: 10px; padding: 0 8px 12px; }
 .yield { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -292,7 +282,19 @@ async function save(supplyId: string, remove = false) {
 .button.small { padding: 6px 10px; font-size: 13px; min-height: 36px; flex-shrink: 0; }
 .add-line { align-self: flex-start; }
 .error { color: var(--danger); margin: 0; }
-.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Siempre a la vista, aunque la receta sea larga */
+.actions { position: sticky; bottom: 0; z-index: 1; display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 0 16px; background: var(--surface); }
 .actions .push { margin-left: auto; }
 .danger { color: var(--danger); border-color: var(--danger); }
+/* Tablet (y pantallas anchas): cada receta en su tarjeta, en tres columnas (dos en vertical). */
+@container (min-width: 640px) {
+  .prep-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+  .prep-row { display: flex; flex-direction: column; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+    .prep-head { flex: 1 1 auto; padding: 12px 14px; border-radius: 11px; }
+  .prep-row .summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .prep-head { gap: 2px; justify-content: flex-start; }
+}
+@container (min-width: 900px) {
+  .prep-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 </style>

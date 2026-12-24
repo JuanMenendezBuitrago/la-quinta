@@ -16,7 +16,7 @@
 
       <!-- Crear o editar una personalizacion: en un modal, encima de la carta -->
       <dialog ref="groupDialog" class="group-dialog" aria-labelledby="group-dialog-title" @click.self="closeGroupForm" @close="groupFormOpen = false">
-      <form v-if="groupFormOpen" class="group-form" @submit.prevent="submitGroup">
+      <form v-if="groupFormShown" class="group-form" @submit.prevent="submitGroup">
         <div class="dialog-head">
           <h2 id="group-dialog-title">{{ groupForm.id ? "Editar personalización" : "Nueva personalización" }}</h2>
           <button type="button" class="close" aria-label="Cerrar" @click="closeGroupForm">×</button>
@@ -108,7 +108,7 @@
       @cancel="onItemDialogCancel"
       @close="onItemDialogClose"
     />
-    <Teleport v-if="formOpen" defer to="#item-dialog">
+    <Teleport v-if="formShown" defer to="#item-dialog">
     <form class="item-form group-form" @submit.prevent="submitForm">
       <div class="dialog-head">
         <h2 id="item-dialog-title">{{ form.id ? "Editar producto" : "Nuevo producto" }}</h2>
@@ -409,17 +409,19 @@
           <Pencil :size="16" :stroke-width="1.8" aria-hidden="true" />
         </button>
       </template>
-      <template v-for="item in availableFirst(category.items)" :key="item.id">
-      <div class="card item-row" :class="{ unavailable: !item.available, editing: formOpen && form.id === item.id }">
-        <MenuPhoto v-if="item.imageUrl" :src="resolveImageUrl(item.imageUrl)" :name="item.name" alt="" class="thumb" />
+      <!-- En la tablet, tarjetas en cuadricula con la foto arriba; en movil, una fila por producto -->
+      <div v-if="category.items.length" class="item-grid">
+      <div v-for="item in availableFirst(category.items)" :key="item.id" class="card item-row" :class="{ unavailable: !item.available, editing: formOpen && form.id === item.id }">
+        <!-- Sin foto, la inicial: solo en las tarjetas, para que todas queden iguales -->
+        <MenuPhoto :src="resolveImageUrl(item.imageUrl)" :name="item.name" alt="" loading="lazy" class="thumb" :class="{ 'thumb-empty': !item.imageUrl }" />
         <div class="item-info">
           <strong>{{ item.name }}</strong>
           <span v-if="item.featured" class="featured-label"> · destacado</span>
           <span v-if="brokenPhotos.has(item.id)" class="photo-broken"> · la foto no carga</span>
           <span v-if="!item.available" class="muted"> · oculto</span>
           <span v-if="item.onlyInCombos" class="muted only-combos"> · solo en combos</span>
-          <p v-if="item.description" class="muted">{{ item.description }}</p>
-          <p class="muted">{{ formatPrice(item.priceCents) }}</p>
+          <p v-if="item.description" class="muted item-description">{{ item.description }}</p>
+          <p class="muted item-price">{{ formatPrice(item.priceCents) }}</p>
           <p v-if="item.isCombo" class="muted combo-summary">Combo: {{ comboSummary(item) }}</p>
           <p v-if="normalModifiers(item).length" class="item-modifiers">
             <span v-for="m in normalModifiers(item)" :key="m.group.id" class="modifier-chip" :title="modifierTitle(m)">
@@ -455,10 +457,10 @@
             <Star :size="16" :stroke-width="1.8" aria-hidden="true" />
           </button>
           <button class="button secondary" type="button" @click="startEdit(item, category.id)">Editar</button>
-          <button class="button secondary delete" type="button" @click="pendingDeleteId = item.id"><Trash2 :size="16" :stroke-width="1.8" aria-hidden="true" /> Borrar</button>
+          <button class="button secondary delete" type="button" :aria-label="`Borrar ${item.name}`" title="Borrar" @click="pendingDeleteId = item.id"><Trash2 :size="16" :stroke-width="1.8" aria-hidden="true" /> <span class="delete-text">Borrar</span></button>
         </div>
       </div>
-      </template>
+      </div>
       <EmptyState v-if="!category.items.length" compact :icon="PackageOpen" title="Sin productos en esta categoría" />
     </CollapsibleGroup>
     </div>
@@ -468,6 +470,7 @@
 <script setup lang="ts">
 import FoodCostChip from "~/components/FoodCostChip.vue";
 import { foodCostPct, PRODUCT_COSTS_QUERY, type ProductCost } from "~/composables/useInventory";
+import { useDialogContent } from "~/composables/useDialogContent";
 import MobileTabs from "~/components/MobileTabs.vue";
 import EmptyState from "~/components/EmptyState.vue";
 import CollapsibleGroup from "~/components/CollapsibleGroup.vue";
@@ -778,10 +781,7 @@ async function saveOrder(ids: string[]) {
 const groupFormOpen = ref(false);
 const groupDialog = ref<HTMLDialogElement | null>(null);
 // El modal se abre al abrir el formulario (ya pintado) y se cierra con el; Esc o el fondo lo cierran tambien.
-watch(groupFormOpen, (open) => {
-  if (open && !groupDialog.value?.open) groupDialog.value?.showModal();
-  if (!open && groupDialog.value?.open) groupDialog.value.close();
-}, { flush: "post" });
+const groupFormShown = useDialogContent(groupDialog, () => groupFormOpen.value);
 
 function closeGroupForm() {
   if (!savingGroup.value) groupFormOpen.value = false;
@@ -1002,14 +1002,36 @@ const mobileTabs = computed(() => [
 ]);
 const mobileTab = ref<MobileTab>("productos");
 
-const openCategories = ref(new Set<string>());
+// Una categoria abierta como mucho: al abrir otra, se cierra la que hubiera.
+const openCategory = ref("");
 function isOpen(id: string) {
-  return openCategories.value.has(id);
+  return openCategory.value === id;
 }
 function toggleCategory(id: string) {
-  const next = new Set(openCategories.value);
-  if (!next.delete(id)) next.add(id);
-  openCategories.value = next;
+  const closesAnother = !!openCategory.value && openCategory.value !== id;
+  if (closesAnother) holdInPlace(id);
+  openCategory.value = isOpen(id) ? "" : id;
+}
+
+/** Si la que se cierra esta mas arriba, la pagina encoge: se compensa el scroll mientras dura la
+    animacion (ExpandTransition) para que la cabecera pulsada no se vaya de la pantalla. */
+function holdInPlace(id: string) {
+  const title = document.querySelector<HTMLElement>(`.menu-admin [data-category-id="${id}"] .group-title`);
+  if (!title) return;
+  const top = title.getBoundingClientRect().top;
+  const until = performance.now() + 400;
+  const stop = () => (stopped = true);
+  let stopped = false;
+  // Si se desliza la pagina a la vez, manda quien la usa
+  window.addEventListener("wheel", stop, { once: true, passive: true });
+  window.addEventListener("touchmove", stop, { once: true, passive: true });
+  const step = () => {
+    if (!stopped && title.isConnected) window.scrollBy({ top: title.getBoundingClientRect().top - top, behavior: "instant" });
+    if (!stopped && performance.now() < until) return requestAnimationFrame(step);
+    window.removeEventListener("wheel", stop);
+    window.removeEventListener("touchmove", stop);
+  };
+  requestAnimationFrame(step);
 }
 
 function startCreate(categoryId?: string) {
@@ -1050,11 +1072,7 @@ function cancelForm() {
 // Crear o editar un producto en un modal: se abre con el formulario (ya pintado dentro) y se cierra
 // con el. Esc o el fondo lo cierran tambien (no mientras guarda).
 const itemDialog = ref<HTMLDialogElement | null>(null);
-watch(formOpen, (open) => {
-  const dialog = itemDialog.value;
-  if (open && dialog && !dialog.open) dialog.showModal();
-  if (!open && dialog?.open) dialog.close();
-}, { flush: "post" });
+const formShown = useDialogContent(itemDialog, () => formOpen.value);
 
 function onItemDialogCancel(event: Event) {
   if (saving.value) event.preventDefault();
@@ -1133,7 +1151,7 @@ async function submitForm() {
     await refetch();
     formOpen.value = false;
     // Que se vea donde ha quedado (nuevo, o movido a otra categoria que estaba plegada)
-    openCategories.value = new Set([...openCategories.value, input.categoryId]);
+    openCategory.value = input.categoryId;
   } catch (err: any) {
     formError.value = err?.message ?? "No se pudo guardar el producto";
   } finally {
@@ -1180,7 +1198,7 @@ async function confirmRemove(item: MenuItemAdmin) {
 // Coste del producto que se edita (solo con el modal abierto sobre uno existente).
 // Al abrir el modal se vuelve a pedir (cache-and-network), por si cambiaron recetas o precios.
 const { result: costsResult } = useQuery<{ productCosts: ProductCost[] }>(PRODUCT_COSTS_QUERY, null, () => ({
-  enabled: formOpen.value && !!form.id,
+  enabled: formShown.value && !!form.id,
   fetchPolicy: "cache-and-network",
 }));
 const editCost = computed(() => (form.id ? costsResult.value?.productCosts.find((c) => c.menuItemId === form.id) ?? null : null));
@@ -1296,6 +1314,24 @@ function formatPrice(priceCents: number) {
   .item-actions > .muted { grid-column: 1 / -1; }
 }
 .thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
+.item-row .thumb-empty { display: none; }
+/* Tablet (y pantallas anchas): cada producto, una tarjeta con la foto arriba y los botones al pie */
+@container (min-width: 521px) {
+  .item-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 12px; }
+  .item-row { flex-direction: column; align-items: stretch; gap: 0; margin-top: 0; padding: 0; overflow: hidden; }
+  .item-row .thumb { width: 100%; height: auto; aspect-ratio: 3 / 2; border-radius: 0; }
+  .item-row .thumb-empty { display: flex; }
+  .item-modifiers .modifier-chip { border-radius: 10px; }
+  .item-info { padding: 10px 12px 0; overflow-wrap: anywhere; }
+  .item-info p { margin: 4px 0 0; }
+  .item-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .item-info .item-price { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .item-actions { flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px 12px; }
+  .item-actions > .button { flex: 1 1 auto; justify-content: center; text-align: center; padding-left: 10px; padding-right: 10px; }
+  .item-actions > .muted { flex: 1 1 100%; }
+  .item-actions > .feature-btn, .item-actions > .delete:has(.delete-text) { flex: 0 0 auto; }
+  .delete-text { display: none; }
+}
 .photo-broken { color: var(--danger); font-size: 13.5px; font-weight: 600; }
 .photo-warning { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; border-color: var(--danger); color: var(--text); }
 .photo-warning svg { flex: none; margin-top: 2px; color: var(--danger); }

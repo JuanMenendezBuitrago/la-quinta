@@ -66,13 +66,15 @@
                 <span class="diff tabular-nums" :class="diffClass(row.diffPct)">{{ formatPct(row.diffPct) }}</span>
               </span>
             </button>
-            <ul v-if="expanded === row.menuItemId" class="entries" role="row">
-              <li v-for="(e, i) in row.entries" :key="i">
-                <span><strong>{{ e.competitorName }}</strong> · {{ e.itemName }}<template v-if="e.size"> ({{ e.size }})</template></span>
-                <span v-if="!e.confirmed" class="badge">sin confirmar</span>
-                <span class="tabular-nums">{{ formatPrice(e.priceCents) }}</span>
-              </li>
-            </ul>
+            <ExpandTransition>
+              <ul v-if="expanded === row.menuItemId" class="entries" role="row">
+                <li v-for="(e, i) in row.entries" :key="i">
+                  <span><strong>{{ e.competitorName }}</strong> · {{ e.itemName }}<template v-if="e.size"> ({{ e.size }})</template></span>
+                  <span v-if="!e.confirmed" class="badge">sin confirmar</span>
+                  <span class="tabular-nums">{{ formatPrice(e.priceCents) }}</span>
+                </li>
+              </ul>
+            </ExpandTransition>
           </template>
         </div>
       </div>
@@ -269,6 +271,7 @@
 </template>
 
 <script setup lang="ts">
+import ExpandTransition from "~/components/ExpandTransition.vue";
 import { gql } from "graphql-tag";
 import { Check, ChevronRight, FileText, ImageIcon, Info, Link2, Pencil, Scale, Sparkles, Store, Trash2, Upload, X } from "lucide-vue-next";
 import EmptyState from "~/components/EmptyState.vue";

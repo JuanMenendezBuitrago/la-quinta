@@ -99,7 +99,8 @@ export const shoppingTypeDefs = /* GraphQL */ `
     se actualizan su urgencia y su nota.
     """
     addShoppingItem(supplyId: ID, name: String, urgency: ShoppingUrgency!, note: String): ShoppingItem!
-    updateShoppingItem(id: ID!, urgency: ShoppingUrgency!, note: String): ShoppingItem!
+    """Cambia algo pendiente. Con supplyId o name pasa a ser otra cosa (como al apuntarla); sin ellos, solo su urgencia y su nota."""
+    updateShoppingItem(id: ID!, urgency: ShoppingUrgency!, note: String, supplyId: ID, name: String): ShoppingItem!
     """
     bought true: comprado; con qty (solo insumos, en su unidad base) ademas suma esa cantidad al
     stock como una entrada de compra. bought false: vuelve a la lista (marcado por error) y, si se
@@ -120,6 +121,26 @@ function cleanNote(note: string | null | undefined) {
   const value = note?.trim().replace(/\s+/g, " ") ?? "";
   if (value.length > 120) throw new Error("La nota no puede pasar de 120 caracteres");
   return value || undefined;
+}
+
+/** Que se apunta: un insumo (por su id, o porque el texto es su nombre) o un texto libre. */
+async function resolveTarget(args: { supplyId?: string | null; name?: string | null }) {
+  let supply: { _id: Types.ObjectId; name: string } | null;
+  let name = "";
+  if (args.supplyId) {
+    if (!Types.ObjectId.isValid(args.supplyId)) throw new Error("Insumo no encontrado");
+    supply = await Supply.findById(args.supplyId).select("name").lean();
+    if (!supply) throw new Error("Insumo no encontrado");
+  } else {
+    name = args.name?.trim().replace(/\s+/g, " ") ?? "";
+    if (!name) throw new Error("Indica que hay que comprar");
+    if (name.length > 60) throw new Error("El nombre no puede pasar de 60 caracteres");
+    supply = await Supply.findOne({ nameKey: supplyNameKey(name) }).select("name").lean();
+  }
+  // Un insumo se identifica por su id (aunque se renombre); el texto libre, por el texto.
+  return supply
+    ? { supplyId: supply._id, name: supply.name, nameKey: `supply:${supply._id}` }
+    : { supplyId: undefined, name, nameKey: supplyNameKey(name) };
 }
 
 async function findItem(id: string) {
@@ -154,27 +175,7 @@ export const shoppingResolvers = {
       const staff = requireStaff(ctx, [...ANY_STAFF]);
       const urgency = checkUrgency(args.urgency);
       const note = cleanNote(args.note);
-      let supplyId: Types.ObjectId | undefined;
-      let name: string;
-      if (args.supplyId) {
-        if (!Types.ObjectId.isValid(args.supplyId)) throw new Error("Insumo no encontrado");
-        const supply = await Supply.findById(args.supplyId).select("name").lean();
-        if (!supply) throw new Error("Insumo no encontrado");
-        supplyId = supply._id;
-        name = supply.name;
-      } else {
-        name = args.name?.trim().replace(/\s+/g, " ") ?? "";
-        if (!name) throw new Error("Indica que hay que comprar");
-        if (name.length > 60) throw new Error("El nombre no puede pasar de 60 caracteres");
-        // Si el texto es el nombre de un insumo, se apunta el insumo.
-        const supply = await Supply.findOne({ nameKey: supplyNameKey(name) }).select("name").lean();
-        if (supply) {
-          supplyId = supply._id;
-          name = supply.name;
-        }
-      }
-      // Un insumo se identifica por su id (aunque se renombre); el texto libre, por el texto.
-      const nameKey = supplyId ? `supply:${supplyId}` : supplyNameKey(name);
+      const { supplyId, name, nameKey } = await resolveTarget(args);
       const now = new Date();
       const update = {
         $set: { urgency, updatedAt: now, ...(note ? { note } : {}) },
@@ -197,15 +198,39 @@ export const shoppingResolvers = {
       }
     },
 
-    updateShoppingItem: async (_: unknown, args: { id: string; urgency: string; note?: string | null }, ctx: GraphQLContext) => {
+    updateShoppingItem: async (
+      _: unknown,
+      args: { id: string; urgency: string; note?: string | null; supplyId?: string | null; name?: string | null },
+      ctx: GraphQLContext
+    ) => {
       requireStaff(ctx, [...ANY_STAFF]);
       const item = await findItem(args.id);
       if (item.status !== "PENDIENTE") throw new Error(`«${item.name}» ya esta comprado`);
-      item.urgency = checkUrgency(args.urgency);
-      item.note = cleanNote(args.note);
-      item.updatedAt = new Date();
-      await item.save();
-      return item.toObject();
+      const urgency = checkUrgency(args.urgency);
+      const note = cleanNote(args.note);
+      const target = args.supplyId || args.name != null ? await resolveTarget(args) : null;
+      const unset = { ...(note ? {} : { note: 1 }), ...(target && !target.supplyId ? { supplyId: 1 } : {}) };
+      try {
+        // Solo si sigue pendiente: comprado, su insumo ya cuenta para el stock y no puede cambiar.
+        const updated = await ShoppingItem.findOneAndUpdate(
+          { _id: item._id, status: "PENDIENTE" },
+          {
+            $set: {
+              urgency,
+              updatedAt: new Date(),
+              ...(note ? { note } : {}),
+              ...(target ? { name: target.name, nameKey: target.nameKey, ...(target.supplyId ? { supplyId: target.supplyId } : {}) } : {}),
+            },
+            ...(Object.keys(unset).length ? { $unset: unset } : {}),
+          },
+          { new: true }
+        ).lean();
+        if (!updated) throw new Error(`«${item.name}» ya no esta pendiente`);
+        return updated;
+      } catch (err) {
+        if (target && isDuplicateKeyError(err)) throw new Error(`«${target.name}» ya esta en la lista`);
+        throw err;
+      }
     },
 
     setShoppingItemBought: async (
