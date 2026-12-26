@@ -19,7 +19,7 @@ WEB_TMP := /tmp/laquinta-typecheck-web
 S ?=
 
 .PHONY: help up down restart ps logs rebuild-api sh \
-        typecheck typecheck-api typecheck-web \
+        typecheck typecheck-api typecheck-web test \
         seed recalc-stock import-recipes mongo \
         deploy prod-status prod-logs prod-health ssh \
         backup-prod backup-pull backup-local restore-local prod-to-local
@@ -56,10 +56,16 @@ mongo: ## Abre mongosh contra la base local
 
 # --- Comprobaciones ---------------------------------------------------------
 
+test: ## Pruebas de la API (cobros y sellos) con mongo y redis desechables
+	@trap 'docker rm -fv laquinta-test-mongo laquinta-test-redis >/dev/null 2>&1' EXIT; \
+	docker run -d --name laquinta-test-mongo --ulimit nofile=64000:64000 -p 127.0.0.1:27091:27017 mongo:7 >/dev/null && \
+	docker run -d --name laquinta-test-redis -p 127.0.0.1:6391:6379 redis:7-alpine >/dev/null && \
+	npm --prefix api test
+
 typecheck: typecheck-api typecheck-web ## Typecheck de api y web (lo mismo que hace CI)
 
 typecheck-api: ## Typecheck de la API
-	cd api && npx tsc -p tsconfig.json --noEmit
+	cd api && npm run typecheck
 
 typecheck-web: ## Typecheck de la web (en una copia temporal)
 	rsync -a --delete --exclude node_modules --exclude .nuxt --exclude .output web/ $(WEB_TMP)/
