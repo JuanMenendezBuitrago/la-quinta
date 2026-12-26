@@ -49,16 +49,17 @@ export async function assertRewardAvailable(customerId: string) {
 }
 
 /**
- * Candado por cliente en Redis: dos canjes a la vez (doble toque, dos tablets) pasarian los dos la
- * comprobacion del saldo y se canjearia dos veces. Con el candado van en fila: el segundo ya ve la
- * tarjeta vacia. Caduca solo (PX) por si la API se cae a medias.
+ * Candado por cliente en Redis, para todo lo que mira el saldo y luego apunta un movimiento: dos
+ * canjes a la vez (doble toque, dos tablets) pasarian los dos la comprobacion y se canjearia dos
+ * veces, y dos pedidos cobrados a la vez pasarian la tarjeta del tope. Con el candado van en fila: el
+ * segundo ya ve el saldo nuevo. Caduca solo (PX) por si la API se cae a medias. No se puede anidar.
  */
-async function withRedeemLock<T>(customerId: string, fn: () => Promise<T>): Promise<T> {
-  const key = `lock:canje:${customerId}`;
+export async function withCardLock<T>(customerId: string, fn: () => Promise<T>): Promise<T> {
+  const key = `lock:tarjeta:${customerId}`;
   const token = randomUUID();
   const deadline = Date.now() + 5000;
   while ((await redisClient.set(key, token, "PX", 10000, "NX")) !== "OK") {
-    if (Date.now() > deadline) throw new Error("Hay otro canje de este cliente en curso: vuelve a intentarlo");
+    if (Date.now() > deadline) throw new Error("Hay otro movimiento de sellos de este cliente en curso: vuelve a intentarlo");
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   try {
@@ -75,7 +76,7 @@ const RELEASE_LOCK = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis
  * candado (assertRewardAvailable antes sirve para fallar pronto, sin crear nada).
  */
 export async function redeemForOrder(customerId: string, orderId: string, staffId: string) {
-  await withRedeemLock(customerId, async () => {
+  await withCardLock(customerId, async () => {
     if ((await orderRedeemedStamps(orderId)) > 0) return;
     await assertRewardAvailable(customerId);
     await LoyaltyTransaction.create({
@@ -96,19 +97,21 @@ export async function redeemForOrder(customerId: string, orderId: string, staffI
  * no se suma.
  */
 export async function awardPhotoStamp(customerId: string, orderId: string, menuItem: { id: string; name: string }, staffId: string) {
-  if ((await roomOnCard(customerId)) < LOYALTY_RULES.stampsPerApprovedPhoto) return false; // tarjeta llena
-  const max = await maxPhotoStampsPerCard();
-  if (max !== null && (await photoStampsInCard(customerId, await rewardThresholdStamps())) >= max) return false;
-  await LoyaltyTransaction.create({
-    customerId,
-    stamps: LOYALTY_RULES.stampsPerApprovedPhoto,
-    reason: "foto",
-    orderId,
-    staffId,
-    note: `Foto publicada: ${menuItem.name}`.slice(0, 200),
-    items: [{ menuItemId: new Types.ObjectId(menuItem.id), name: menuItem.name, stamps: LOYALTY_RULES.stampsPerApprovedPhoto }],
+  return withCardLock(customerId, async () => {
+    if ((await roomOnCard(customerId)) < LOYALTY_RULES.stampsPerApprovedPhoto) return false; // tarjeta llena
+    const max = await maxPhotoStampsPerCard();
+    if (max !== null && (await photoStampsInCard(customerId, await rewardThresholdStamps())) >= max) return false;
+    await LoyaltyTransaction.create({
+      customerId,
+      stamps: LOYALTY_RULES.stampsPerApprovedPhoto,
+      reason: "foto",
+      orderId,
+      staffId,
+      note: `Foto publicada: ${menuItem.name}`.slice(0, 200),
+      items: [{ menuItemId: new Types.ObjectId(menuItem.id), name: menuItem.name, stamps: LOYALTY_RULES.stampsPerApprovedPhoto }],
+    });
+    return true;
   });
-  return true;
 }
 
 /** Devuelve los sellos canjeados en ese pedido, si los hay (se quito el descuento o se cancelo). */

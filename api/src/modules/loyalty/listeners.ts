@@ -1,7 +1,7 @@
 import { internalEvents, INTERNAL_EVENTS, OrderCancelledPayload, OrderDeliveredPayload } from "../../config/events";
 import { Types } from "mongoose";
 import { LoyaltyItemDoc, LoyaltyTransaction } from "./model";
-import { orderRedeemedStamps, refundOrderRedemption, roomOnCard } from "./redemption";
+import { orderRedeemedStamps, refundOrderRedemption, roomOnCard, withCardLock } from "./redemption";
 import { stampsRule } from "../settings/resolvers";
 import { MenuItem } from "../menu/model";
 
@@ -53,18 +53,16 @@ export async function stampsForOrder(payload: OrderDeliveredPayload): Promise<{ 
   return { stamps: Math.floor(Math.max(0, paidForProducts) / rule.amountCents), items: [] };
 }
 
-/**
- * Suscripcion del modulo de fidelizacion al evento interno "pedido cerrado" (entregado y, si es
- * de mesa o barra, cobrado): lo servido sin pagar no suma sellos.
- * Se registra una vez al arrancar el servidor (ver src/index.ts).
- */
-export function registerLoyaltyListeners() {
-  internalEvents.on(INTERNAL_EVENTS.ORDER_COMPLETED, async (payload: OrderDeliveredPayload) => {
-    if (!payload.customerId) return; // pedido sin cliente registrado: no hay a quien sumar sellos
-    const earned = await stampsForOrder(payload);
+/** Suma los sellos de un pedido cerrado, los que quepan en la tarjeta. */
+async function earnStamps(payload: OrderDeliveredPayload, customerId: string) {
+  const earned = await stampsForOrder(payload);
+  if (earned.stamps <= 0) return;
+  // En fila con los demas movimientos del cliente: dos pedidos cobrados a la vez verian los dos el
+  // mismo hueco y la tarjeta pasaria del tope.
+  await withCardLock(customerId, async () => {
     // Con la tarjeta llena no se suman mas hasta que se canjea: solo los que caben, y de los
     // productos, los primeros del pedido.
-    const stamps = Math.min(earned.stamps, await roomOnCard(payload.customerId));
+    const stamps = Math.min(earned.stamps, await roomOnCard(customerId));
     if (stamps <= 0) return;
     let left = stamps;
     const items = earned.items
@@ -76,12 +74,30 @@ export function registerLoyaltyListeners() {
       .filter((i) => i.stamps > 0);
 
     await LoyaltyTransaction.create({
-      customerId: payload.customerId,
+      customerId,
       stamps,
       reason: "pedido",
       orderId: payload.orderId,
       items: items.length ? items : undefined,
     });
+  });
+}
+
+/**
+ * Suscripcion del modulo de fidelizacion al evento interno "pedido cerrado" (entregado y, si es
+ * de mesa o barra, cobrado): lo servido sin pagar no suma sellos.
+ * Se registra una vez al arrancar el servidor (ver src/index.ts).
+ */
+export function registerLoyaltyListeners() {
+  internalEvents.on(INTERNAL_EVENTS.ORDER_COMPLETED, async (payload: OrderDeliveredPayload) => {
+    if (!payload.customerId) return; // pedido sin cliente registrado: no hay a quien sumar sellos
+    try {
+      await earnStamps(payload, payload.customerId);
+    } catch (err) {
+      // El pedido ya esta cobrado: que falle esto no debe tumbar la API (nadie espera este aviso). Con
+      // el codigo, el personal puede sumarlos a mano.
+      console.error(`[loyalty] no se pudieron sumar los sellos del pedido ${payload.code}:`, err);
+    }
   });
 
   // Pedido cancelado con el canje de sellos como descuento: los sellos vuelven al cliente.

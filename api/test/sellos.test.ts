@@ -2,8 +2,10 @@
 import { aLaVez, api, BARRA, CAFE, carta, cliente, cobrar, codigoDeCanje, configurar, estado, linea, modificar, pedido, rebajar, saldo, tomar, TORTA, usarLocal } from "./local";
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
+import { Types } from "mongoose";
 import { stampsFromLedger } from "../src/modules/loyalty/card";
 import { LoyaltyTransaction } from "../src/modules/loyalty/model";
+import { awardPhotoStamp } from "../src/modules/loyalty/redemption";
 import { Order } from "../src/modules/orders/model";
 
 usarLocal();
@@ -78,6 +80,22 @@ test("la tarjeta se llena y no pasa de ahi", async () => {
   assert.equal(await saldo(c), 10);
   await pagado(c, [linea(carta.cafe)]);
   assert.equal(await saldo(c), 10);
+});
+
+test("la tarjeta no pasa de llena aunque todo llegue a la vez: pedidos, ajustes y fotos", async () => {
+  const pedidos = await cliente(9);
+  await Promise.all([1, 2, 3, 4].map(() => pagado(pedidos, [linea(carta.cafe)])));
+  assert.equal(await saldo(pedidos), 10);
+
+  const ajustes = await cliente(9);
+  assert.equal(await aLaVez([1, 2, 3].map(() => ajustar(ajustes, 1))), 1);
+  assert.equal(await saldo(ajustes), 10);
+
+  const fotos = await cliente(9);
+  const orderId = await tomar({ customerId: fotos, items: [linea(carta.cafe)] });
+  const foto = () => awardPhotoStamp(fotos, orderId, { id: carta.cafe, name: "Café" }, new Types.ObjectId().toString());
+  assert.deepEqual((await Promise.all([foto(), foto(), foto()])).filter(Boolean), [true]);
+  assert.equal(await saldo(fotos), 10);
 });
 
 test("canje: un producto gratis, resta la tarjeta y ese producto no da sello", async () => {
