@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { UPLOAD_DIR } from "./router";
+import { removeWebpCopy } from "./webp";
 import { MenuItem } from "../menu/model";
 import { Coffee } from "../coffee/model";
 import { HeroSlide } from "../hero/model";
@@ -25,7 +26,9 @@ export async function removeImageIfUnused(url: string | null | undefined) {
   ]);
   if (menu || coffee || hero || recipe || preparation) return;
   try {
-    await fs.unlink(path.join(UPLOAD_DIR, path.basename(url)));
+    const name = path.basename(url);
+    await fs.unlink(path.join(UPLOAD_DIR, name));
+    await removeWebpCopy(UPLOAD_DIR, name);
   } catch {
     // ya no existia
   }

@@ -25,6 +25,7 @@ import { fixNegativeStock } from "./modules/inventory/stock";
 import { backfillMenuTimestamps, backfillRealPhotos } from "./modules/menu/model";
 import { seedPairingsOnce } from "./modules/menu/pairings-seed";
 import { PHOTO_DIR, uploadsRouter, UPLOAD_DIR } from "./modules/uploads/router";
+import { serveWebp } from "./modules/uploads/webp";
 import { markInterruptedVideos } from "./modules/photos/video";
 import { markInterruptedPosts } from "./modules/instagram/publish";
 import { startLatestPostScheduler } from "./modules/instagram/latest";
@@ -137,13 +138,16 @@ async function main() {
   app.use(
     "/uploads",
     corsPolicy,
+    serveWebp(UPLOAD_DIR),
     express.static(UPLOAD_DIR, {
       setHeaders: (res, filePath) => {
         res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
-        // Fotos de la carta (sueltas en uploads/): nombre unico (uuid) que no cambia, asi que el navegador
-        // no las vuelve a pedir. Las de las subcarpetas (clientes, avatares...) no: al rechazar una
-        // foto, su direccion tiene que dejar de funcionar.
-        if (path.dirname(filePath) === path.resolve(UPLOAD_DIR)) res.setHeader("Cache-Control", "public, max-age=2592000, immutable");
+        // Fotos de la carta (sueltas en uploads/, y sus copias en uploads/webp/): nombre unico (uuid) que
+        // no cambia, asi que el navegador no las vuelve a pedir. Las de las otras subcarpetas (clientes,
+        // avatares...) no: al rechazar una foto, su direccion tiene que dejar de funcionar.
+        const dir = path.dirname(filePath);
+        const isMenuPhoto = dir === path.resolve(UPLOAD_DIR) || dir === path.resolve(UPLOAD_DIR, "webp");
+        if (isMenuPhoto) res.setHeader("Cache-Control", "public, max-age=2592000, immutable");
       },
     })
   );
