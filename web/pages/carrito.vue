@@ -163,6 +163,8 @@ import { firstPickupSlot, pickupOutsideHoursReason } from "~/composables/useStor
 import { BAR_TABLE, TABLES, tableLabel, useCustomerTable } from "~/composables/useTables";
 import ImageLightbox from "~/components/ImageLightbox.vue";
 
+useHead({ title: "Tu pedido · La Quintaesencia" });
+
 const CREATE_ORDER = gql`
   mutation CreateOrder($items: [OrderLineInput!]!, $pickupSlot: String, $table: String) {
     createOrder(items: $items, pickupSlot: $pickupSlot, table: $table) {

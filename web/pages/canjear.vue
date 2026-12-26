@@ -95,6 +95,7 @@
 </template>
 
 <script setup lang="ts">
+import { usePageSeo } from "~/composables/useSeo";
 import { Coffee, Gift, Smartphone, Stamp } from "lucide-vue-next";
 import { useMaxPhotoStamps, useRewardLabel, useRewardProduct, useRewardThreshold, useStampsRuleText } from "~/composables/useSiteSettings";
 
@@ -104,7 +105,7 @@ const rewardProduct = useRewardProduct();
 const stampsRuleText = useStampsRuleText();
 const maxPhotoStamps = useMaxPhotoStamps();
 
-useHead({ title: "Cómo canjear tu tarjeta de sellos · La Quinta" });
+usePageSeo("Cómo canjear tu tarjeta de sellos", "Tarjeta de sellos llena: así se canjea la recompensa en La Quintaesencia, café de especialidad en La Candelaria, Medellín.");
 </script>
 
 <style scoped>

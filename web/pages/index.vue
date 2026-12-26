@@ -1,6 +1,7 @@
 <template>
   <main class="container page-menu">
     <header class="menu-hero">
+      <h1 class="menu-title">Café de especialidad en La Candelaria, Medellín</h1>
       <HeroCarousel :extra-slide="instagramSlide" />
     </header>
 
@@ -51,15 +52,16 @@
       </button>
     </nav>
 
-    <section v-for="category in sections" :id="`cat-${category.id}`" :key="category.id" class="category">
+    <section v-for="(category, c) in sections" :id="`cat-${category.id}`" :key="category.id" class="category">
       <h2 class="category-title">{{ category.name }}</h2>
       <div class="items">
-        <article v-for="item in category.entries" :key="item.id" class="item" :title="item.description || undefined">
+        <article v-for="(item, i) in category.entries" :key="item.id" class="item" :title="item.description || undefined">
           <MenuPhoto
             v-if="showPhotos && item.imageUrl"
             :src="resolveImageUrl(item.imageUrl)"
             :name="item.name"
             class="item-image"
+            :loading="c === 0 && i < 6 ? 'eager' : 'lazy'"
             role="button"
             tabindex="0"
             @click="openProduct(item)"
@@ -164,6 +166,7 @@ import {
   type MenuOffer,
 } from "~/composables/useMenu";
 import { useLightbox } from "~/composables/useLightbox";
+import { useMenuSeo } from "~/composables/useSeo";
 import { useImageUrl } from "~/composables/useImageUrl";
 import ImageLightbox from "~/components/ImageLightbox.vue";
 import InstagramPostCard from "~/components/InstagramPostCard.vue";
@@ -218,6 +221,7 @@ const stampItemIds = computed(() => {
   const categories = s.stampsCategoryIds ? new Set(s.stampsCategoryIds) : null;
   return new Set(menu.value.filter((c) => !categories || categories.has(c.id)).flatMap((c) => c.items.map((i) => i.id)));
 });
+useMenuSeo(menu, () => settingsResult.value?.siteSettings);
 const givesStamp = (item: MenuEntry) => stampItemIds.value.has(item.id);
 const stampTitle = computed(() => {
   const n = settingsResult.value?.siteSettings.stampsPerItem ?? 1;
@@ -433,6 +437,8 @@ function openProduct(item: any) {
 .page-menu { padding-bottom: 24px; }
 
 .menu-hero { margin-bottom: 4px; }
+/* Una sola linea pequeña: dice que es y donde esta sin bajar la carta */
+.menu-title { margin: 0 0 8px; font-size: 14px; line-height: 1.3; text-align: center; color: var(--text-muted); }
 
 .offer-banner {
   display: flex;

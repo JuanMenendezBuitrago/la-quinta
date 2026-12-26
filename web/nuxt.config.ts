@@ -6,6 +6,8 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     public: {
+      // Direccion publica de la web: canonical, Open Graph y datos para buscadores (useSeo.ts).
+      siteUrl: process.env.NUXT_PUBLIC_SITE_URL || "https://laquintaesencia.cafe",
       graphqlHttp: process.env.NUXT_PUBLIC_GRAPHQL_HTTP || "http://localhost:4000/graphql",
       graphqlWs: process.env.NUXT_PUBLIC_GRAPHQL_WS || "ws://localhost:4000/graphql",
       // Zona horaria de la tienda: en ella se eligen y muestran las horas de recogida.
@@ -69,12 +71,20 @@ export default defineNuxtConfig({
     },
   },
 
+  // JS y CSS ya comprimidos en la imagen (gzip y brotli): el nginx del VPS solo comprime el HTML.
+  nitro: { compressPublicAssets: true },
+
   app: {
     head: {
-      title: "La Quinta",
+      htmlAttrs: { lang: "es-CO" },
+      title: "La Quintaesencia · Café de especialidad en Medellín",
       // Sin zoom: evita que se amplíe la página por accidente (pellizco o doble toque) en la tablet y el móvil
       viewport: "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no",
-      meta: [{ name: "description", content: "Café de especialidad — carta, pedidos y fidelización" }],
+      meta: [
+        { name: "description", content: "Café de especialidad en La Candelaria, Medellín: carta con precios, horario y tarjeta de sellos de La Quintaesencia." },
+        // Nombre corto al añadirla a la pantalla de inicio del iPhone (si no, usaria el titulo).
+        { name: "apple-mobile-web-app-title", content: "La Quinta" },
+      ],
       link: [
         { rel: "icon", type: "image/png", href: "/favicon.png" },
         { rel: "apple-touch-icon", sizes: "180x180", href: "/icons/apple-touch-icon.png" },

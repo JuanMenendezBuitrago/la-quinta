@@ -138,7 +138,13 @@ async function main() {
     "/uploads",
     corsPolicy,
     express.static(UPLOAD_DIR, {
-      setHeaders: (res) => res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox"),
+      setHeaders: (res, filePath) => {
+        res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+        // Fotos de la carta (sueltas en uploads/): nombre unico (uuid) que no cambia, asi que el navegador
+        // no las vuelve a pedir. Las de las subcarpetas (clientes, avatares...) no: al rechazar una
+        // foto, su direccion tiene que dejar de funcionar.
+        if (path.dirname(filePath) === path.resolve(UPLOAD_DIR)) res.setHeader("Cache-Control", "public, max-age=2592000, immutable");
+      },
     })
   );
   app.use("/uploads", corsPolicy, uploadsRouter);

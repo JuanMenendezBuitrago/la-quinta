@@ -252,6 +252,8 @@ import { Camera, Gift, Heart, Mail, ShoppingBag, Stamp, Star } from "lucide-vue-
 import { useImageUrl } from "~/composables/useImageUrl";
 import { tableLabel } from "~/composables/useTables";
 
+useHead({ title: "Tu cuenta · La Quintaesencia" });
+
 const LOYALTY_QUERY = gql`
   query MyLoyaltyStatus {
     myLoyaltyStatus {

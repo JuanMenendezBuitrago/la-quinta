@@ -71,6 +71,7 @@ import { useCart } from "~/composables/useCart";
 import { restoreSession, useAuth, useStaffAuth } from "~/composables/useAuth";
 import { TABLES, useCustomerTable } from "~/composables/useTables";
 import { useCustomerOrdering } from "~/composables/useSiteSettings";
+import { useSiteHead } from "~/composables/useSeo";
 import StaffNav from "~/components/StaffNav.vue";
 import StaffSidebar from "~/components/StaffSidebar.vue";
 import CashFloatNotice from "~/components/CashFloatNotice.vue";
@@ -95,6 +96,9 @@ const { current: topbarPairings } = useTopbarPairings();
 const { customer } = useAuth();
 const route = useRoute();
 const inStaff = computed(() => route.path === "/staff" || route.path.startsWith("/staff/"));
+
+// Canonical, etiquetas para compartir y noindex en las paginas privadas.
+useSiteHead();
 
 // ?mesa=3 (o ?mesa=barra), p. ej. desde un QR en la mesa: el cliente pide desde el local.
 const customerTable = useCustomerTable();

@@ -150,6 +150,7 @@
 </template>
 
 <script setup lang="ts">
+import { usePageSeo } from "~/composables/useSeo";
 import { SITE_SETTINGS_QUERY, type SiteSettings } from "~/composables/useSiteSettings";
 
 // Debe coincidir con PRIVACY_POLICY_VERSION en api/src/modules/users/model.ts: al cambiar
@@ -162,7 +163,7 @@ const POLICY_DATE_LABEL = new Date(`${POLICY_VERSION}T12:00:00Z`).toLocaleDateSt
   timeZone: "UTC",
 });
 
-useHead({ title: "Política de tratamiento de datos · La Quinta" });
+usePageSeo("Política de tratamiento de datos", "Cómo trata La Quintaesencia los datos personales de sus clientes y cómo ejercer tus derechos.");
 
 const { result } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
 const settings = computed(() => result.value?.siteSettings ?? null);

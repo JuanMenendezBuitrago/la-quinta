@@ -93,6 +93,7 @@
 </template>
 
 <script setup lang="ts">
+import { usePageSeo } from "~/composables/useSeo";
 import { Camera, Coffee, Stamp, UserPlus } from "lucide-vue-next";
 import {
   SITE_SETTINGS_QUERY,
@@ -113,7 +114,7 @@ const customerOrdering = useCustomerOrdering();
 const { result } = useQuery<{ siteSettings: SiteSettings }>(SITE_SETTINGS_QUERY);
 const settings = computed(() => result.value?.siteSettings);
 
-useHead({ title: "Cómo ganar sellos · La Quinta" });
+usePageSeo("Cómo ganar sellos", "Cómo sumar sellos en la tarjeta de La Quintaesencia, café de especialidad en Medellín, y llevarte un café de cortesía.");
 </script>
 
 <style scoped>
