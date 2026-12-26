@@ -7,6 +7,7 @@ import { setResponseHeaders } from "h3";
 
 /** Paginas fijas, con el dia de su ultimo cambio de contenido: actualizarlo al cambiar el texto. */
 const PAGES = [
+  { path: "/visitanos", lastmod: "2026-12-26" },
   { path: "/ganar", lastmod: "2026-12-26" },
   { path: "/canjear", lastmod: "2026-12-26" },
   { path: "/privacidad", lastmod: "2026-12-26" },

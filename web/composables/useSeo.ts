@@ -43,81 +43,88 @@ export function usePageSeo(title: string, description: string) {
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-/** Portada: titulo y ficha del local con la carta (schema.org), con los datos de Configuracion. */
+/** Ficha del local para buscadores (schema.org), con los datos de Configuracion. */
+function cafeData(s: SiteSettings, absolute: (path: string) => string) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "CafeOrCoffeeShop",
+    "@id": absolute("/#local"),
+    name: SITE_NAME,
+    alternateName: ["La Quinta", "La Quintaesencia - Café y Conversa"],
+    url: absolute("/"),
+    image: ["/compartir.jpg", "/local/esquina.webp", "/local/barra.webp"].map(absolute),
+    logo: absolute("/icons/icon-512.png"),
+    telephone: s.phone ?? undefined,
+    email: s.email ?? undefined,
+    currenciesAccepted: "COP",
+    // Lo mismo que cuenta la pagina /visitanos («Bueno saber»): cambiarlo en los dos sitios.
+    paymentAccepted: "Efectivo, transferencia bancaria",
+    amenityFeature: ["Wifi para clientes", "Se admiten perros en el interior", "Accesible en silla de ruedas"].map((name) => ({
+      "@type": "LocationFeatureSpecification",
+      name,
+      value: true,
+    })),
+    address: s.address
+      ? {
+          "@type": "PostalAddress",
+          // La ciudad va en su propio campo: se quita del texto libre de Configuracion.
+          streetAddress: s.address.replace(/,\s*Medell[ií]n.*$/i, ""),
+          addressLocality: "Medellín",
+          addressRegion: "Antioquia",
+          addressCountry: "CO",
+        }
+      : undefined,
+    hasMap: s.addressMapUrl ?? undefined,
+    openingHoursSpecification: s.openingHours.map((h) => ({
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: DAYS[h.weekday - 1],
+      opens: h.open,
+      closes: h.close,
+    })),
+    sameAs: [s.socialInstagram, s.socialFacebook, s.socialTiktok].filter(Boolean),
+  };
+}
+
+function menuData(menu: MenuCategory[]) {
+  return {
+    "@type": "Menu",
+    name: "Carta",
+    inLanguage: "es",
+    hasMenuSection: menu
+      .filter((c) => c.items.length)
+      .map((c) => ({
+        "@type": "MenuSection",
+        name: c.name,
+        hasMenuItem: c.items.map((i) => ({
+          "@type": "MenuItem",
+          name: i.name,
+          description: i.description || undefined,
+          offers: { "@type": "Offer", price: i.offerPriceCents ?? i.priceCents, priceCurrency: "COP" },
+        })),
+      })),
+  };
+}
+
+/** Pone la ficha del local en la pagina; con `menu`, tambien la carta. Solo en el HTML del servidor. */
+export function useCafeData(settings: MaybeRefOrGetter<SiteSettings | null | undefined>, menu?: MaybeRefOrGetter<MenuCategory[]>) {
+  if (!import.meta.server) return;
+  const absolute = useSiteUrl();
+  useHead({
+    script: () => {
+      const s = toValue(settings);
+      if (!s) return [];
+      const data = { ...cafeData(s, absolute), ...(menu ? { hasMenu: menuData(toValue(menu)) } : {}) };
+      // "<" escapado: un texto de la carta no puede cerrar el <script>.
+      return [{ key: "ld-local", type: "application/ld+json", innerHTML: JSON.stringify(data).replace(/</g, "\\u003c") }];
+    },
+  });
+}
+
+/** Portada: titulo y ficha del local con la carta. */
 export function useMenuSeo(menu: MaybeRefOrGetter<MenuCategory[]>, settings: MaybeRefOrGetter<SiteSettings | undefined>) {
   const title = `${SITE_NAME} · Café de especialidad en La Candelaria, Medellín`;
   const description =
     "Café de especialidad en La Candelaria, Medellín. Consulta la carta con precios: espresso, métodos, bebidas frías, horneados y cócteles. Horario y cómo llegar.";
   useSeoMeta({ title, description, ogTitle: title, ogDescription: description });
-
-  // Solo lo leen los buscadores, en el HTML del servidor.
-  if (!import.meta.server) return;
-  const absolute = useSiteUrl();
-
-  const cafe = computed(() => {
-    const s = toValue(settings);
-    if (!s) return null;
-    return {
-      "@context": "https://schema.org",
-      "@type": "CafeOrCoffeeShop",
-      "@id": absolute("/#local"),
-      name: SITE_NAME,
-      alternateName: "La Quinta",
-      url: absolute("/"),
-      image: absolute("/compartir.jpg"),
-      logo: absolute("/icons/icon-512.png"),
-      telephone: s.phone ?? undefined,
-      email: s.email ?? undefined,
-      currenciesAccepted: "COP",
-      address: s.address
-        ? {
-            "@type": "PostalAddress",
-            // La ciudad va en su propio campo: se quita del texto libre de Configuracion.
-            streetAddress: s.address.replace(/,\s*Medell[ií]n.*$/i, ""),
-            addressLocality: "Medellín",
-            addressRegion: "Antioquia",
-            addressCountry: "CO",
-          }
-        : undefined,
-      hasMap: s.addressMapUrl ?? undefined,
-      openingHoursSpecification: s.openingHours.map((h) => ({
-        "@type": "OpeningHoursSpecification",
-        dayOfWeek: DAYS[h.weekday - 1],
-        opens: h.open,
-        closes: h.close,
-      })),
-      sameAs: [s.socialInstagram, s.socialFacebook, s.socialTiktok].filter(Boolean),
-      hasMenu: {
-        "@type": "Menu",
-        name: "Carta",
-        inLanguage: "es",
-        hasMenuSection: toValue(menu)
-          .filter((c) => c.items.length)
-          .map((c) => ({
-            "@type": "MenuSection",
-            name: c.name,
-            hasMenuItem: c.items.map((i) => ({
-              "@type": "MenuItem",
-              name: i.name,
-              description: i.description || undefined,
-              offers: { "@type": "Offer", price: i.offerPriceCents ?? i.priceCents, priceCurrency: "COP" },
-            })),
-          })),
-      },
-    };
-  });
-
-  useHead({
-    script: () =>
-      cafe.value
-        ? [
-            {
-              key: "ld-local",
-              type: "application/ld+json",
-              // "<" escapado: un texto de la carta no puede cerrar el <script>.
-              innerHTML: JSON.stringify(cafe.value).replace(/</g, "\\u003c"),
-            },
-          ]
-        : [],
-  });
+  useCafeData(settings, menu);
 }

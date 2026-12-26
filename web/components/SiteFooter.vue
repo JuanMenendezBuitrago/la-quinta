@@ -12,6 +12,7 @@
               Cómo llegar
             </a>
           </address>
+          <p class="plain"><NuxtLink to="/visitanos" class="link">Conoce el local</NuxtLink></p>
         </section>
 
         <section v-if="settings?.schedule?.length">
