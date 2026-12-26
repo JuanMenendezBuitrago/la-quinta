@@ -130,6 +130,8 @@ export const menuTypeDefs = /* GraphQL */ `
   extend type Query {
     """Carta completa, agrupada por categoria y en orden de visualizacion."""
     menu: [MenuCategory!]!
+    """Ultimo cambio en un producto de la carta (ISO): fecha de la portada en el sitemap. Null: carta vacia."""
+    menuUpdatedAt: String
     """Personalizaciones disponibles para asignar a productos (panel de gestion)."""
     modifierGroups: [ModifierGroup!]!
   }

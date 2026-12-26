@@ -133,6 +133,11 @@ export const menuResolvers = {
     menu: async () => {
       return MenuCategory.find().sort({ order: 1 }).exec();
     },
+    // Tambien cuentan los ocultos: quitar un producto de la carta la cambia.
+    menuUpdatedAt: async () => {
+      const last = await MenuItem.findOne().sort({ updatedAt: -1 }).select("updatedAt").lean();
+      return last?.updatedAt?.toISOString() ?? null;
+    },
     // Sin los huecos a elegir de los combos: esos los gestiona su combo.
     modifierGroups: async () => ModifierGroup.find({ comboOf: null }).sort({ name: 1 }).exec(),
   },
