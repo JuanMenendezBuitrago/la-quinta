@@ -22,6 +22,7 @@ import {
   removePhotoFile,
 } from "../photos/model";
 import { enqueueVideo, MAX_VIDEO_SECONDS, probeVideo, VIDEO_MAX_FILE_SIZE, VIDEO_MIME_TYPES } from "../photos/video";
+import { replaceWithWebp } from "./webp";
 import {
   MAX_SUPPLIER_FILES,
   removeSupplierFile,
@@ -241,7 +242,8 @@ uploadsRouter.post("/receipt", async (req, res) => {
  * Foto de un cliente de un producto de su pedido (ver modules/photos). Como /avatar, el propio
  * endpoint crea el registro (pendiente de moderar): asi nadie puede asociar a un pedido el
  * archivo de otro. La web ya la reescala a 1600 px y la vuelve a codificar, lo que quita el EXIF
- * (ubicacion GPS...). Campos: orderId, menuItemId y consent=true (autoriza publicarla).
+ * (ubicacion GPS...); aqui se guarda en WebP, sin conservar el JPEG. Campos: orderId, menuItemId y
+ * consent=true (autoriza publicarla).
  */
 const PHOTO_MAX_FILE_SIZE = 2 * 1024 * 1024;
 const photoUpload = multer({
@@ -299,13 +301,20 @@ uploadsRouter.post("/photo", async (req, res) => {
       res.status(400).json({ error: "No se envio ningun archivo" });
       return;
     }
-    const url = `${PHOTO_UPLOAD_PREFIX}${req.file.filename}`;
+    let url = `${PHOTO_UPLOAD_PREFIX}${req.file.filename}`;
     try {
       const active = await User.exists({ _id: customerId, deletedAt: { $exists: false } });
       const check = active ? await photoProblem(customerId, req.body?.orderId, req.body?.menuItemId, req.body?.consent) : "No autorizado";
       if (typeof check === "string") {
         await removePhotoFile(url, UPLOAD_DIR);
         res.status(active ? 400 : 401).json({ error: check });
+        return;
+      }
+      try {
+        url = `${PHOTO_UPLOAD_PREFIX}${path.basename(await replaceWithWebp(req.file.path))}`;
+      } catch {
+        await removePhotoFile(url, UPLOAD_DIR);
+        res.status(400).json({ error: "No se pudo leer la foto: prueba con otra" });
         return;
       }
       const photo = await CustomerPhoto.create({

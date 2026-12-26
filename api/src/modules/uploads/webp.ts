@@ -85,3 +85,18 @@ export async function removeWebpCopy(uploadDir: string, name: string) {
   keepOriginal.delete(name);
   await fs.rm(webpPath(uploadDir, name), { force: true });
 }
+
+/**
+ * Pasa a WebP un archivo recien subido y borra el original: queda uno solo, con otro nombre (el mismo
+ * con .webp), que es el que devuelve. Lanza si no es una imagen legible; entonces el original sigue ahi.
+ */
+export async function replaceWithWebp(file: string): Promise<string> {
+  const { dir, name } = path.parse(file);
+  // El tope de pixeles evita que un archivo pequeño que se expande enorme agote la memoria del
+  // servidor: la web ya manda como mucho 1600 px de lado. Sin EXIF (sharp no lo copia).
+  const webp = await sharp(await fs.readFile(file), { limitInputPixels: 40_000_000 }).rotate().webp({ quality: 80 }).toBuffer();
+  const target = path.join(dir, `${name}.webp`);
+  await fs.writeFile(target, webp);
+  if (target !== file) await fs.unlink(file);
+  return target;
+}
