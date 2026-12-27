@@ -52,13 +52,22 @@
       <li v-if="maxPhotoStamps !== 0" class="card step">
         <span class="step-icon" aria-hidden="true"><Camera :size="20" /></span>
         <div>
-          <h2>4. Un sello más por tu foto</h2>
+          <h2>4. Ponle cara a la carta y gana otro sello</h2>
           <p>
-            Cuando recibas tu pedido, entra en <NuxtLink to="/cuenta">Mi cuenta</NuxtLink> y pulsa
-            <strong>«Envíanos una foto de tu pedido»</strong>. Si la publicamos en la carta, te sumamos un
-            sello<template v-if="maxPhotoStamps !== null"> (hasta {{ maxPhotoStamps }} por tarjeta)</template>.
+            Psst… en nuestra carta hay productos sin foto y otros con una hecha por una IA que nunca ha
+            probado un café. Tú sí, y lo tienes delante.
           </p>
-          <p>Es un sello por producto y pedido, aunque nos mandes varias fotos del mismo.</p>
+          <p>
+            Antes del primer sorbo (o mordisco), hazle una foto y mándanosla: pulsa
+            <strong>«Hacer foto»</strong> si te sale el aviso en la carta, o
+            <strong>«Envíanos una foto de tu pedido»</strong> en <NuxtLink to="/cuenta">Mi cuenta</NuxtLink>.
+            Si la publicamos, saldrá en la carta con tu nombre y
+            <strong>te llevas un sello</strong><template v-if="maxPhotoStamps !== null"> (hasta {{ maxPhotoStamps }} por tarjeta)</template>.
+          </p>
+          <p>
+            No hace falta saber de fotografía: con buena luz y hambre basta. ¿Hiciste veinte del mismo café?
+            Te entendemos, pero es un sello por producto y pedido.
+          </p>
         </div>
       </li>
     </ol>
