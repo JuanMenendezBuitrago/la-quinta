@@ -5,7 +5,7 @@ import { beforeEach, test } from "node:test";
 import { Types } from "mongoose";
 import { MenuItem } from "../src/modules/menu/model";
 import { Order } from "../src/modules/orders/model";
-import { CustomerPhoto } from "../src/modules/photos/model";
+import { CustomerPhoto, type PhotoStatus } from "../src/modules/photos/model";
 
 usarLocal();
 beforeEach(async () => {
@@ -20,7 +20,7 @@ async function servido(c: string, ...items: string[]) {
   await estado(id, "ENTREGADO");
   return id;
 }
-const foto = (c: string, orderId: string, menuItemId: string, status: string) =>
+const foto = (c: string, orderId: string, menuItemId: string, status: PhotoStatus) =>
   CustomerPhoto.create({ customerId: c, orderId, menuItemId, menuItemName: "x", status, consentAt: new Date(), consentVersion: "prueba" });
 
 test("solo con el pedido entregado, y solo a su cliente", async () => {
