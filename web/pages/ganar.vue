@@ -49,7 +49,7 @@
         </div>
       </li>
 
-      <li v-if="maxPhotoStamps !== 0" class="card step">
+      <li v-if="maxPhotoStamps !== 0" class="card step step--photo">
         <span class="step-icon" aria-hidden="true"><Camera :size="20" /></span>
         <div>
           <h2>4. Ponle cara a la carta y gana otro sello</h2>
@@ -145,6 +145,9 @@ usePageSeo("Cómo ganar sellos", "Cómo sumar sellos en la tarjeta de La Quintae
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
+/* El de las fotos, destacado: mismo verde y borde discontinuo que las casillas sin foto de la carta */
+.step--photo { background: var(--accent-soft); border: 1.5px dashed var(--accent); color: var(--on-accent-soft); }
+.step--photo .step-icon { background: var(--accent); color: var(--bg); }
 h2 { font-size: 17px; margin: 0 0 6px; }
 p, li { font-size: 14.5px; line-height: 1.6; }
 .step p { margin: 0 0 6px; }
