@@ -32,6 +32,8 @@
       </button>
     </div>
 
+    <PhotoAskNotice v-if="customer && showPhotos" />
+
     <InstagramPostCard v-if="instagramPost?.position === 'ARRIBA'" :post="instagramPost" class="home-instagram" />
 
     <p v-if="loading" class="muted">Cargando la carta…</p>
@@ -178,6 +180,7 @@ import { useMenuSeo } from "~/composables/useSeo";
 import { useImageUrl } from "~/composables/useImageUrl";
 import ImageLightbox from "~/components/ImageLightbox.vue";
 import InstagramPostCard from "~/components/InstagramPostCard.vue";
+import PhotoAskNotice from "~/components/PhotoAskNotice.vue";
 import type { HeroSlide } from "~/composables/useHeroSlides";
 import { LATEST_INSTAGRAM_QUERY, type LatestInstagramPost } from "~/composables/useLatestInstagram";
 

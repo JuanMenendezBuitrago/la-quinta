@@ -54,6 +54,8 @@ export const PHOTO_CONSENT_VERSION = "2026-10-26";
 export const PHOTO_ORDER_MAX_AGE_DAYS = 30;
 export const PHOTOS_PER_ORDER_ITEM = 3;
 export const MAX_PENDING_PHOTOS = 10;
+// Hasta cuando se le pide la foto en la carta (myPhotoSuggestion): con el pedido aun reciente.
+export const PHOTO_SUGGESTION_MAX_AGE_HOURS = 48;
 export const PHOTO_REJECT_REASON_MAX = 200;
 // Fotos del personal pendientes de revisar a la vez, por persona.
 export const MAX_PENDING_STAFF_PHOTOS = 30;

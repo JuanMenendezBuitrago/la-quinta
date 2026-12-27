@@ -78,7 +78,20 @@ export const photosTypeDefs = /* GraphQL */ `
     items: [StaffProductPhoto!]!
   }
 
+  """Producto del ultimo pedido del cliente que aun no tiene foto real: se le pide en la carta."""
+  type PhotoSuggestion {
+    orderId: ID!
+    menuItemId: ID!
+    menuItemName: String!
+    """Si en la carta tiene una imagen (generada con IA) o ninguna."""
+    hasImage: Boolean!
+    """Si al publicarla ganaria un sello (tarjeta sin llenar y sin llegar al tope por foto)."""
+    givesStamp: Boolean!
+  }
+
   extend type Query {
+    """Cliente: foto que pedirle por su ultimo pedido entregado, si es reciente; null si ninguna."""
+    myPhotoSuggestion: PhotoSuggestion
     """Publica: fotos de clientes aprobadas de un producto, las mas recientes primero."""
     productPhotos(menuItemId: ID!, limit: Int): [ProductPhoto!]!
     """Cliente: las fotos que ha enviado, las mas recientes primero."""

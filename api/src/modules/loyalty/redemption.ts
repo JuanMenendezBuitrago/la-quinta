@@ -90,6 +90,13 @@ export async function redeemForOrder(customerId: string, orderId: string, staffI
   });
 }
 
+/** Si una foto aprobada le sumaria hoy un sello: la tarjeta no esta llena ni en su tope de sellos por foto. */
+export async function photoStampFits(customerId: string) {
+  if ((await roomOnCard(customerId)) < LOYALTY_RULES.stampsPerApprovedPhoto) return false; // tarjeta llena
+  const max = await maxPhotoStampsPerCard();
+  return max === null || (await photoStampsInCard(customerId, await rewardThresholdStamps())) < max;
+}
+
 /**
  * Sello por una foto de cliente aprobada. Quien la aprueba (modules/photos) decide si toca:
  * uno por producto y pedido, que lleva la cuenta en la propia foto (stampAwarded). Aqui se mira el
@@ -98,9 +105,7 @@ export async function redeemForOrder(customerId: string, orderId: string, staffI
  */
 export async function awardPhotoStamp(customerId: string, orderId: string, menuItem: { id: string; name: string }, staffId: string) {
   return withCardLock(customerId, async () => {
-    if ((await roomOnCard(customerId)) < LOYALTY_RULES.stampsPerApprovedPhoto) return false; // tarjeta llena
-    const max = await maxPhotoStampsPerCard();
-    if (max !== null && (await photoStampsInCard(customerId, await rewardThresholdStamps())) >= max) return false;
+    if (!(await photoStampFits(customerId))) return false;
     await LoyaltyTransaction.create({
       customerId,
       stamps: LOYALTY_RULES.stampsPerApprovedPhoto,

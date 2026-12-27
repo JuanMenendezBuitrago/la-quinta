@@ -7,12 +7,14 @@ import { UPLOAD_DIR } from "../uploads/router";
 import { MenuItem } from "../menu/model";
 import { Order } from "../orders/model";
 import { StaffUser, User } from "../users/model";
-import { awardPhotoStamp } from "../loyalty/redemption";
+import { awardPhotoStamp, photoStampFits } from "../loyalty/redemption";
 import { removeImageIfUnused } from "../uploads/cleanup";
 import {
   CustomerPhoto,
   CustomerPhotoDoc,
+  MAX_PENDING_PHOTOS,
   PHOTO_REJECT_REASON_MAX,
+  PHOTO_SUGGESTION_MAX_AGE_HOURS,
   PhotoStatus,
   removePhotoFile,
   renamePhotoFile,
@@ -123,6 +125,42 @@ export const photosResolvers = {
         usedAsMain: isUsedAsMain(p, refs),
         createdAt: new Date(p.createdAt).toISOString(),
       }));
+    },
+
+    myPhotoSuggestion: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
+      const customerId = requireCustomer(ctx);
+      const since = new Date(Date.now() - PHOTO_SUGGESTION_MAX_AGE_HOURS * 60 * 60 * 1000);
+      const order = await Order.findOne({ customerId, status: "ENTREGADO", deliveredAt: { $gte: since } })
+        .sort({ deliveredAt: -1 })
+        .select("items")
+        .lean();
+      if (!order) return null;
+      const itemIds = order.items.map((i) => i.menuItemId);
+      const [items, sent, pending] = await Promise.all([
+        MenuItem.find({ _id: { $in: itemIds }, available: true }).select("imageUrl realPhoto priceCents").lean(),
+        // Ya mando una de ese producto en este pedido, o en otro y no se ha rechazado: no se insiste.
+        CustomerPhoto.find({
+          customerId,
+          menuItemId: { $in: itemIds },
+          $or: [{ orderId: order._id }, { status: { $ne: "RECHAZADA" } }],
+        }).select("menuItemId").lean(),
+        CustomerPhoto.countDocuments({ customerId, status: "PENDIENTE" }),
+      ]);
+      if (pending >= MAX_PENDING_PHOTOS) return null;
+      const alreadySent = new Set(sent.map((p) => p.menuItemId.toString()));
+      // Antes los que no tienen ninguna imagen que los de IA; entre iguales, el de mas precio (el
+      // plato y no su adicion).
+      const [item] = items
+        .filter((i) => !(i.imageUrl && i.realPhoto) && !alreadySent.has(i._id.toString()))
+        .sort((a, b) => Number(!!a.imageUrl) - Number(!!b.imageUrl) || b.priceCents - a.priceCents);
+      if (!item) return null;
+      return {
+        orderId: order._id.toString(),
+        menuItemId: item._id.toString(),
+        menuItemName: order.items.find((i) => i.menuItemId.equals(item._id))!.name,
+        hasImage: !!item.imageUrl,
+        givesStamp: await photoStampFits(customerId),
+      };
     },
 
     myStaffProductPhotos: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
