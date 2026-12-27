@@ -55,7 +55,7 @@
     <section v-for="(category, c) in sections" :id="`cat-${category.id}`" :key="category.id" class="category">
       <h2 class="category-title">{{ category.name }}</h2>
       <div class="items">
-        <article v-for="(item, i) in category.entries" :key="item.id" class="item" :title="item.description || undefined">
+        <article v-for="(item, i) in category.entries" :key="item.id" class="item" :class="{ 'no-photo': showPhotos && !item.imageUrl, 'text-only': !showPhotos }" :title="item.description || undefined">
           <MenuPhoto
             v-if="showPhotos && item.imageUrl"
             :src="resolveImageUrl(item.imageUrl)"
@@ -67,14 +67,21 @@
             @click="openProduct(item)"
             @keydown.enter="openProduct(item)"
           />
-          <!-- Sin foto: toda la casilla abre la ficha (con la invitacion a mandar la primera foto) -->
+          <!-- Sin foto: la casilla invita a hacerla (la pregunta, solo en una de cada categoria; el
+               sello, si las fotos dan sellos) y toda ella abre la ficha, que explica como -->
           <button
             v-else-if="showPhotos"
             type="button"
             class="item-open"
-            :aria-label="`Ver ${item.name}`"
+            :aria-label="`Ver ${item.name} (aún sin foto: puedes enviarnos la primera)`"
             @click="openProduct(item)"
-          />
+          >
+            <span class="invite-row">
+              <Camera class="invite-icon" :stroke-width="1.8" aria-hidden="true" />
+              <template v-if="maxPhotoStamps !== 0">+1<span class="stamp-mark" /></template>
+            </span>
+            <span v-if="item.id === category.askPhotoId" class="invite-ask">¿Le haces la foto?</span>
+          </button>
           <div class="item-info">
             <h3 class="item-name">{{ item.name }}</h3>
             <p v-if="!showPhotos && item.description" class="item-desc">{{ item.description }}</p>
@@ -143,7 +150,7 @@
 </template>
 
 <script setup lang="ts">
-import { BadgePercent, Clock, Heart, Plus, Sparkles, Star } from "lucide-vue-next";
+import { BadgePercent, Camera, Clock, Heart, Plus, Sparkles, Star } from "lucide-vue-next";
 import { useStoreTime } from "~/composables/useStoreTime";
 import { useAuth } from "~/composables/useAuth";
 import { useFavorites } from "~/composables/useFavorites";
@@ -152,6 +159,7 @@ import {
   SITE_SETTINGS_QUERY,
   type SiteSettings,
   useCustomerOrdering,
+  useMaxPhotoStamps,
   useMenuPhotosEnabled,
   useMenuPriceFormat,
 } from "~/composables/useSiteSettings";
@@ -183,6 +191,8 @@ useMenuPrices(result, refetch, cartLines);
 const canOrder = useCustomerOrdering();
 // Desactivadas en la configuracion: sin fotos (ni vista ampliada), y la descripcion en su lugar.
 const showPhotos = useMenuPhotosEnabled();
+// 0: las fotos no dan sellos, y las casillas sin foto no lo prometen.
+const maxPhotoStamps = useMaxPhotoStamps();
 // Precios de la carta: normales o abreviados ("5,5k"), segun Configuracion > Carta.
 const { menuPrice, abbreviated } = useMenuPriceFormat();
 const { customer } = useAuth();
@@ -241,7 +251,12 @@ const sections = computed(() => {
     .map((c) => ({ id: c.id, name: c.name, entries: menuEntries(c.items) }))
     .filter((c) => c.entries.length);
   const favorites = mounted.value ? categories.flatMap((c) => c.entries.filter((e) => isFavorite(e))) : [];
-  return favorites.length ? [{ id: FAVORITES_ID, name: "Favoritos", entries: favorites }, ...categories] : categories;
+  const all = favorites.length ? [{ id: FAVORITES_ID, name: "Favoritos", entries: favorites }, ...categories] : categories;
+  // La pregunta «¿Le haces la foto?» va en el producto sin foto de nombre mas corto, donde mejor cabe.
+  return all.map((c) => ({
+    ...c,
+    askPhotoId: c.entries.filter((e) => !e.imageUrl).sort((a, b) => a.name.length - b.name.length)[0]?.id ?? null,
+  }));
 });
 
 // Banners de ofertas: las que estan en marcha y las que empiezan en los proximos 7 dias (la carta
@@ -528,15 +543,44 @@ function openProduct(item: any) {
   object-fit: cover;
   cursor: zoom-in;
 }
-/* Casilla sin foto: boton invisible que la cubre (el + y el corazon van por encima) */
+/* Casilla sin foto: un hueco de album por rellenar. El boton la cubre entera (el + y el corazon van
+   por encima) y lleva la invitacion arriba; el nombre y el precio van abajo, como en las demas */
+.item.no-photo { display: flex; flex-direction: column; background: var(--accent-soft); }
 .item-open {
-  position: absolute;
-  inset: 0;
-  padding: 0;
+  flex: 1;
+  min-height: 0;
+  container-type: size; /* la pregunta sale solo si el nombre deja sitio */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 7px 0 0;
   border: none;
   background: transparent;
-  cursor: zoom-in;
+  color: var(--on-accent-soft);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
 }
+.item-open::after { content: ""; position: absolute; inset: 0; border: 1.5px dashed var(--accent); opacity: 0.6; }
+.invite-row { display: flex; align-items: center; gap: 2px; }
+.invite-icon { flex: none; width: 18px; height: 18px; }
+.invite-ask { max-width: 62px; }
+@container (max-height: 44px) { .invite-ask { display: none; } }
+@container (max-height: 14px) { .invite-row { display: none; } }
+/* En el movil la fila comparte altura con los botones de las esquinas: se aparta del que haya y, con
+   los dos, la camara queda entre ellos y el sello debajo */
+@media (max-width: 639px) {
+  .item.no-photo:has(.fav-btn) .invite-row { margin-left: 24px; }
+  .item.no-photo:has(.add-btn) .invite-row { margin-right: 24px; }
+  .item.no-photo:has(.fav-btn):has(.add-btn) .invite-row { margin: 0; display: grid; grid-template-columns: auto auto; justify-items: center; }
+  .item.no-photo:has(.fav-btn):has(.add-btn) .invite-icon { grid-column: 1 / -1; }
+  @container (max-height: 62px) { .item.no-photo:has(.fav-btn):has(.add-btn) .invite-ask { display: none; } }
+}
+.item.no-photo .item-info { position: relative; padding: 4px 8px 7px; background: none; color: var(--text); }
 .item-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .item-info {
   position: absolute;
@@ -548,8 +592,8 @@ function openProduct(item: any) {
   color: #fff;
   pointer-events: none;
 }
-/* Sin imagen: el nombre y el precio ocupan el tile */
-.item:not(:has(.item-image)) .item-info {
+/* Fotos desactivadas: el nombre y el precio ocupan el tile */
+.item.text-only .item-info {
   inset: 0;
   display: flex;
   flex-direction: column;
@@ -587,7 +631,7 @@ function openProduct(item: any) {
 .item-price .was { font-weight: 400; opacity: 0.65; }
 /* Precio y, si el producto esta destacado, la pastilla a su derecha */
 .price-row { display: flex; align-items: center; gap: 4px; }
-.item:not(:has(.item-image)) .price-row { justify-content: center; }
+.item.text-only .price-row { justify-content: center; }
 /* Destacado (ingenieria de carta): pastilla en la esquina inferior derecha del tile,
    en la misma fila que el precio y en el color de la marca */
 /* Da sello al pedirlo: el mismo querubin de la tarjeta de sellos (--stamp-img, ver main.css),
@@ -622,7 +666,7 @@ function openProduct(item: any) {
   .featured-tag { padding: 3px 5px; }
   .featured-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-.item:not(:has(.item-image)) .featured-tag { position: absolute; right: 6px; bottom: 6px; }
+.item.text-only .featured-tag { position: absolute; right: 6px; bottom: 6px; }
 .offer-tag {
   padding: 1px 7px;
   border-radius: 999px;
@@ -632,7 +676,7 @@ function openProduct(item: any) {
   font-weight: 700;
   letter-spacing: 0.02em;
 }
-.item:not(:has(.item-image)) .item-price { color: var(--accent); }
+.item.text-only .item-price { color: var(--accent); }
 
 /* Corazon de favorito, arriba a la izquierda (el + de añadir va a la derecha) */
 .fav-btn {
@@ -699,12 +743,17 @@ function openProduct(item: any) {
   .item-name, .item-price { font-size: 14px; }
   .item-desc { font-size: 13px; -webkit-line-clamp: 4; }
   .item-info { padding: 32px 12px 10px; }
+  .item.no-photo .item-info { padding: 6px 12px 10px; }
+  .item-open { gap: 6px; font-size: 14px; }
+  .invite-row { gap: 4px; }
+  .invite-icon { width: 28px; height: 28px; }
+  .invite-ask { max-width: none; }
   .add-btn { width: 34px; height: 34px; top: 8px; right: 8px; }
   .fav-btn { width: 34px; height: 34px; top: 8px; left: 8px; }
   .featured-tag { font-size: 11px; padding: 4px 8px; }
   .ai-badge { top: 14px; left: 8px; font-size: 11px; }
   .fav-btn + .ai-badge { left: 48px; }
-  .item:not(:has(.item-image)) .featured-tag { right: 8px; bottom: 8px; }
+  .item.text-only .featured-tag { right: 8px; bottom: 8px; }
 }
 
 .cart-bar {

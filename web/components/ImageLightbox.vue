@@ -42,6 +42,11 @@
               <!-- Foto de un producto: llena el hueco (recortando lo que sobre) en vez de dejar franjas negras.
                    Recibos y fotos sueltas (sin producto) se ven enteras. -->
               <img v-else-if="shownPhoto || url" :src="shownPhoto ? shownPhoto.src : url!" alt="" class="lightbox-image" :class="{ 'lightbox-image--fill': product }" />
+              <!-- Producto sin foto: un hueco con una camara (abajo se invita a mandar la primera) -->
+              <div v-else class="lightbox-noimage" aria-hidden="true">
+                <Camera :size="40" :stroke-width="1.4" />
+                <span>Aún sin foto</span>
+              </div>
               <!-- Foto principal generada con IA: el mismo sello que en la casilla de la carta -->
               <span
                 v-if="url && !shownPhoto && product?.hasRealPhoto === false"
@@ -52,11 +57,6 @@
               >
                 <Sparkles :size="12" :stroke-width="2.2" aria-hidden="true" />IA
               </span>
-              <!-- Producto sin foto: un hueco con una camara (abajo se invita a mandar la primera) -->
-              <div v-else class="lightbox-noimage" aria-hidden="true">
-                <Camera :size="40" :stroke-width="1.4" />
-                <span>Aún sin foto</span>
-              </div>
               <!-- Mirando otra foto: quien la hizo (si es de cliente o del personal) y volver a la principal -->
               <p v-if="shownPhoto" class="customer-photo-caption">
                 <template v-if="!shownPhoto.id.startsWith('extra:')">{{ shownPhoto.mediaType === "VIDEO" ? "Vídeo" : "Foto" }} de {{ shownPhoto.authorLabel ?? "un cliente" }}</template>
