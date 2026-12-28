@@ -567,6 +567,8 @@ function openProduct(item: any) {
 .invite-row { display: flex; align-items: center; gap: 2px; }
 .invite-icon { flex: none; width: 18px; height: 18px; }
 .invite-ask { max-width: 62px; }
+/* Atenuada, para que destaquen el nombre y el precio (en blanco) */
+.invite-row, .invite-ask { opacity: 0.65; }
 /* La pregunta sale siempre; si el nombre deja poco sitio, en una linea y, con menos aun, sin la camara */
 @container (max-height: 44px) { .invite-ask { max-width: none; font-size: 10px; white-space: nowrap; } }
 @container (max-height: 32px) { .invite-row { display: none; } }
@@ -600,7 +602,7 @@ function openProduct(item: any) {
   .item.no-photo .add-btn { right: 4px; }
   .item.no-photo .fav-btn { left: 4px; }
 }
-.item.no-photo .item-info { position: relative; padding: 4px 8px 7px; background: none; color: var(--text); }
+.item.no-photo .item-info { position: relative; padding: 4px 8px 7px; background: none; color: #fff; }
 .item-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .item-info {
   position: absolute;
