@@ -313,6 +313,26 @@
         </div>
       </div>
 
+      <!-- Mosaico de la carta publica: los mas grandes se ven mas -->
+      <div class="field">
+        <span class="muted">Tamaño en la carta<template v-if="form.tileSize !== 'NORMAL' && !form.imageUrl"> · sin foto luce poco: mejor súbele una</template></span>
+        <div class="tile-sizes" role="radiogroup" aria-label="Tamaño en la carta">
+          <button
+            v-for="(label, size) in TILE_LABELS"
+            :key="size"
+            type="button"
+            role="radio"
+            class="tile-size"
+            :class="{ active: form.tileSize === size }"
+            :aria-checked="form.tileSize === size"
+            @click="form.tileSize = size"
+          >
+            <span class="tile-shape" :class="size" aria-hidden="true"><i v-for="n in 4" :key="n" /></span>
+            {{ label }}
+          </button>
+        </div>
+      </div>
+
       <label class="field-inline">
         <input v-model="form.available" type="checkbox" role="switch" />
         <span class="muted">Disponible (desmárcalo si se agota o para ocultarlo)</span>
@@ -417,6 +437,7 @@
         <div class="item-info">
           <strong>{{ item.name }}</strong>
           <span v-if="item.featured" class="featured-label"> · destacado</span>
+          <span v-if="item.tileSize !== 'NORMAL'" class="featured-label"> · {{ TILE_LABELS[item.tileSize].toLowerCase() }}</span>
           <span v-if="brokenPhotos.has(item.id)" class="photo-broken"> · la foto no carga</span>
           <span v-if="!item.available" class="muted"> · oculto</span>
           <span v-if="item.onlyInCombos" class="muted only-combos"> · solo en combos</span>
@@ -468,6 +489,7 @@
 </template>
 
 <script setup lang="ts">
+import type { TileSize } from "~/utils/bento";
 import FoodCostChip from "~/components/FoodCostChip.vue";
 import { foodCostPct, PRODUCT_COSTS_QUERY, type ProductCost } from "~/composables/useInventory";
 import { useDialogContent } from "~/composables/useDialogContent";
@@ -492,6 +514,8 @@ interface ModifierGroupAdmin {
   options: ModifierOptionAdmin[];
 }
 
+const TILE_LABELS: Record<TileSize, string> = { NORMAL: "Normal", ANCHO: "Ancho", ALTO: "Alto", GRANDE: "Grande" };
+
 interface MenuItemAdmin {
   id: string;
   name: string;
@@ -501,6 +525,7 @@ interface MenuItemAdmin {
   extraImageUrls: string[];
   available: boolean;
   featured: boolean;
+  tileSize: TileSize;
   modifiers: {
     defaultOptionId: string | null;
     comboPartName: string | null;
@@ -536,6 +561,7 @@ const ADMIN_MENU_QUERY = gql`
         extraImageUrls
         available
         featured
+        tileSize
         coffee {
           id
         }
@@ -976,6 +1002,7 @@ function emptyForm() {
     modifiers: [] as { groupId: string; defaultOptionId: string }[],
     isCombo: false,
     onlyInCombos: false,
+    tileSize: "NORMAL" as TileSize,
     comboSlots: [] as { label: string; quantity: number | ""; menuItemIds: string[] }[],
     pairingIds: [] as string[],
   };
@@ -1056,6 +1083,7 @@ function startEdit(item: MenuItemAdmin, categoryId: string) {
     modifiers: normalModifiers(item).map((m) => ({ groupId: m.group.id, defaultOptionId: m.defaultOptionId ?? "" })),
     isCombo: item.isCombo,
     onlyInCombos: item.onlyInCombos,
+    tileSize: item.tileSize,
     comboSlots: item.comboItems.map((s) => ({ label: s.label ?? "", quantity: s.quantity, menuItemIds: s.products.map((p) => p.id) })),
     pairingIds: [...item.pairingIds],
   });
@@ -1137,6 +1165,7 @@ async function submitForm() {
       extraImageUrls: form.imageUrl.trim() ? form.extraImageUrls : [],
       available: form.available,
       onlyInCombos: !form.isCombo && form.onlyInCombos,
+      tileSize: form.tileSize,
       modifiers: form.modifiers.map((m) => ({ groupId: m.groupId, defaultOptionId: m.defaultOptionId || null })),
       comboItems: comboSlots.map((s) => ({ label: s.label.trim() || null, quantity: Number(s.quantity) || 1, menuItemIds: s.menuItemIds })),
       pairingIds: form.pairingIds,
@@ -1301,6 +1330,28 @@ function formatPrice(priceCents: number) {
 .chip-remove { border: none; background: none; color: inherit; padding: 0 0 0 4px; font: inherit; cursor: pointer; }
 .combo-summary { color: var(--accent); }
 .only-combos { color: var(--accent); }
+.tile-sizes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.tile-size {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.tile-size.active { border-color: var(--accent); background: var(--accent-soft); color: var(--on-accent-soft); font-weight: 600; }
+/* Dibujo del tamaño: lo que ocupa en una cuadricula de 2 x 2 */
+.tile-shape { flex: none; display: grid; grid-template-columns: 8px 8px; gap: 2px; }
+.tile-shape i { height: 8px; border-radius: 2px; background: currentColor; opacity: 0.25; }
+.tile-shape i:first-child, .tile-shape.ANCHO i:nth-child(2), .tile-shape.ALTO i:nth-child(3), .tile-shape.GRANDE i { opacity: 1; }
+@media (max-width: 480px) { .tile-size { flex-direction: column; gap: 4px; font-size: 12.5px; } }
 .featured-label { color: var(--accent); font-size: 13.5px; font-weight: 600; }
 .feature-btn { padding-left: 12px; padding-right: 12px; }
 .feature-btn.active { background: var(--accent); color: var(--bg); border-color: var(--accent); }

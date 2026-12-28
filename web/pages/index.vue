@@ -57,7 +57,7 @@
     <section v-for="(category, c) in sections" :id="`cat-${category.id}`" :key="category.id" class="category">
       <h2 class="category-title">{{ category.name }}</h2>
       <div class="items">
-        <article v-for="(item, i) in category.entries" :key="item.id" class="item" :class="{ 'no-photo': showPhotos && !item.imageUrl, 'text-only': !showPhotos }" :title="item.description || undefined">
+        <article v-for="(item, i) in category.entries" :key="item.id" class="item" :class="[`size-${category.sizes[i]}`, { 'no-photo': showPhotos && !item.imageUrl, 'text-only': !showPhotos }]" :style="category.tiles[i]" :title="item.description || undefined">
           <MenuPhoto
             v-if="showPhotos && item.imageUrl"
             :src="resolveImageUrl(item.imageUrl)"
@@ -86,7 +86,7 @@
           </button>
           <div class="item-info">
             <h3 class="item-name">{{ item.name }}</h3>
-            <p v-if="!showPhotos && item.description" class="item-desc">{{ item.description }}</p>
+            <p v-if="item.description && (!showPhotos || (item.imageUrl && category.sizes[i] === 'GRANDE'))" class="item-desc">{{ item.description }}</p>
             <div class="price-row">
               <span v-if="item.offerPriceCents != null" class="item-price price on-offer">
                 <s class="was">{{ menuPrice(item.priceCents) }}</s> {{ menuPrice(item.offerPriceCents) }}
@@ -175,6 +175,7 @@ import {
   type MenuEntry,
   type MenuOffer,
 } from "~/composables/useMenu";
+import { bentoStyles, type TileSize } from "~/utils/bento";
 import { useLightbox } from "~/composables/useLightbox";
 import { useMenuSeo } from "~/composables/useSeo";
 import { useImageUrl } from "~/composables/useImageUrl";
@@ -254,7 +255,12 @@ const sections = computed(() => {
     .map((c) => ({ id: c.id, name: c.name, entries: menuEntries(c.items) }))
     .filter((c) => c.entries.length);
   const favorites = mounted.value ? categories.flatMap((c) => c.entries.filter((e) => isFavorite(e))) : [];
-  return favorites.length ? [{ id: FAVORITES_ID, name: "Favoritos", entries: favorites }, ...categories] : categories;
+  const all = favorites.length ? [{ id: FAVORITES_ID, name: "Favoritos", entries: favorites }, ...categories] : categories;
+  // Mosaico: cada producto ocupa lo que se le puso en Carta. En «Favoritos», todos igual.
+  return all.map((c) => {
+    const sizes = c.entries.map((e): TileSize => (c.id === FAVORITES_ID ? "NORMAL" : e.tileSize));
+    return { ...c, sizes, tiles: bentoStyles(sizes) };
+  });
 });
 
 // Banners de ofertas: las que estan en marcha y las que empiezan en los proximos 7 dias (la carta
@@ -521,8 +527,9 @@ function openProduct(item: any) {
 .category { margin-top: 36px; scroll-margin-top: 140px; }
 .category-title { margin-bottom: 14px; text-transform: uppercase; }
 
-/* Muro de fotos. En el movil, 2 columnas de casillas algo mas bajas que anchas; desde 640px, 3 de
-   casillas cuadradas (ver el @media del final) */
+/* Mosaico de fotos. En el movil, 2 columnas de casillas algo mas bajas que anchas; desde 640px, 3 de
+   casillas cuadradas (ver el @media del final). El sitio y lo que ocupa cada una (--area, --ratio =
+   columnas / filas) los calcula utils/bento.ts */
 .items {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -530,7 +537,10 @@ function openProduct(item: any) {
 }
 .item {
   position: relative;
-  aspect-ratio: 5 / 4;
+  grid-area: var(--area);
+  /* La proporcion da la altura de las filas; al estirarse, las de una misma fila quedan iguales */
+  place-self: stretch;
+  aspect-ratio: calc(var(--ratio) * 1.25);
   overflow: hidden;
   background: var(--surface-alt);
 }
@@ -546,7 +556,7 @@ function openProduct(item: any) {
    por encima) y lleva la invitacion arriba; el nombre y el precio van abajo, como en las demas */
 /* En el movil es tan alta como su contenido, asi una fila entera sin fotos ocupa menos; junto a una
    foto, se estira hasta igualarla */
-.item.no-photo { display: flex; flex-direction: column; aspect-ratio: auto; align-self: stretch; background: var(--accent-soft); }
+.item.no-photo { display: flex; flex-direction: column; aspect-ratio: auto; background: var(--accent-soft); }
 .item-open {
   flex: 1;
   min-height: 62px;
@@ -622,6 +632,12 @@ function openProduct(item: any) {
 /* Precio y, si el producto esta destacado, la pastilla a su derecha */
 .price-row { display: flex; align-items: center; gap: 4px; }
 .item.text-only .price-row { justify-content: center; }
+/* Casillas mas grandes: letra a su medida y, en las de 2 x 2, la descripcion */
+.size-ANCHO .item-name { font-size: 17px; }
+.size-GRANDE .item-name { font-size: 22px; line-height: 1.15; }
+.size-ANCHO .item-price, .size-GRANDE .item-price { font-size: 16px; }
+.item:not(.text-only) .item-desc { max-width: 46ch; margin: 4px 0; font-size: 13px; color: inherit; opacity: 0.85; -webkit-line-clamp: 2; }
+.size-GRANDE:not(.text-only) .item-info { padding: 48px 14px 12px; }
 /* Destacado (ingenieria de carta): pastilla en la esquina inferior derecha del tile,
    en la misma fila que el precio y en el color de la marca */
 /* Da sello al pedirlo: el mismo querubin de la tarjeta de sellos (--stamp-img, ver main.css),
@@ -654,7 +670,7 @@ function openProduct(item: any) {
 /* En movil el tile mide ~180 px: el texto no siempre cabe junto al precio, queda solo la estrella */
 @media (max-width: 639px) {
   .featured-tag { padding: 3px 5px; }
-  .featured-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .item:not(.size-ANCHO, .size-GRANDE) .featured-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 .item.text-only .featured-tag { position: absolute; right: 6px; bottom: 6px; }
 .offer-tag {
@@ -730,8 +746,10 @@ function openProduct(item: any) {
 
 @media (min-width: 640px) {
   .items { grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .item, .item.no-photo { aspect-ratio: 1 / 1; }
-  .item.no-photo { align-self: auto; }
+  .item, .item.no-photo { grid-area: var(--area-wide); aspect-ratio: var(--ratio-wide); }
+  .size-ANCHO .item-name { font-size: 18px; }
+  .size-GRANDE .item-name { font-size: 26px; }
+  .size-ANCHO .item-price, .size-GRANDE .item-price { font-size: 17px; }
   .item-desc { font-size: 13px; -webkit-line-clamp: 4; }
   .item-info { padding: 32px 12px 10px; }
   .item.no-photo .item-info { padding: 6px 12px 10px; }

@@ -73,6 +73,10 @@ export interface MenuItemModifierDoc {
   defaultOptionId?: Types.ObjectId | null;
 }
 
+// Tamaño de la casilla en la carta publica (mosaico): columnas x filas 1x1, 2x1, 1x2 y 2x2.
+export const TILE_SIZES = ["NORMAL", "ANCHO", "ALTO", "GRANDE"] as const;
+export type TileSize = (typeof TILE_SIZES)[number];
+
 export interface MenuItemDoc {
   _id: Types.ObjectId;
   categoryId: Types.ObjectId;
@@ -86,6 +90,8 @@ export interface MenuItemDoc {
   onlyInCombos: boolean;
   // Destacado: sale el primero de su categoria, con la etiqueta "Recomendado" en la carta.
   featured: boolean;
+  // Lo que ocupa en la carta publica (independiente de destacado). Sin valor: NORMAL.
+  tileSize?: TileSize;
   imageUrl?: string;
   // Si imageUrl es una foto de verdad (subida en Carta o Cafe, o una foto de cliente o del personal
   // elegida como principal) y no una de las generadas con IA, que hay que ir sustituyendo.
@@ -132,6 +138,7 @@ const menuItemSchema = new Schema<MenuItemDoc>({
   available: { type: Boolean, default: true },
   onlyInCombos: { type: Boolean, default: false },
   featured: { type: Boolean, default: false },
+  tileSize: { type: String, enum: TILE_SIZES, default: "NORMAL" },
   imageUrl: { type: String },
   realPhoto: { type: Boolean, default: false },
   extraImageUrls: { type: [String], default: [] },

@@ -1,6 +1,7 @@
 import { gql } from "graphql-tag";
 import type { Ref } from "vue";
 import type { CartLine, CartLineOption } from "./useCart";
+import type { TileSize } from "~/utils/bento";
 
 // Compartida por la carta publica y "Tomar pedido" del panel de personal: los dos muestran
 // exactamente los mismos productos (lo oculto o agotado lo esta en ambos sitios).
@@ -18,6 +19,7 @@ export const MENU_QUERY = gql`
         offerName
         offerEndsAt
         featured
+        tileSize
         allergens
         imageUrl
         extraImageUrls
@@ -118,6 +120,8 @@ export interface MenuItem {
   offerEndsAt: string | null;
   /** Destacado: el primero de su categoria (lo ordena la API), con «Recomendado» en la carta. */
   featured: boolean;
+  /** Lo que ocupa su casilla en la carta publica. */
+  tileSize: TileSize;
   allergens: string[];
   imageUrl: string | null;
   /** Mas fotos del producto, ademas de la principal: salen en su ficha. */
@@ -343,6 +347,7 @@ export function menuEntries(items: MenuItem[]): MenuEntry[] {
       extraImageUrls: [...new Set(group.flatMap((i) => i.extraImageUrls))],
       hasRealPhoto: group.some((i) => i.hasRealPhoto),
       featured: group.some((i) => i.featured),
+      tileSize: group.find((i) => i.tileSize !== "NORMAL")?.tileSize ?? "NORMAL",
       modifiers: [],
       sizes,
     });

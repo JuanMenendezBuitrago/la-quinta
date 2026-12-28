@@ -8,6 +8,14 @@ export const menuTypeDefs = /* GraphQL */ `
     items(includeUnavailable: Boolean): [MenuItem!]!
   }
 
+  """Casilla de un producto en la carta publica, en columnas x filas: 1x1, 2x1, 1x2 y 2x2."""
+  enum TileSize {
+    NORMAL
+    ANCHO
+    ALTO
+    GRANDE
+  }
+
   type MenuItem {
     id: ID!
     category: MenuCategory!
@@ -20,6 +28,8 @@ export const menuTypeDefs = /* GraphQL */ `
     onlyInCombos: Boolean!
     """Destacado: el primero de su categoria y con la etiqueta "Recomendado" en la carta."""
     featured: Boolean!
+    """Lo que ocupa su casilla en la carta publica."""
+    tileSize: TileSize!
     imageUrl: String
     """Si tiene una foto de verdad, y no una de las generadas con IA (o ninguna), que hay que sustituir."""
     hasRealPhoto: Boolean!
@@ -116,6 +126,8 @@ export const menuTypeDefs = /* GraphQL */ `
     available: Boolean
     """Solo dentro de combos. Un combo no puede serlo."""
     onlyInCombos: Boolean
+    """Si se omite, no cambia."""
+    tileSize: TileSize
     imageUrl: String
     """Mas fotos, ademas de la principal (como mucho 8). Si se omite, no cambian."""
     extraImageUrls: [String!]

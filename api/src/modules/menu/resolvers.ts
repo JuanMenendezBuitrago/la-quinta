@@ -114,6 +114,10 @@ async function menuItemData(input: any, itemId?: string) {
     const { onlyInCombos: _keep, ...rest } = input;
     input = rest;
   }
+  if (input.tileSize === undefined || input.tileSize === null) {
+    const { tileSize: _keep, ...rest } = input;
+    input = rest;
+  }
   if (input.modifiers === undefined || input.modifiers === null) {
     const { modifiers: _omit, ...rest } = input;
     return rest;
@@ -143,7 +147,7 @@ export const menuResolvers = {
   },
   MenuCategory: {
     id: (doc: any) => doc._id.toString(),
-    items: (doc: any, args: { includeUnavailable?: boolean }, ctx: GraphQLContext) => {
+    items: async (doc: any, args: { includeUnavailable?: boolean }, ctx: GraphQLContext) => {
       const filter: Record<string, unknown> = { categoryId: doc._id };
       if (args.includeUnavailable) {
         requireStaff(ctx, ["gestion", "barra"]);
@@ -152,7 +156,10 @@ export const menuResolvers = {
         filter.onlyInCombos = { $ne: true };
       }
       // Los destacados, los primeros de su categoria; el resto, en el orden de siempre.
-      return MenuItem.find(filter).sort({ featured: -1, _id: 1 }).exec();
+      // No se ordena por `featured` en la base de datos: los productos sin el campo irian detras de los
+      // que lo tienen a false, y con solo editar uno saltaria al principio.
+      const items = await MenuItem.find(filter).sort({ _id: 1 }).exec();
+      return [...items.filter((i) => i.featured), ...items.filter((i) => !i.featured)];
     },
   },
   MenuItem: {
@@ -163,6 +170,7 @@ export const menuResolvers = {
     isCombo: (doc: any) => !!doc.comboItems?.length,
     onlyInCombos: (doc: any) => !!doc.onlyInCombos,
     featured: (doc: any) => !!doc.featured,
+    tileSize: (doc: any) => doc.tileSize ?? "NORMAL",
     pairingIds: (doc: any) => (doc.pairings ?? []).map((id: Types.ObjectId) => id.toString()),
     comboItems: async (doc: any) => {
       const slots: { label?: string; quantity: number; menuItemIds: Types.ObjectId[] }[] = doc.comboItems ?? [];
