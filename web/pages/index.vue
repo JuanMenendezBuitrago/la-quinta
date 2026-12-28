@@ -57,7 +57,7 @@
     <section v-for="(category, c) in sections" :id="`cat-${category.id}`" :key="category.id" class="category">
       <h2 class="category-title">{{ category.name }}</h2>
       <div class="items">
-        <article v-for="(item, i) in category.entries" :key="item.id" class="item" :class="{ 'no-photo': showPhotos && !item.imageUrl, 'text-only': !showPhotos }" :title="item.description || undefined">
+        <article v-for="(item, i) in category.entries" :key="item.id" class="item" :class="{ 'no-photo': showPhotos && !item.imageUrl, 'long-name': item.name.length > 28, 'text-only': !showPhotos }" :title="item.description || undefined">
           <MenuPhoto
             v-if="showPhotos && item.imageUrl"
             :src="resolveImageUrl(item.imageUrl)"
@@ -69,8 +69,8 @@
             @click="openProduct(item)"
             @keydown.enter="openProduct(item)"
           />
-          <!-- Sin foto: la casilla invita a hacerla (la pregunta, solo en una de cada categoria; el
-               sello, si las fotos dan sellos) y toda ella abre la ficha, que explica como -->
+          <!-- Sin foto: la casilla invita a hacerla (con el sello, si las fotos
+               dan sellos) y toda ella abre la ficha, que explica como -->
           <button
             v-else-if="showPhotos"
             type="button"
@@ -82,7 +82,7 @@
               <Camera class="invite-icon" :stroke-width="1.8" aria-hidden="true" />
               <template v-if="maxPhotoStamps !== 0">+1<span class="stamp-mark" /></template>
             </span>
-            <span v-if="item.id === category.askPhotoId" class="invite-ask">¿Le haces la foto?</span>
+            <span class="invite-ask">¿Le haces la foto?</span>
           </button>
           <div class="item-info">
             <h3 class="item-name">{{ item.name }}</h3>
@@ -254,12 +254,7 @@ const sections = computed(() => {
     .map((c) => ({ id: c.id, name: c.name, entries: menuEntries(c.items) }))
     .filter((c) => c.entries.length);
   const favorites = mounted.value ? categories.flatMap((c) => c.entries.filter((e) => isFavorite(e))) : [];
-  const all = favorites.length ? [{ id: FAVORITES_ID, name: "Favoritos", entries: favorites }, ...categories] : categories;
-  // La pregunta «¿Le haces la foto?» va en el producto sin foto de nombre mas corto, donde mejor cabe.
-  return all.map((c) => ({
-    ...c,
-    askPhotoId: c.entries.filter((e) => !e.imageUrl).sort((a, b) => a.name.length - b.name.length)[0]?.id ?? null,
-  }));
+  return favorites.length ? [{ id: FAVORITES_ID, name: "Favoritos", entries: favorites }, ...categories] : categories;
 });
 
 // Banners de ofertas: las que estan en marcha y las que empiezan en los proximos 7 dias (la carta
@@ -552,7 +547,7 @@ function openProduct(item: any) {
 .item-open {
   flex: 1;
   min-height: 0;
-  container-type: size; /* la pregunta sale solo si el nombre deja sitio */
+  container-type: size; /* la invitacion se compacta segun el sitio que deja el nombre */
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -572,16 +567,38 @@ function openProduct(item: any) {
 .invite-row { display: flex; align-items: center; gap: 2px; }
 .invite-icon { flex: none; width: 18px; height: 18px; }
 .invite-ask { max-width: 62px; }
-@container (max-height: 44px) { .invite-ask { display: none; } }
-@container (max-height: 14px) { .invite-row { display: none; } }
-/* En el movil la fila comparte altura con los botones de las esquinas: se aparta del que haya y, con
-   los dos, la camara queda entre ellos y el sello debajo */
+/* La pregunta sale siempre; si el nombre deja poco sitio, en una linea y, con menos aun, sin la camara */
+@container (max-height: 44px) { .invite-ask { max-width: none; font-size: 10px; white-space: nowrap; } }
+@container (max-height: 32px) { .invite-row { display: none; } }
+/* En el movil comparte altura con los botones de las esquinas: va pegada al nombre y se aparta de ellos */
 @media (max-width: 639px) {
-  .item.no-photo:has(.fav-btn) .invite-row { margin-left: 24px; }
-  .item.no-photo:has(.add-btn) .invite-row { margin-right: 24px; }
-  .item.no-photo:has(.fav-btn):has(.add-btn) .invite-row { margin: 0; display: grid; grid-template-columns: auto auto; justify-items: center; }
-  .item.no-photo:has(.fav-btn):has(.add-btn) .invite-icon { grid-column: 1 / -1; }
-  @container (max-height: 62px) { .item.no-photo:has(.fav-btn):has(.add-btn) .invite-ask { display: none; } }
+  .item-open { justify-content: flex-end; }
+  .item.no-photo.long-name .item-name { font-size: 10.5px; line-height: 1.15; }
+  @container (max-width: 109px) { .invite-ask { max-width: 58px; } }
+  @container (max-width: 109px) and (max-height: 44px) { .invite-ask { max-width: none; } }
+  @container (max-width: 100px) { .invite-ask { font-size: 9px; } }
+  /* Solo el +: a su izquierda, en dos lineas */
+  .item:has(.add-btn):not(:has(.fav-btn)) .invite-row { margin-right: 32px; }
+  .item:has(.add-btn):not(:has(.fav-btn)) .invite-ask { max-width: 58px; margin-right: 32px; font-size: 10px; white-space: normal; }
+  @container (max-height: 39px) { .item:has(.add-btn):not(:has(.fav-btn)) .invite-row { display: none; } }
+  /* El + y el corazon: debajo de los dos, en una linea; si no cabe, entre ellos en tres */
+  @container (max-height: 66px) {
+    .item:has(.fav-btn):has(.add-btn) .invite-icon { width: 14px; height: 14px; }
+    .item:has(.fav-btn):has(.add-btn) .invite-ask { max-width: none; font-size: 10px; white-space: nowrap; }
+  }
+  @container (max-height: 66px) and (max-width: 109px) { .item:has(.fav-btn):has(.add-btn) .invite-icon { display: none; } }
+  @container (max-height: 66px) and (max-width: 100px) { .item:has(.fav-btn):has(.add-btn) .invite-ask { font-size: 9px; } }
+  @container (max-height: 38px) {
+    .item:has(.fav-btn):has(.add-btn) .invite-row { display: none; }
+    .item:has(.fav-btn):has(.add-btn) .invite-ask { max-width: 40px; font-size: 9px; line-height: 1.05; white-space: normal; }
+  }
+}
+/* Moviles estrechos: nombre y botones algo menores en estas casillas, para que quepa la pregunta */
+@media (max-width: 379px) {
+  .item.no-photo .item-name { font-size: 11px; line-height: 1.2; }
+  .item.no-photo .add-btn, .item.no-photo .fav-btn { top: 4px; width: 24px; height: 24px; }
+  .item.no-photo .add-btn { right: 4px; }
+  .item.no-photo .fav-btn { left: 4px; }
 }
 .item.no-photo .item-info { position: relative; padding: 4px 8px 7px; background: none; color: var(--text); }
 .item-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
