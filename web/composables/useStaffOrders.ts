@@ -39,6 +39,11 @@ export interface DiscountInput {
   note: string | null;
 }
 
+/** El descuento que ya tiene un pedido, tal como se envia (con porcentaje, el importe lo recalcula la API). */
+export function discountInputOf(d?: { percent?: number | null; amountCents: number; reason: DiscountReason; note?: string | null } | null): DiscountInput | null {
+  return d ? { percent: d.percent ?? null, amountCents: d.percent ? null : d.amountCents, reason: d.reason, note: d.note ?? null } : null;
+}
+
 /** Canje de sellos: sale gratis una unidad de la linea lineIndex; la API resta los sellos al cliente. */
 export interface RedemptionInput {
   lineIndex: number | null;
@@ -77,15 +82,6 @@ export function redemptionProblem(r: RedemptionInput, lines: DiscountLine[], all
   if (!allowed(r.lineIndex!)) return `El canje es ${rewardName ?? "otro producto"}: elige esa línea`;
   if (redemptionAmount(r, lines) < 1) return "Ese producto ya es gratis: elige otro";
   return null;
-}
-
-/** La linea que la API canjea si no se elige: la mas barata que se cobre. -1 si no hay ninguna. */
-export function cheapestLineIndex(lines: DiscountLine[], allowed: (i: number) => boolean = () => true) {
-  let best = -1;
-  lines.forEach((line, i) => {
-    if (allowed(i) && line.priceCents >= 1 && (best === -1 || line.priceCents < lines[best].priceCents)) best = i;
-  });
-  return best;
 }
 
 /** Por que no se puede aplicar ese descuento (o null): las mismas reglas que la API. */

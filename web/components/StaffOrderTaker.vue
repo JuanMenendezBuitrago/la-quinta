@@ -159,7 +159,7 @@
         <div v-if="customer.rewardAvailable && !redeeming" class="reward-alert" role="status">
           <Stamp :size="18" :stroke-width="1.8" aria-hidden="true" />
           <span>Tiene un <strong>canje de sellos</strong> disponible: {{ rewardLabel }} gratis. Con la tarjeta llena, este pedido no le suma sellos si no lo canjea.</span>
-          <button v-if="lines.length" type="button" class="link-button" @click="openDiscounts(true)">Aplicar canje</button>
+          <button v-if="lines.length" type="button" class="link-button" @click="openRedeem">Aplicar canje</button>
         </div>
       </div>
       <h3>{{ editing ? `Ticket · ${editing.code}` : "Ticket" }}</h3>
@@ -183,13 +183,13 @@
         </li>
         <li v-if="packagingCents" class="ticket-packaging muted"><span>Empaque (para llevar)</span><span>{{ formatPrice(packagingCents) }}</span></li>
         <li v-if="redeeming" class="ticket-discount">
-          <button type="button" class="link-button" title="Cambiar o quitar el canje" @click="openDiscounts()">
+          <button type="button" class="link-button" title="Cambiar o quitar el canje" @click="openRedeem">
             Canje de sellos · {{ redeemLine?.name ?? "elige el producto" }}
           </button>
           <span>− {{ formatPrice(redemptionCents) }}</span>
         </li>
         <li v-if="discount" class="ticket-discount">
-          <button type="button" class="link-button" title="Cambiar o quitar el descuento" @click="openDiscounts()">
+          <button type="button" class="link-button" title="Cambiar o quitar el descuento" @click="openDiscount">
             Descuento · {{ discountLabel(discount) }}
           </button>
           <span>− {{ formatPrice(discountCents) }}</span>
@@ -201,11 +201,12 @@
            se sugiere al marcar cada producto, en la barra superior). -->
       <PairingSuggestions v-if="lines.length && isTakeaway" class="ticket-pairings" :menu="menu" :lines="lines" @add="addItem" />
       <p v-if="discountIssue" class="muted" style="color: var(--danger)">{{ discountIssue }}</p>
-      <button v-if="lines.length && !discount && !redeeming" type="button" class="link-button add-discount" @click="openDiscounts()">
+      <button v-if="lines.length && !discount" type="button" class="link-button add-discount" @click="openDiscount">
         <Percent :size="15" :stroke-width="1.8" aria-hidden="true" />
         Aplicar descuento
       </button>
-      <DiscountDialog ref="discountDialog" :gross-cents="grossCents" :lines="lines" :customer="customer" @apply="onDiscount" />
+      <DiscountDialog ref="discountDialog" :gross-cents="grossCents" :redeem-cents="redemptionCents" @apply="onDiscount" />
+      <RedeemDialog ref="redeemDialog" :gross-cents="grossCents" :lines="lines" :customer="customer" :discount="discount" @apply="onRedemption" />
 
       <!-- Compacto, para que el ticket quepa sin scroll en la tablet: las mesas solo con su numero en
            una fila; debajo barra, para llevar y, en mesa o barra, la casilla "para llevar". -->
@@ -337,6 +338,7 @@ import { PHONE_QUERY, useTopbarPairings } from "~/composables/useTopbarPairings"
 import CashChangeDialog from "~/components/CashChangeDialog.vue";
 import StaffActingPicker from "~/components/StaffActingPicker.vue";
 import DiscountDialog from "~/components/DiscountDialog.vue";
+import RedeemDialog from "~/components/RedeemDialog.vue";
 import { useStaffAuth } from "~/composables/useAuth";
 import LineOptionsPicker from "~/components/LineOptionsPicker.vue";
 import ProductOptionsSheet from "~/components/ProductOptionsSheet.vue";
@@ -347,6 +349,7 @@ import {
   PAYMENT_LABELS,
   PAYMENT_OPTIONS,
   discountAmount,
+  discountInputOf,
   discountLabel,
   discountProblem,
   redemptionAmount,
@@ -354,7 +357,6 @@ import {
   useEditingOrder,
   type CustomerMatch,
   type DiscountInput,
-  type OrderDiscounts,
   type RedemptionInput,
   type PaymentMethod,
 } from "~/composables/useStaffOrders";
@@ -584,6 +586,7 @@ const redeemLineKey = ref<string | null>(null);
 const redeemCode = ref<string | null>(null);
 const discount = ref<DiscountInput | null>(null);
 const discountDialog = ref<InstanceType<typeof DiscountDialog> | null>(null);
+const redeemDialog = ref<InstanceType<typeof RedeemDialog> | null>(null);
 const grossCents = computed(() => totalCents.value + packagingCents.value);
 const redemption = computed<RedemptionInput | null>(() => {
   if (!redeeming.value) return null;
@@ -609,16 +612,22 @@ const discountIssue = computed(() => {
   if (editing && JSON.stringify(discount.value) === originalDiscount) return null;
   return discountProblem(discount.value, baseCents.value, staff.value?.role);
 });
-function openDiscounts(withRedeem = false) {
-  discountDialog.value?.open({ redemption: redemption.value, discount: discount.value }, withRedeem);
+function openDiscount() {
+  discountDialog.value?.open(discount.value);
 }
-function onDiscount(value: OrderDiscounts) {
-  redeeming.value = !!value.redemption;
-  redeemLineKey.value = value.redemption ? lines.value[value.redemption.lineIndex ?? -1]?.key ?? null : null;
-  // Al cambiar solo el producto del canje no se vuelve a pedir el codigo: se conserva.
-  redeemCode.value = value.redemption ? value.redemption.code ?? redeemCode.value : null;
-  discount.value = value.discount;
+function openRedeem() {
+  redeemDialog.value?.open(redemption.value);
+}
+function onDiscount(value: DiscountInput | null) {
+  discount.value = value;
   discountDialog.value?.close();
+}
+function onRedemption(value: RedemptionInput | null) {
+  redeeming.value = !!value;
+  redeemLineKey.value = value ? lines.value[value.lineIndex ?? -1]?.key ?? null : null;
+  // Al cambiar solo el producto del canje no se vuelve a pedir el codigo: se conserva.
+  redeemCode.value = value ? value.code ?? redeemCode.value : null;
+  redeemDialog.value?.close();
 }
 // El canje es de un cliente: si se quita o se cambia por otro, se quita (el nuevo tendria que dar su codigo).
 function setCustomer(next: CustomerMatch | null) {
@@ -757,14 +766,7 @@ function loadForEdit(order: any) {
   note.value = order.note ?? "";
   redeeming.value = !!order.redemption;
   redeemLineKey.value = order.redemption ? loaded[order.redemption.lineIndex ?? -1]?.key ?? null : null;
-  discount.value = order.discount
-    ? {
-        percent: order.discount.percent ?? null,
-        amountCents: order.discount.percent ? null : order.discount.amountCents,
-        reason: order.discount.reason,
-        note: order.discount.note ?? null,
-      }
-    : null;
+  discount.value = discountInputOf(order.discount);
   originalDiscount = JSON.stringify(discount.value);
 }
 if (editing) loadForEdit(editing);
@@ -1049,7 +1051,7 @@ input {
 .ticket-total { border-top: 1px solid var(--border); padding-top: 6px; font-weight: 700; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 /* Dos filas: las 6 mesas (solo el numero) y debajo barra, para llevar y la casilla "para llevar" */
-.places { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.places { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; container-type: inline-size; }
 .places button {
   grid-column: span 1;
   min-height: 42px;
@@ -1086,6 +1088,8 @@ input {
 .takeaway-check { grid-column: span 2; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 600; cursor: pointer; }
 .optional-links { display: flex; gap: 16px; flex-wrap: wrap; }
 .takeaway-check input { margin: 0; }
+/* Ticket estrecho (celular): el interruptor encima del texto, que en fila se monta sobre «Para llevar» */
+@container (max-width: 400px) { .takeaway-check { flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.1; } }
 .customer-chip { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ticket-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 /* Cabecera de la seccion (#staff-hero-actions): "Pagar" o, tras pulsarlo, las formas de pago.

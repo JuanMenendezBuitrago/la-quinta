@@ -189,7 +189,15 @@
                 + Empaque para llevar{{ order.packagingCents ? ` (${formatPrice(order.packagingCents)})` : "" }}
               </p>
               <p v-if="order.redemption" class="muted discount-note">
-                Canje de sellos · {{ order.redemption.name }}: − {{ formatPrice(order.redemption.amountCents) }}
+                <!-- Hasta cobrarlo, el canje se cambia o se quita tocandolo (como en el ticket de tomar pedido) -->
+                <button
+                  v-if="group.status !== 'COBRADO' && !order.paidAt && !order.payments?.length"
+                  type="button"
+                  class="link-button"
+                  title="Cambiar o quitar el canje"
+                  :disabled="busyOrderId === order.id"
+                  @click="openRedeem(order)"
+                >Canje de sellos · {{ order.redemption.name }}</button><template v-else>Canje de sellos · {{ order.redemption.name }}</template>: − {{ formatPrice(order.redemption.amountCents) }}
               </p>
               <p v-if="order.discount" class="muted discount-note">
                 Descuento · {{ discountLabel(order.discount) }}: − {{ formatPrice(order.discount.amountCents) }}
@@ -198,7 +206,7 @@
               <div v-if="order.customer?.rewardAvailable && !order.paidAt && !order.redemption && !order.payments?.length" class="reward-alert" role="status">
                 <Stamp :size="18" :stroke-width="1.8" aria-hidden="true" />
                 <span>Tiene un <strong>canje de sellos</strong> disponible.</span>
-                <button class="link-button" type="button" :disabled="busyOrderId === order.id" @click="openDiscount(order, true)">
+                <button class="link-button" type="button" :disabled="busyOrderId === order.id" @click="openRedeem(order)">
                   Aplicar canje
                 </button>
               </div>
@@ -288,7 +296,7 @@
                 </button>
                 <button class="button secondary" type="button" :disabled="busyOrderId === order.id" @click="openDiscount(order)">
                   <Percent :size="16" :stroke-width="1.8" aria-hidden="true" />
-                  {{ order.discount || order.redemption ? "Cambiar descuento" : "Descuento" }}
+                  {{ order.discount ? "Cambiar descuento" : "Descuento" }}
                 </button>
                 <button class="button secondary" type="button" @click="payingId = ''">Volver</button>
               </div>
@@ -542,16 +550,21 @@
     />
     <DiscountDialog
       ref="discountDialog"
-      :gross-cents="
-        discountOrder
-          ? discountOrder.totalCents + (discountOrder.discount?.amountCents ?? 0) + (discountOrder.redemption?.amountCents ?? 0)
-          : 0
-      "
-      :lines="discountOrder?.items ?? []"
-      :customer="discountOrder?.customer ?? null"
+      :gross-cents="grossOf(discountOrder)"
+      :redeem-cents="discountOrder?.redemption?.amountCents ?? 0"
       :busy="!!discountOrder && busyOrderId === discountOrder.id"
       :error="discountError"
       @apply="applyDiscount"
+    />
+    <RedeemDialog
+      ref="redeemDialog"
+      :gross-cents="grossOf(discountOrder)"
+      :lines="discountOrder?.items ?? []"
+      :customer="discountOrder?.customer ?? null"
+      :discount="discountInputOf(discountOrder?.discount)"
+      :busy="!!discountOrder && busyOrderId === discountOrder.id"
+      :error="discountError"
+      @apply="applyRedemption"
     />
   </main>
 </template>
@@ -565,12 +578,14 @@ import {
   PAYMENT_LABELS,
   PAYMENT_OPTIONS,
   canEditOrder,
+  discountInputOf,
   discountLabel,
   paymentDetail,
   useEditingOrder,
   useStaffOrders,
   type CustomerMatch,
-  type OrderDiscounts,
+  type DiscountInput,
+  type RedemptionInput,
   type HistoryFilter,
   type PaymentMethod,
 } from "~/composables/useStaffOrders";
@@ -599,6 +614,7 @@ import SplitBillDialog, { type SplitPart } from "~/components/SplitBillDialog.vu
 import StaffActingPicker from "~/components/StaffActingPicker.vue";
 import QueueMediaDialog from "~/components/QueueMediaDialog.vue";
 import DiscountDialog from "~/components/DiscountDialog.vue";
+import RedeemDialog from "~/components/RedeemDialog.vue";
 import HeroAdmin from "~/components/HeroAdmin.vue";
 import CustomerLookup from "~/components/CustomerLookup.vue";
 import OrderItems from "~/components/OrderItems.vue";
@@ -836,18 +852,41 @@ async function reprintSplitPart(index: number) {
   if (splitOrder.value) printNotice.value = (await printPartTicket(splitOrder.value, index)) ?? "";
 }
 // Descuento al cobrar: se guarda en el pedido (con motivo) y el importe a cobrar baja al momento.
+// Descuento y canje de sellos: cada uno en su modal, los dos sobre discountOrder. La API fija ambos a la
+// vez, asi que al guardar uno se le manda tambien el otro tal como esta.
 const discountDialog = ref<InstanceType<typeof DiscountDialog> | null>(null);
+const redeemDialog = ref<InstanceType<typeof RedeemDialog> | null>(null);
 const discountOrder = ref<any>(null);
 const discountError = ref<string | null>(null);
-function openDiscount(order: any, withRedeem = false) {
+// El pedido sin canje ni descuento.
+function grossOf(order: any) {
+  return order ? order.totalCents + (order.discount?.amountCents ?? 0) + (order.redemption?.amountCents ?? 0) : 0;
+}
+// open() mira los datos del pedido que recibe el modal: hay que esperar a que le lleguen los de este.
+async function openDiscount(order: any) {
   discountOrder.value = order;
   discountError.value = null;
-  discountDialog.value?.open({ redemption: order.redemption, discount: order.discount }, withRedeem);
+  await nextTick();
+  discountDialog.value?.open(discountInputOf(order.discount));
 }
-async function applyDiscount(value: OrderDiscounts) {
-  if (!discountOrder.value) return;
-  discountError.value = await setDiscounts(discountOrder.value, value);
+async function openRedeem(order: any) {
+  discountOrder.value = order;
+  discountError.value = null;
+  await nextTick();
+  redeemDialog.value?.open(order.redemption);
+}
+async function applyDiscount(discount: DiscountInput | null) {
+  const order = discountOrder.value;
+  if (!order) return;
+  const redemption = order.redemption ? { lineIndex: order.redemption.lineIndex } : null;
+  discountError.value = await setDiscounts(order, { redemption, discount });
   if (!discountError.value) discountDialog.value?.close();
+}
+async function applyRedemption(redemption: RedemptionInput | null) {
+  const order = discountOrder.value;
+  if (!order) return;
+  discountError.value = await setDiscounts(order, { redemption, discount: discountInputOf(order.discount) });
+  if (!discountError.value) redeemDialog.value?.close();
 }
 function paymentLabel(method: PaymentMethod | null) {
   return method ? PAYMENT_LABELS[method] : "";
@@ -1098,7 +1137,7 @@ watchEffect(() => {
   font-size: 14px;
 }
 .reward-alert svg { flex-shrink: 0; color: var(--accent); }
-.reward-alert .link-button { border: none; background: none; padding: 2px 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.reward-alert .link-button, .discount-note .link-button { border: none; background: none; padding: 2px 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 
 @keyframes order-pulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(154, 210, 208, 0); }
