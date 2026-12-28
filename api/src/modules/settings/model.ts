@@ -66,6 +66,8 @@ export interface SiteSettingsDoc {
   // Ultima publicacion de Instagram en la portada (modules/instagram/latest.ts): si sale y donde.
   homeInstagramEnabled: boolean;
   homeInstagramPosition: HomeInstagramPosition;
+  // Decoracion de Navidad (guirnalda y nieve). Las fechas las pone la web (useChristmas.ts).
+  christmasEnabled: boolean;
   // Recargo fijo por pedido para llevar (personal "Para llevar" y web de recogida), en pesos. 0 = sin recargo.
   packagingFeeCents: number;
   // Pesos por euro, para la referencia en euros de «Precios» (no se usa para cobrar nada).
@@ -122,6 +124,7 @@ const siteSettingsSchema = new Schema<SiteSettingsDoc>({
   menuPriceFormat: { type: String, enum: ["NORMAL", "SIN_SIMBOLO", "ABREVIADO"], default: "ABREVIADO" },
   homeInstagramEnabled: { type: Boolean, default: false },
   homeInstagramPosition: { type: String, enum: HOME_INSTAGRAM_POSITIONS, default: "FINAL" },
+  christmasEnabled: { type: Boolean, default: true },
   packagingFeeCents: { type: Number, default: DEFAULT_PACKAGING_FEE_CENTS, min: 0 },
   copPerEur: { type: Number, default: DEFAULT_COP_PER_EUR, min: 1 },
   ticketPrintingEnabled: { type: Boolean, default: false },

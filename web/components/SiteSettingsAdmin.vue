@@ -257,6 +257,13 @@
               </select>
               <span class="muted">De la cuenta conectada en «Redes sociales» (sin las historias). Se actualiza sola cada media hora y al publicar desde el panel. Si pasan 7 días sin poder leer la cuenta, deja de salir hasta que se reconecte.</span>
             </div>
+            <div class="field">
+              <label class="toggle-row">
+                <input v-model="form.christmasEnabled" type="checkbox" role="switch" />
+                <span>Decoración de Navidad</span>
+              </label>
+              <span class="muted">Guirnalda de luces en la cabecera y nieve sobre el carrusel. Sale sola del 1 de diciembre al festivo de Reyes; el resto del año no se ve aunque esté activada.</span>
+            </div>
           </template>
 
           <!-- Pluses del sueldo: el sueldo de cada mes es lo de las horas (tarifa de cada cuenta en
@@ -461,6 +468,7 @@ function emptyForm() {
     menuPhotosEnabled: true,
     homeInstagramEnabled: false,
     homeInstagramPosition: "FINAL" as HomeInstagramPosition,
+    christmasEnabled: true,
     menuPriceFormat: "ABREVIADO" as "NORMAL" | "SIN_SIMBOLO" | "ABREVIADO",
     packagingFeeCents: 0 as number | "",
     copPerEur: 3800 as number | "",
@@ -513,6 +521,7 @@ watch(
       menuPriceFormat: val.menuPriceFormat,
       homeInstagramEnabled: val.homeInstagramEnabled,
       homeInstagramPosition: val.homeInstagramPosition,
+      christmasEnabled: val.christmasEnabled,
       packagingFeeCents: val.packagingFeeCents,
       copPerEur: val.copPerEur,
       ticketPrintingEnabled: val.ticketPrintingEnabled,
@@ -684,6 +693,7 @@ async function submit() {
         menuPriceFormat: form.menuPriceFormat,
         homeInstagramEnabled: form.homeInstagramEnabled,
         homeInstagramPosition: form.homeInstagramPosition,
+        christmasEnabled: form.christmasEnabled,
         packagingFeeCents: Math.round(Number(form.packagingFeeCents) || 0),
         copPerEur: Math.round(Number(form.copPerEur) || 0),
         ticketPrintingEnabled: form.ticketPrintingEnabled,

@@ -1,6 +1,8 @@
 <template>
   <!-- Con foto: de fondo, oscurecida por abajo para que el texto se lea; sin ella, el color del tono -->
   <article class="slide" :class="[`tone-${slide.tone}`, { 'has-image': backgroundUrl }]" :style="backgroundStyle">
+    <!-- Adorno entre el fondo y el texto (la nieve de Navidad) -->
+    <slot />
     <h2 class="slide-title">{{ slide.title }}</h2>
     <p v-if="slide.text" class="slide-text">{{ slide.text }}</p>
     <template v-if="slide.linkUrl && slide.linkLabel">
@@ -33,6 +35,9 @@ const backgroundStyle = computed(() =>
 
 <style scoped>
 .slide {
+  /* El adorno del slot va con z-index: -1: por encima del fondo y por detras del texto */
+  position: relative;
+  isolation: isolate;
   min-height: 150px;
   padding: 20px 22px;
   display: flex;

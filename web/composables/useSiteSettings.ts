@@ -35,6 +35,7 @@ export const SITE_SETTINGS_QUERY = gql`
       menuPriceFormat
       homeInstagramEnabled
       homeInstagramPosition
+      christmasEnabled
       packagingFeeCents
       copPerEur
       ticketPrintingEnabled
@@ -99,6 +100,7 @@ export const UPDATE_SITE_SETTINGS = gql`
       menuPriceFormat
       homeInstagramEnabled
       homeInstagramPosition
+      christmasEnabled
       packagingFeeCents
       copPerEur
       ticketPrintingEnabled
@@ -160,6 +162,8 @@ export interface SiteSettings {
   /** Ultima publicacion de Instagram en la portada: si sale y donde (ver useLatestInstagram.ts). */
   homeInstagramEnabled: boolean;
   homeInstagramPosition: HomeInstagramPosition;
+  /** Decoracion de Navidad en la web del cliente (solo en sus fechas, ver useChristmas.ts). */
+  christmasEnabled: boolean;
   /** Recargo por empaque de cada pedido para llevar (pesos). 0 = sin recargo. */
   packagingFeeCents: number;
   copPerEur: number;

@@ -7,7 +7,9 @@
         :slide="slide"
         class="track-slide"
         :aria-label="`${i + 1} de ${slides.length}`"
-      />
+      >
+        <ClientOnly><ChristmasSnow v-if="christmas" /></ClientOnly>
+      </HeroSlideCard>
     </div>
     <div v-if="slides.length > 1" class="dots" role="tablist">
       <button
@@ -26,6 +28,8 @@
 </template>
 
 <script setup lang="ts">
+import ChristmasSnow from "~/components/ChristmasSnow.vue";
+import { useChristmas } from "~/composables/useChristmas";
 import { HERO_SLIDES_QUERY, type HeroSlide } from "~/composables/useHeroSlides";
 
 // Las gestiona el personal en el panel ("Portada"): solo llegan las activas y vigentes hoy.
@@ -34,6 +38,7 @@ const { result } = useQuery<{ heroSlides: HeroSlide[] }>(HERO_SLIDES_QUERY);
 const props = defineProps<{ extraSlide?: HeroSlide | null }>();
 const slides = computed(() => [...(result.value?.heroSlides ?? []), ...(props.extraSlide ? [props.extraSlide] : [])]);
 
+const christmas = useChristmas();
 const track = ref<HTMLElement | null>(null);
 const current = ref(0);
 const paused = ref(false);

@@ -4,6 +4,8 @@
     <!-- Tablet en horizontal: el menu del panel en una columna a la izquierda (sustituye a StaffNav) -->
     <StaffSidebar v-if="inStaff && staff" />
     <header class="topbar" :class="{ 'pairings-on': inStaff && !!topbarPairings }">
+      <!-- Navidad: solo en la web del cliente. ClientOnly: depende de la fecha de hoy -->
+      <ClientOnly><ChristmasLights v-if="!inStaff && christmas" /></ClientOnly>
       <!-- Movil, Tomar pedido: «Va bien con» lo que se acaba de marcar, deslizandose sobre la barra -->
       <TopbarPairings v-if="inStaff && staff" />
       <NuxtLink :to="inStaff && staff ? '/staff' : '/'" class="brand" aria-label="La Quinta">
@@ -81,6 +83,8 @@ import StaffQuickBar from "~/components/StaffQuickBar.vue";
 import UserAvatar from "~/components/UserAvatar.vue";
 import UpdateBanner from "~/components/UpdateBanner.vue";
 import SelectSheet from "~/components/SelectSheet.vue";
+import ChristmasLights from "~/components/ChristmasLights.vue";
+import { useChristmas } from "~/composables/useChristmas";
 import TopbarPairings from "~/components/TopbarPairings.vue";
 import { useTopbarPairings } from "~/composables/useTopbarPairings";
 
@@ -91,6 +95,7 @@ watch(canOrder, (enabled) => {
   if (!enabled) clearCart();
 });
 
+const christmas = useChristmas();
 const { staff } = useStaffAuth();
 const { current: topbarPairings } = useTopbarPairings();
 const { customer } = useAuth();

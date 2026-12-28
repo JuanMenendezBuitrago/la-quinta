@@ -75,6 +75,8 @@ export const settingsTypeDefs = /* GraphQL */ `
     """Ultima publicacion de Instagram en la portada: si sale y donde."""
     homeInstagramEnabled: Boolean!
     homeInstagramPosition: HomeInstagramPosition!
+    """Decoracion de Navidad en la web del cliente (solo se ve en esas fechas)."""
+    christmasEnabled: Boolean!
     """Recargo por empaque (pesos) que se suma una vez a cada pedido para llevar: los "Para llevar"
     del personal y los de recogida de la web (no los de mesa o barra). 0 = sin recargo."""
     packagingFeeCents: Int!
@@ -142,6 +144,7 @@ export const settingsTypeDefs = /* GraphQL */ `
     """Ultima publicacion de Instagram en la portada: si sale y donde."""
     homeInstagramEnabled: Boolean
     homeInstagramPosition: HomeInstagramPosition
+    christmasEnabled: Boolean
     packagingFeeCents: Int
     """Entre 1.000 y 20.000."""
     copPerEur: Int
