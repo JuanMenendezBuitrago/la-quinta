@@ -57,7 +57,7 @@
     <section v-for="(category, c) in sections" :id="`cat-${category.id}`" :key="category.id" class="category">
       <h2 class="category-title">{{ category.name }}</h2>
       <div class="items">
-        <article v-for="(item, i) in category.entries" :key="item.id" class="item" :class="{ 'no-photo': showPhotos && !item.imageUrl, 'long-name': item.name.length > 28, 'text-only': !showPhotos }" :title="item.description || undefined">
+        <article v-for="(item, i) in category.entries" :key="item.id" class="item" :class="{ 'no-photo': showPhotos && !item.imageUrl, 'text-only': !showPhotos }" :title="item.description || undefined">
           <MenuPhoto
             v-if="showPhotos && item.imageUrl"
             :src="resolveImageUrl(item.imageUrl)"
@@ -521,15 +521,16 @@ function openProduct(item: any) {
 .category { margin-top: 36px; scroll-margin-top: 140px; }
 .category-title { margin-bottom: 14px; text-transform: uppercase; }
 
-/* Muro estilo Instagram: 3 columnas de tiles cuadrados con poco espacio entre ellos */
+/* Muro de fotos. En el movil, 2 columnas de casillas algo mas bajas que anchas; desde 640px, 3 de
+   casillas cuadradas (ver el @media del final) */
 .items {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 3px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
 }
 .item {
   position: relative;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: 5 / 4;
   overflow: hidden;
   background: var(--surface-alt);
 }
@@ -543,73 +544,40 @@ function openProduct(item: any) {
 }
 /* Casilla sin foto: un hueco de album por rellenar. El boton la cubre entera (el + y el corazon van
    por encima) y lleva la invitacion arriba; el nombre y el precio van abajo, como en las demas */
-.item.no-photo { display: flex; flex-direction: column; background: var(--accent-soft); }
+/* En el movil es tan alta como su contenido, asi una fila entera sin fotos ocupa menos; junto a una
+   foto, se estira hasta igualarla */
+.item.no-photo { display: flex; flex-direction: column; aspect-ratio: auto; align-self: stretch; background: var(--accent-soft); }
 .item-open {
   flex: 1;
-  min-height: 0;
-  container-type: size; /* la invitacion se compacta segun el sitio que deja el nombre */
+  min-height: 62px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  padding: 7px 0 0;
+  padding: 10px 0 0;
   border: none;
   background: transparent;
   color: var(--on-accent-soft);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.15;
   cursor: pointer;
 }
 .item-open::after { content: ""; position: absolute; inset: 0; border: 1.5px dashed var(--accent); opacity: 0.6; }
 .invite-row { display: flex; align-items: center; gap: 2px; }
-.invite-icon { flex: none; width: 18px; height: 18px; }
-.invite-ask { max-width: 62px; }
+.invite-icon { flex: none; width: 20px; height: 20px; }
 /* Atenuada, para que destaquen el nombre y el precio (en blanco) */
 .invite-row, .invite-ask { opacity: 0.65; }
-/* La pregunta sale siempre; si el nombre deja poco sitio, en una linea y, con menos aun, sin la camara */
-@container (max-height: 44px) { .invite-ask { max-width: none; font-size: 10px; white-space: nowrap; } }
-@container (max-height: 32px) { .invite-row { display: none; } }
-/* En el movil comparte altura con los botones de las esquinas: va pegada al nombre y se aparta de ellos */
-@media (max-width: 639px) {
-  .item-open { justify-content: flex-end; }
-  .item.no-photo.long-name .item-name { font-size: 10.5px; line-height: 1.15; }
-  @container (max-width: 109px) { .invite-ask { max-width: 58px; } }
-  @container (max-width: 109px) and (max-height: 44px) { .invite-ask { max-width: none; } }
-  @container (max-width: 100px) { .invite-ask { font-size: 9px; } }
-  /* Solo el +: a su izquierda, en dos lineas */
-  .item:has(.add-btn):not(:has(.fav-btn)) .invite-row { margin-right: 32px; }
-  .item:has(.add-btn):not(:has(.fav-btn)) .invite-ask { max-width: 58px; margin-right: 32px; font-size: 10px; white-space: normal; }
-  @container (max-height: 39px) { .item:has(.add-btn):not(:has(.fav-btn)) .invite-row { display: none; } }
-  /* El + y el corazon: debajo de los dos, en una linea; si no cabe, entre ellos en tres */
-  @container (max-height: 66px) {
-    .item:has(.fav-btn):has(.add-btn) .invite-icon { width: 14px; height: 14px; }
-    .item:has(.fav-btn):has(.add-btn) .invite-ask { max-width: none; font-size: 10px; white-space: nowrap; }
-  }
-  @container (max-height: 66px) and (max-width: 109px) { .item:has(.fav-btn):has(.add-btn) .invite-icon { display: none; } }
-  @container (max-height: 66px) and (max-width: 100px) { .item:has(.fav-btn):has(.add-btn) .invite-ask { font-size: 9px; } }
-  @container (max-height: 38px) {
-    .item:has(.fav-btn):has(.add-btn) .invite-row { display: none; }
-    .item:has(.fav-btn):has(.add-btn) .invite-ask { max-width: 40px; font-size: 9px; line-height: 1.05; white-space: normal; }
-  }
-}
-/* Moviles estrechos: nombre y botones algo menores en estas casillas, para que quepa la pregunta */
-@media (max-width: 379px) {
-  .item.no-photo .item-name { font-size: 11px; line-height: 1.2; }
-  .item.no-photo .add-btn, .item.no-photo .fav-btn { top: 4px; width: 24px; height: 24px; }
-  .item.no-photo .add-btn { right: 4px; }
-  .item.no-photo .fav-btn { left: 4px; }
-}
-.item.no-photo .item-info { position: relative; padding: 4px 8px 7px; background: none; color: #fff; }
+.item.no-photo .item-info { position: relative; padding: 4px 10px 9px; background: none; color: #fff; }
 .item-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .item-info {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 22px 8px 7px;
+  padding: 26px 10px 9px;
   background: linear-gradient(to top, rgba(0, 0, 0, 0.75), transparent);
   color: #fff;
   pointer-events: none;
@@ -628,7 +596,7 @@ function openProduct(item: any) {
 }
 .item-name {
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.25;
   /* Nombre completo, sin recortar: ocupa las líneas que haga falta y una palabra
      demasiado larga para el tile se parte (con guion en español) en vez de salirse */
@@ -648,7 +616,7 @@ function openProduct(item: any) {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.item-price { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.item-price { font-size: 14px; font-weight: 600; white-space: nowrap; }
 .item-price.on-offer { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; white-space: normal; }
 .item-price .was { font-weight: 400; opacity: 0.65; }
 /* Precio y, si el producto esta destacado, la pastilla a su derecha */
@@ -683,7 +651,7 @@ function openProduct(item: any) {
 }
 .featured-tag svg { display: block; flex-shrink: 0; fill: currentColor; }
 .featured-text { display: block; line-height: 1; }
-/* En movil el tile mide ~120 px: el texto no cabe junto al precio, queda solo la estrella */
+/* En movil el tile mide ~180 px: el texto no siempre cabe junto al precio, queda solo la estrella */
 @media (max-width: 639px) {
   .featured-tag { padding: 3px 5px; }
   .featured-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -705,8 +673,8 @@ function openProduct(item: any) {
   position: absolute;
   top: 6px;
   left: 6px;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: none;
   background: var(--surface);
@@ -725,7 +693,7 @@ function openProduct(item: any) {
 /* Sello «IA» sobre las fotos generadas con IA: arriba a la izquierda, o junto al corazon */
 .ai-badge {
   position: absolute;
-  top: 9px;
+  top: 11px;
   left: 6px;
   display: inline-flex;
   align-items: center;
@@ -741,14 +709,14 @@ function openProduct(item: any) {
   pointer-events: none;
   backdrop-filter: blur(2px);
 }
-.fav-btn + .ai-badge { left: 40px; }
+.fav-btn + .ai-badge { left: 44px; }
 
 .add-btn {
   position: absolute;
   top: 6px;
   right: 6px;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: none;
   background: var(--accent);
@@ -761,15 +729,18 @@ function openProduct(item: any) {
 }
 
 @media (min-width: 640px) {
-  .items { gap: 6px; }
-  .item-name, .item-price { font-size: 14px; }
+  .items { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .item, .item.no-photo { aspect-ratio: 1 / 1; }
+  .item.no-photo { align-self: auto; }
   .item-desc { font-size: 13px; -webkit-line-clamp: 4; }
   .item-info { padding: 32px 12px 10px; }
   .item.no-photo .item-info { padding: 6px 12px 10px; }
-  .item-open { gap: 6px; font-size: 14px; }
+  .item-open { min-height: 0; container-type: size; gap: 6px; padding-top: 7px; font-size: 14px; }
   .invite-row { gap: 4px; }
   .invite-icon { width: 28px; height: 28px; }
-  .invite-ask { max-width: none; }
+  /* Si el nombre deja poco sitio, la invitacion en una linea y, con menos aun, sin la camara */
+  @container (max-height: 44px) { .invite-ask { font-size: 10px; white-space: nowrap; } }
+  @container (max-height: 32px) { .invite-row { display: none; } }
   .add-btn { width: 34px; height: 34px; top: 8px; right: 8px; }
   .fav-btn { width: 34px; height: 34px; top: 8px; left: 8px; }
   .featured-tag { font-size: 11px; padding: 4px 8px; }
