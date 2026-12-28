@@ -4,8 +4,8 @@
     <!-- Tablet en horizontal: el menu del panel en una columna a la izquierda (sustituye a StaffNav) -->
     <StaffSidebar v-if="inStaff && staff" />
     <header class="topbar" :class="{ 'pairings-on': inStaff && !!topbarPairings }">
-      <!-- Navidad: solo en la web del cliente. ClientOnly: depende de la fecha de hoy -->
-      <ClientOnly><ChristmasLights v-if="!inStaff && christmas" /></ClientOnly>
+      <!-- Navidad: en la web del cliente y en el panel. ClientOnly: depende de la fecha de hoy -->
+      <ClientOnly><ChristmasLights v-if="christmas" /></ClientOnly>
       <!-- Movil, Tomar pedido: «Va bien con» lo que se acaba de marcar, deslizandose sobre la barra -->
       <TopbarPairings v-if="inStaff && staff" />
       <NuxtLink :to="inStaff && staff ? '/staff' : '/'" class="brand" aria-label="La Quinta">

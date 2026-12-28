@@ -262,7 +262,7 @@
                 <input v-model="form.christmasEnabled" type="checkbox" role="switch" />
                 <span>Decoración de Navidad</span>
               </label>
-              <span class="muted">Guirnalda de luces en la cabecera y nieve sobre el carrusel. Sale sola del 1 de diciembre al festivo de Reyes; el resto del año no se ve aunque esté activada.</span>
+              <span class="muted">Guirnalda de luces en la cabecera (también en este panel) y nieve en el carrusel; en Año Nuevo (31 de diciembre y 1 de enero), también fuegos artificiales al entrar en la portada. Sale sola del 1 de diciembre al festivo de Reyes; el resto del año no se ve aunque esté activada.</span>
             </div>
           </template>
 

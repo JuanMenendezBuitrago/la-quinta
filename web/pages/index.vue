@@ -1,5 +1,6 @@
 <template>
   <main class="container page-menu">
+    <ClientOnly><NewYearFireworks v-if="christmas" /></ClientOnly>
     <header class="menu-hero">
       <h1 class="menu-title">Café de especialidad en La Candelaria, Medellín</h1>
       <HeroCarousel :extra-slide="instagramSlide" />
@@ -203,6 +204,7 @@ const { customer } = useAuth();
 
 // Ultima publicacion de Instagram: si sale y donde, en Configuracion > Carta (la API da null si no).
 const { result: instagramResult } = useQuery<{ latestInstagramPost: LatestInstagramPost | null }>(LATEST_INSTAGRAM_QUERY);
+const christmas = useChristmas();
 const instagramPost = computed(() => instagramResult.value?.latestInstagramPost ?? null);
 /** En el carrusel es una diapositiva mas, con el principio del texto. */
 const instagramSlide = computed<HeroSlide | null>(() => {
