@@ -37,6 +37,8 @@ export const inventoryTypeDefs = /* GraphQL */ `
     """
     unitCostCents: Float
     priceUpdatedAt: String
+    """Solo Gestion: precio del proveedor habitual, del que sale el de referencia. Null: puesto a mano."""
+    supplierPriceId: ID
   }
 
   """Coste de materia prima de un producto de la carta, con su receta y los precios de referencia."""
@@ -148,7 +150,10 @@ export const inventoryTypeDefs = /* GraphQL */ `
     unit: SupplyUnit!
     category: String
     minStock: Float!
-    """Precio de referencia: los dos o ninguno. Sin mandarlos, no se tocan; a null, se quitan."""
+    """
+    Precio de referencia: los dos o ninguno. Sin mandarlos, no se tocan; a null, se quitan. Con
+    proveedor habitual no se puede cambiar aqui: sale de su precio.
+    """
     packPriceCents: Int
     packQty: Float
   }

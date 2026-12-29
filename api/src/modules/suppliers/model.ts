@@ -47,6 +47,10 @@ export interface SupplierPriceDoc {
   notes?: string;
   previousPriceCents?: number; // precio anterior, si se cambio
   priceUpdatedAt: Date;
+  // Insumo del inventario que es este producto y cuanto trae (en la unidad base del insumo): los dos
+  // o ninguno. Si es el precio habitual del insumo lo dice Supply.supplierPriceId.
+  supplyId?: Types.ObjectId;
+  packQty?: number;
 }
 
 export interface SupplierFileDoc {
@@ -79,6 +83,8 @@ const priceSchema = new Schema<SupplierPriceDoc>({
   notes: { type: String, trim: true, maxlength: 200 },
   previousPriceCents: { type: Number, min: 0 },
   priceUpdatedAt: { type: Date, required: true, default: () => new Date() },
+  supplyId: { type: Schema.Types.ObjectId, ref: "Supply" },
+  packQty: { type: Number, min: 0 },
 });
 
 const fileSchema = new Schema<SupplierFileDoc>({

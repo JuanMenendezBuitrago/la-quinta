@@ -1,6 +1,8 @@
 import { Types } from "mongoose";
 import { GraphQLContext, requireStaff } from "../../graphql/context";
-import { MAX_SUPPLIER_PRICES, removeSupplierFile, Supplier, SupplierDoc } from "./model";
+import { Preparation, Supply } from "../inventory/model";
+import { MAX_QTY, roundQty } from "../inventory/stock";
+import { MAX_SUPPLIER_PRICES, removeSupplierFile, Supplier, SupplierDoc, SupplierPriceDoc } from "./model";
 
 const gestion = (ctx: GraphQLContext) => requireStaff(ctx, ["gestion"]);
 
@@ -46,7 +48,46 @@ function assignOptional(target: any, fields: Record<string, unknown>) {
 
 const iso = (d?: Date | null) => (d ? new Date(d).toISOString() : null);
 
-function toGraphQL(doc: SupplierDoc) {
+function findPrice(doc: Pick<SupplierDoc, "prices">, priceId: string) {
+  const price = doc.prices.find((p) => p._id.toString() === priceId);
+  if (!price) throw new Error("Precio no encontrado");
+  return price;
+}
+
+/** El precio de referencia de un insumo, copiado del de su proveedor habitual (ver Supply). */
+const reference = (p: SupplierPriceDoc) => ({ packPriceCents: p.priceCents, packQty: p.packQty, priceUpdatedAt: p.priceUpdatedAt });
+
+/** Dejan de ser el precio habitual de su insumo, que se queda con el ultimo como puesto a mano. */
+const releaseMain = (priceIds: Types.ObjectId[], exceptSupply?: Types.ObjectId) =>
+  Supply.updateMany(
+    { supplierPriceId: { $in: priceIds }, ...(exceptSupply ? { _id: { $ne: exceptSupply } } : {}) },
+    { $unset: { supplierPriceId: 1 } }
+  );
+
+/** Cuales de estos precios son el habitual de su insumo. */
+async function mainPriceIds(docs: SupplierDoc[]) {
+  const ids = docs.flatMap((d) => d.prices.filter((p) => p.supplyId).map((p) => p._id));
+  if (!ids.length) return new Set<string>();
+  const supplies = await Supply.find({ supplierPriceId: { $in: ids } }).select("supplierPriceId").lean();
+  return new Set(supplies.map((s) => String(s.supplierPriceId)));
+}
+
+const priceToGraphQL = (p: SupplierPriceDoc, mains: Set<string>) => ({
+  id: p._id.toString(),
+  product: p.product,
+  presentation: p.presentation ?? null,
+  priceCents: p.priceCents,
+  notes: p.notes ?? null,
+  previousPriceCents: p.previousPriceCents ?? null,
+  priceUpdatedAt: iso(p.priceUpdatedAt),
+  supplyId: p.supplyId?.toString() ?? null,
+  packQty: p.packQty ?? null,
+  main: mains.has(p._id.toString()),
+});
+
+const toGraphQL = async (doc: SupplierDoc) => supplierToGraphQL(doc, await mainPriceIds([doc]));
+
+function supplierToGraphQL(doc: SupplierDoc, mains: Set<string>) {
   return {
     id: doc._id.toString(),
     name: doc.name,
@@ -57,15 +98,7 @@ function toGraphQL(doc: SupplierDoc) {
     // Por producto, para encontrarlos de un vistazo.
     prices: [...doc.prices]
       .sort((a, b) => a.product.localeCompare(b.product, "es"))
-      .map((p) => ({
-        id: p._id.toString(),
-        product: p.product,
-        presentation: p.presentation ?? null,
-        priceCents: p.priceCents,
-        notes: p.notes ?? null,
-        previousPriceCents: p.previousPriceCents ?? null,
-        priceUpdatedAt: iso(p.priceUpdatedAt),
-      })),
+      .map((p) => priceToGraphQL(p, mains)),
     // Los mas recientes primero.
     files: [...doc.files]
       .sort((a, b) => +b.uploadedAt - +a.uploadedAt)
@@ -87,7 +120,21 @@ export const suppliersResolvers = {
     suppliers: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
       gestion(ctx);
       const docs = await Supplier.find().collation({ locale: "es", strength: 1 }).sort({ name: 1 }).lean<SupplierDoc[]>();
-      return docs.map(toGraphQL);
+      const mains = await mainPriceIds(docs);
+      return docs.map((d) => supplierToGraphQL(d, mains));
+    },
+    supplyOffers: async (_: unknown, args: { supplyId: string }, ctx: GraphQLContext) => {
+      gestion(ctx);
+      if (!Types.ObjectId.isValid(args.supplyId)) return [];
+      const docs = await Supplier.find({ "prices.supplyId": args.supplyId }).lean<SupplierDoc[]>();
+      const mains = await mainPriceIds(docs);
+      return docs
+        .flatMap((d) =>
+          d.prices
+            .filter((p) => p.supplyId?.toString() === args.supplyId && p.packQty)
+            .map((p) => ({ supplierId: d._id.toString(), supplierName: d.name, price: priceToGraphQL(p, mains), unit: p.priceCents / p.packQty! }))
+        )
+        .sort((a, b) => a.unit - b.unit);
     },
   },
   Mutation: {
@@ -107,6 +154,7 @@ export const suppliersResolvers = {
       gestion(ctx);
       const doc = await find(args.id);
       await doc.deleteOne();
+      await releaseMain(doc.prices.map((p) => p._id));
       for (const f of doc.files) removeSupplierFile(f.storedName);
       return true;
     },
@@ -127,23 +175,58 @@ export const suppliersResolvers = {
       gestion(ctx);
       const fields = priceFields(args.input);
       const doc = await find(args.supplierId);
-      const price = doc.prices.find((p) => p._id.toString() === args.priceId);
-      if (!price) throw new Error("Precio no encontrado");
+      const price = findPrice(doc, args.priceId);
+      if (price.supplyId && !fields.priceCents) throw new Error("Está enlazado a un insumo: su precio no puede ser 0");
       if (price.priceCents !== fields.priceCents) {
         price.previousPriceCents = price.priceCents;
         price.priceUpdatedAt = new Date();
       }
       assignOptional(price, fields);
       await doc.save();
+      // Si es el habitual de su insumo, su coste (y el de las recetas) cambia con el.
+      if (price.supplyId) await Supply.updateOne({ _id: price.supplyId, supplierPriceId: price._id }, { $set: reference(price) });
+      return toGraphQL(doc.toObject());
+    },
+    linkSupplierPrice: async (
+      _: unknown,
+      args: { supplierId: string; priceId: string; supplyId: string; packQty: number; main: boolean },
+      ctx: GraphQLContext
+    ) => {
+      gestion(ctx);
+      const doc = await find(args.supplierId);
+      const price = findPrice(doc, args.priceId);
+      const supply = Types.ObjectId.isValid(args.supplyId) ? await Supply.findById(args.supplyId).select("_id").lean() : null;
+      if (!supply) throw new Error("Insumo no encontrado");
+      if (await Preparation.exists({ supplyId: supply._id })) {
+        throw new Error("Es una elaboración: su coste sale de su receta, no de un proveedor");
+      }
+      const packQty = roundQty(args.packQty);
+      if (!Number.isFinite(packQty) || packQty <= 0 || packQty > MAX_QTY) throw new Error("Indica cuánto trae");
+      if (!price.priceCents) throw new Error("Pon antes su precio: ahora es 0");
+      price.supplyId = supply._id;
+      price.packQty = packQty;
+      await doc.save();
+      // Si era el habitual de otro insumo (o se le quita), deja de serlo.
+      await releaseMain([price._id], args.main ? supply._id : undefined);
+      if (args.main) await Supply.updateOne({ _id: supply._id }, { $set: { supplierPriceId: price._id, ...reference(price) } });
+      return toGraphQL(doc.toObject());
+    },
+    unlinkSupplierPrice: async (_: unknown, args: { supplierId: string; priceId: string }, ctx: GraphQLContext) => {
+      gestion(ctx);
+      const doc = await find(args.supplierId);
+      const price = findPrice(doc, args.priceId);
+      assignOptional(price, { supplyId: undefined, packQty: undefined });
+      await doc.save();
+      await releaseMain([price._id]);
       return toGraphQL(doc.toObject());
     },
     deleteSupplierPrice: async (_: unknown, args: { supplierId: string; priceId: string }, ctx: GraphQLContext) => {
       gestion(ctx);
       const doc = await find(args.supplierId);
-      const before = doc.prices.length;
-      doc.prices = doc.prices.filter((p) => p._id.toString() !== args.priceId) as any;
-      if (doc.prices.length === before) throw new Error("Precio no encontrado");
+      const price = findPrice(doc, args.priceId);
+      doc.prices = doc.prices.filter((p) => p !== price) as any;
       await doc.save();
+      await releaseMain([price._id]);
       return toGraphQL(doc.toObject());
     },
     deleteSupplierFile: async (_: unknown, args: { supplierId: string; fileId: string }, ctx: GraphQLContext) => {

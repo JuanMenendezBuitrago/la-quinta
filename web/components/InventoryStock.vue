@@ -132,7 +132,8 @@
 
         <!-- Editar (gestion) -->
         <form v-else-if="mode === 'editar'" class="panel" @submit.prevent="saveEdit(openSupply)">
-          <SupplyFields v-model="form" :categories="categories" :price-updated-at="openSupply.priceUpdatedAt" :hide-price="!!prepFor(openSupply.id)" />
+          <SupplyFields v-model="form" :categories="categories" :price-updated-at="openSupply.priceUpdatedAt" :hide-price="!!prepFor(openSupply.id) || !!openSupply.supplierPriceId" />
+          <SupplyOffers v-if="!prepFor(openSupply.id)" :key="openSupply.id" :supply="openSupply" />
           <!-- Elaboracion: no se compra, su coste sale de su receta por tanda -->
           <div v-if="prepCost(openSupply)" class="prep-cost">
             <p>
@@ -218,6 +219,7 @@ import { useDialogContent } from "~/composables/useDialogContent";
 import { useStoreTime } from "~/composables/useStoreTime";
 import QtyInput from "~/components/QtyInput.vue";
 import SupplyFields from "~/components/SupplyFields.vue";
+import SupplyOffers from "~/components/SupplyOffers.vue";
 
 const props = defineProps<{ isGestion: boolean }>();
 const { formatDateTime } = useStoreTime();
@@ -309,7 +311,8 @@ function startCreate() {
   creating.value = true;
 }
 
-function supplyInput() {
+/** Con proveedor habitual el precio no se manda: sale del suyo. */
+function supplyInput(fromSupplier = false) {
   if (form.value.minStock === null) throw new Error("Indica el stock mínimo (0 si no quieres aviso)");
   const { packPriceCents, packQty } = form.value;
   if ((packPriceCents == null) !== (packQty == null)) {
@@ -320,8 +323,7 @@ function supplyInput() {
     unit: form.value.unit,
     category: form.value.category,
     minStock: form.value.minStock,
-    packPriceCents,
-    packQty,
+    ...(fromSupplier ? {} : { packPriceCents, packQty }),
   };
 }
 
@@ -480,7 +482,7 @@ async function runPanel(action: () => Promise<unknown>, fallback: string) {
   }
 }
 function saveEdit(supply: Supply) {
-  return runPanel(() => updateSupply({ id: supply.id, input: supplyInput() }), "No se pudo guardar el insumo");
+  return runPanel(() => updateSupply({ id: supply.id, input: supplyInput(!!supply.supplierPriceId) }), "No se pudo guardar el insumo");
 }
 function toggleActive(supply: Supply) {
   return runPanel(() => setActive({ id: supply.id, active: !supply.active }), "No se pudo cambiar el estado");

@@ -36,17 +36,19 @@
             <span role="cell">
               <strong>{{ row.product }}</strong>
               <span v-if="row.presentation" class="muted"> · {{ row.presentation }}</span>
+              <span v-if="row.supply" class="muted sub">{{ row.supply.name }}</span>
               <span v-if="row.notes" class="muted sub">{{ row.notes }}</span>
             </span>
             <span role="cell">{{ row.supplierName }}</span>
             <span role="cell" class="num tabular-nums">
               <span :class="{ cheapest: row.cheapest }">{{ formatCop(row.priceCents) }}</span>
+              <span v-if="row.unitCost != null" class="muted sub">{{ formatUnitCost(row.unitCost, row.supply!.unit) }}</span>
             </span>
             <span role="cell" class="num muted">{{ formatDay(row.priceUpdatedAt) }}</span>
           </button>
         </div>
         <p v-if="compareRows.length" class="muted hint">
-          En verde, el más barato entre los productos con el mismo nombre y presentación. Pulsa una fila para ir al proveedor.
+          En verde, el más barato por unidad de cada insumo; sin enlazar, entre los de igual nombre y presentación. Pulsa una fila para ir al proveedor.
         </p>
       </div>
 
@@ -122,6 +124,14 @@
                       <Pencil :size="13" :stroke-width="1.8" aria-hidden="true" />
                     </button>
                     <span v-if="p.notes" class="muted sub">{{ p.notes }}</span>
+                    <button v-if="linkingId !== p.id" class="supply-link" :class="{ on: p.supplyId }" type="button" :disabled="busy" @click="startLink(p)">
+                      <component :is="p.supplyId ? Link2 : Link2Off" :size="13" :stroke-width="1.8" aria-hidden="true" />
+                      <template v-if="supplyOf(p)">
+                        {{ supplyOf(p)!.name }} · {{ formatUnitCost(p.priceCents / p.packQty!, supplyOf(p)!.unit) }}<template v-if="p.main"> · habitual</template>
+                      </template>
+                      <template v-else-if="suggestions.get(p.id)">¿Es «{{ suggestions.get(p.id)!.name }}»?</template>
+                      <template v-else>Enlazar con un insumo</template>
+                    </button>
                   </div>
                   <label class="price-field">
                     <span class="visually-hidden">Precio de {{ p.product }}</span>
@@ -135,6 +145,17 @@
                   <button class="icon-button small" type="button" :aria-label="`Quitar ${p.product}`" title="Quitar precio" :disabled="busy" @click="deletePrice(p)">
                     <Trash2 :size="14" :stroke-width="1.8" aria-hidden="true" />
                   </button>
+                  <SupplierPriceLink
+                    v-if="linkingId === p.id"
+                    :price="p"
+                    :supplies="linkable"
+                    :suggested="suggestions.get(p.id) ?? null"
+                    :recheck="recheckLink"
+                    :busy="busy"
+                    @save="saveLink(p, $event)"
+                    @unlink="unlink(p)"
+                    @close="linkingId = null"
+                  />
                 </li>
               </ul>
               <p v-else class="muted hint">Apunta lo que le compras y a qué precio. Si cambia, cámbialo aquí y se guarda el anterior.</p>
@@ -206,11 +227,13 @@
 
 <script setup lang="ts">
 import { gql } from "graphql-tag";
-import { Check, FileSpreadsheet, FileText, File as FileIcon, ImageIcon, Mail, Pencil, Phone, Scale, Search, Trash2, Truck, Upload, X } from "lucide-vue-next";
+import { Check, FileSpreadsheet, FileText, File as FileIcon, ImageIcon, Link2, Link2Off, Mail, Pencil, Phone, Scale, Search, Trash2, Truck, Upload, X } from "lucide-vue-next";
 import EmptyState from "~/components/EmptyState.vue";
 import SegmentedControl from "~/components/SegmentedControl.vue";
 import SupplierInfoFields, { type SupplierInfoForm } from "~/components/SupplierInfoFields.vue";
-import { formatCop } from "~/composables/useInventory";
+import SupplierPriceLink from "~/components/SupplierPriceLink.vue";
+import { formatCop, formatUnitCost, LINK_SUPPLIER_PRICE, PREPARATIONS_QUERY, SUPPLIES_QUERY, type Preparation, type Supply } from "~/composables/useInventory";
+import { suggestSupply } from "~/utils/supplyLink";
 
 interface SupplierPrice {
   id: string;
@@ -220,6 +243,11 @@ interface SupplierPrice {
   notes: string | null;
   previousPriceCents: number | null;
   priceUpdatedAt: string;
+  /** Insumo que es y cuanto trae (en su unidad base); null, sin enlazar. */
+  supplyId: string | null;
+  packQty: number | null;
+  /** Fija el coste de su insumo. */
+  main: boolean;
 }
 interface SupplierFile {
   id: string;
@@ -242,7 +270,7 @@ interface Supplier {
 
 const FIELDS = `
   id name contactName phone email notes
-  prices { id product presentation priceCents notes previousPriceCents priceUpdatedAt }
+  prices { id product presentation priceCents notes previousPriceCents priceUpdatedAt supplyId packQty main }
   files { id fileName mimeType size uploadedAt uploadedByName }
 `;
 const SUPPLIERS_QUERY = gql`query Suppliers { suppliers { ${FIELDS} } }`;
@@ -254,6 +282,7 @@ const M = {
   addPrice: gql`mutation ($supplierId: ID!, $input: SupplierPriceInput!) { addSupplierPrice(supplierId: $supplierId, input: $input) { ${FIELDS} } }`,
   updatePrice: gql`mutation ($supplierId: ID!, $priceId: ID!, $input: SupplierPriceInput!) { updateSupplierPrice(supplierId: $supplierId, priceId: $priceId, input: $input) { ${FIELDS} } }`,
   deletePrice: gql`mutation ($supplierId: ID!, $priceId: ID!) { deleteSupplierPrice(supplierId: $supplierId, priceId: $priceId) { ${FIELDS} } }`,
+  unlinkPrice: gql`mutation ($supplierId: ID!, $priceId: ID!) { unlinkSupplierPrice(supplierId: $supplierId, priceId: $priceId) { ${FIELDS} } }`,
   deleteFile: gql`mutation ($supplierId: ID!, $fileId: ID!) { deleteSupplierFile(supplierId: $supplierId, fileId: $fileId) { ${FIELDS} } }`,
 };
 
@@ -265,6 +294,25 @@ const { result, loading, error, refetch } = useQuery<{ suppliers: Supplier[] }>(
 const suppliers = computed(() => result.value?.suppliers ?? []);
 const loadError = computed(() => (error.value ? "No se pudieron cargar los proveedores." : ""));
 
+// Insumos, para enlazar cada precio con el suyo. Las elaboraciones no se compran: no se ofrecen.
+const { result: suppliesResult, refetch: refetchSupplies } = useQuery<{ supplies: Supply[] }>(SUPPLIES_QUERY, null, { fetchPolicy: "cache-and-network" });
+const { result: prepResult } = useQuery<{ preparations: Preparation[] }>(PREPARATIONS_QUERY, null, { fetchPolicy: "cache-and-network" });
+const supplyById = computed(() => new Map((suppliesResult.value?.supplies ?? []).map((s) => [s.id, s])));
+const supplyOf = (p: SupplierPrice) => (p.supplyId && p.packQty ? supplyById.value.get(p.supplyId) ?? null : null);
+const linkable = computed(() => {
+  const made = new Set((prepResult.value?.preparations ?? []).map((p) => p.supply.id));
+  const linked = new Set(selected.value?.prices.map((p) => p.supplyId));
+  return [...supplyById.value.values()].filter((s) => !made.has(s.id) && (s.active || linked.has(s.id)));
+});
+const suggestions = computed(() => {
+  const found = new Map<string, Supply>();
+  for (const p of selected.value?.prices ?? []) {
+    const s = p.supplyId ? null : suggestSupply(p.product, linkable.value);
+    if (s) found.set(p.id, s);
+  }
+  return found;
+});
+
 const listFilter = ref("");
 /** Sin tildes ni mayusculas, para buscar. */
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
@@ -272,8 +320,12 @@ const filteredSuppliers = computed(() => {
   const q = fold(listFilter.value);
   return q ? suppliers.value.filter((s) => fold(s.name).includes(q)) : suppliers.value;
 });
+const unlinkedLabel = (s: Supplier) => {
+  const n = s.prices.filter((p) => !p.supplyId).length;
+  return n ? `${n} sin enlazar` : "";
+};
 const countLabel = (s: Supplier) =>
-  [`${s.prices.length} ${s.prices.length === 1 ? "precio" : "precios"}`, s.files.length ? `${s.files.length} ${s.files.length === 1 ? "archivo" : "archivos"}` : ""]
+  [`${s.prices.length} ${s.prices.length === 1 ? "precio" : "precios"}`, unlinkedLabel(s), s.files.length ? `${s.files.length} ${s.files.length === 1 ? "archivo" : "archivos"}` : ""]
     .filter(Boolean)
     .join(" · ");
 
@@ -291,6 +343,8 @@ const confirmingDelete = ref(false);
 const confirmingFileId = ref<string | null>(null);
 const priceForm = reactive({ product: "", presentation: "", price: "" as string | number });
 const editingPriceId = ref<string | null>(null);
+const linkingId = ref<string | null>(null);
+const recheckLink = ref(false);
 const priceEdit = reactive({ product: "", presentation: "", notes: "" });
 
 function select(id: string) {
@@ -298,6 +352,7 @@ function select(id: string) {
   creating.value = false;
   editingInfo.value = false;
   editingPriceId.value = null;
+  linkingId.value = null;
   confirmingDelete.value = false;
   confirmingFileId.value = null;
   formError.value = "";
@@ -355,7 +410,7 @@ async function saveInfo() {
 async function remove() {
   if (await run(M.remove, { id: selectedId.value })) {
     selectedId.value = null;
-    await refetch();
+    await refreshLinked();
   }
   confirmingDelete.value = false;
 }
@@ -367,16 +422,40 @@ const priceInput = (p: SupplierPrice, patch: Partial<{ product: string; presenta
   notes: p.notes,
   ...patch,
 });
-function savePrice(p: SupplierPrice, value: string) {
+/** Los insumos toman su coste del precio habitual, que ademas puede haber pasado de un proveedor a otro. */
+const refreshLinked = () => Promise.all([refetch(), refetchSupplies()]);
+
+function startLink(p: SupplierPrice) {
+  recheckLink.value = false;
+  editingPriceId.value = null;
+  linkingId.value = p.id;
+}
+async function saveLink(p: SupplierPrice, link: { supplyId: string; packQty: number; main: boolean }) {
+  if (await run(LINK_SUPPLIER_PRICE, { supplierId: selectedId.value, priceId: p.id, ...link })) {
+    linkingId.value = null;
+    await refreshLinked();
+  }
+}
+async function unlink(p: SupplierPrice) {
+  if (await run(M.unlinkPrice, { supplierId: selectedId.value, priceId: p.id })) {
+    linkingId.value = null;
+    await refreshLinked();
+  }
+}
+
+async function savePrice(p: SupplierPrice, value: string) {
   const price = Number(value);
   if (value === "" || !Number.isInteger(price) || price < 0) {
     formError.value = "Escribe el precio en pesos, sin decimales";
     return;
   }
-  if (price !== p.priceCents) run(M.updatePrice, { supplierId: selectedId.value, priceId: p.id, input: priceInput(p, { priceCents: price }) });
+  if (price === p.priceCents) return;
+  const ok = await run(M.updatePrice, { supplierId: selectedId.value, priceId: p.id, input: priceInput(p, { priceCents: price }) });
+  if (ok && p.main) await refetchSupplies();
 }
 function startEditPrice(p: SupplierPrice) {
   Object.assign(priceEdit, { product: p.product, presentation: p.presentation ?? "", notes: p.notes ?? "" });
+  linkingId.value = null;
   editingPriceId.value = p.id;
 }
 async function savePriceData(p: SupplierPrice) {
@@ -385,9 +464,17 @@ async function savePriceData(p: SupplierPrice) {
     priceId: p.id,
     input: priceInput(p, { product: priceEdit.product.trim(), presentation: priceEdit.presentation.trim() || null, notes: priceEdit.notes.trim() || null }),
   });
-  if (ok) editingPriceId.value = null;
+  if (!ok) return;
+  editingPriceId.value = null;
+  // Otra presentacion puede traer otra cantidad, y con ella cambia el coste: que lo confirme.
+  if (p.supplyId && (p.presentation ?? "") !== priceEdit.presentation.trim()) {
+    recheckLink.value = true;
+    linkingId.value = p.id;
+  }
 }
-const deletePrice = (p: SupplierPrice) => run(M.deletePrice, { supplierId: selectedId.value, priceId: p.id });
+async function deletePrice(p: SupplierPrice) {
+  if ((await run(M.deletePrice, { supplierId: selectedId.value, priceId: p.id })) && p.main) await refetchSupplies();
+}
 async function addPrice() {
   const price = Number(priceForm.price);
   if (!Number.isInteger(price) || price < 0) {
@@ -485,26 +572,33 @@ function formatDay(iso: string) {
 // --- Comparar precios: todos los precios de todos los proveedores, buscando por producto ---
 const search = ref("");
 const allPrices = computed(() =>
-  suppliers.value.flatMap((s) => s.prices.map((p) => ({ ...p, supplierId: s.id, supplierName: s.name })))
+  suppliers.value.flatMap((s) =>
+    s.prices.map((p) => {
+      const supply = supplyOf(p);
+      return { ...p, supplierId: s.id, supplierName: s.name, supply, unitCost: supply ? p.priceCents / p.packQty! : null };
+    })
+  )
 );
 const compareRows = computed(() => {
   const q = fold(search.value);
   const rows = allPrices.value.filter(
-    (p) => !q || fold(p.product).includes(q) || fold(p.presentation ?? "").includes(q) || fold(p.supplierName).includes(q)
+    (p) => !q || fold(p.product).includes(q) || fold(p.presentation ?? "").includes(q) || fold(p.supplierName).includes(q) || fold(p.supply?.name ?? "").includes(q)
   );
-  // El mas barato de cada producto con la misma presentacion, si lo venden al menos dos proveedores.
-  const key = (p: (typeof rows)[number]) => `${fold(p.product)}|${fold(p.presentation ?? "")}`;
+  // El mas barato de cada insumo, por unidad (sin enlazar: de los de igual nombre y presentacion), si
+  // lo venden al menos dos proveedores.
+  const key = (p: (typeof rows)[number]) => p.supply?.id ?? `${fold(p.product)}|${fold(p.presentation ?? "")}`;
+  const cost = (p: (typeof rows)[number]) => p.unitCost ?? p.priceCents;
   const groups = new Map<string, typeof rows>();
   for (const p of rows) groups.set(key(p), [...(groups.get(key(p)) ?? []), p]);
   const cheapestIds = new Set<string>();
   for (const group of groups.values()) {
     if (new Set(group.map((p) => p.supplierId)).size < 2) continue;
-    const min = Math.min(...group.map((p) => p.priceCents));
-    for (const p of group) if (p.priceCents === min) cheapestIds.add(p.id);
+    const min = Math.min(...group.map(cost));
+    for (const p of group) if (cost(p) === min) cheapestIds.add(p.id);
   }
   return rows
     .map((p) => ({ ...p, cheapest: cheapestIds.has(p.id) }))
-    .sort((a, b) => a.product.localeCompare(b.product, "es") || a.priceCents - b.priceCents);
+    .sort((a, b) => (a.supply?.name ?? a.product).localeCompare(b.supply?.name ?? b.product, "es") || cost(a) - cost(b));
 });
 </script>
 
@@ -569,6 +663,11 @@ const compareRows = computed(() => {
 .price-main { min-width: 0; }
 .price-main .icon-button.tiny { width: 24px; height: 24px; margin-left: 6px; vertical-align: middle; border-color: transparent; color: var(--text-muted); }
 .price-main .icon-button.tiny:hover:not(:disabled) { border-color: var(--border-strong); color: var(--text); }
+.supply-link { display: flex; align-items: center; gap: 5px; max-width: 100%; margin-top: 2px; padding: 2px 0; border: none; background: none; color: var(--text-muted); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.supply-link svg { flex-shrink: 0; }
+.supply-link.on { color: var(--text); }
+.supply-link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
+.supply-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .price-edit { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto auto; gap: 6px; align-items: center; min-width: 0; }
 .price-edit input { padding: 6px 9px; font-size: 14px; }
 .price-field { display: flex; flex-direction: column; gap: 2px; }

@@ -20,6 +20,8 @@ export interface Supply {
   /** COP por unidad base (g, ml, ud); en una elaboracion, el de sus ingredientes. */
   unitCostCents: number | null;
   priceUpdatedAt: string | null;
+  /** Precio del proveedor habitual, del que sale el de referencia. Null: puesto a mano. */
+  supplierPriceId: string | null;
 }
 
 export interface StockMovement {
@@ -89,7 +91,7 @@ export interface SupplyAlert {
   unit: SupplyUnit;
 }
 
-const SUPPLY_FIELDS = `id name unit category minStock stock low active packPriceCents packQty unitCostCents priceUpdatedAt`;
+const SUPPLY_FIELDS = `id name unit category minStock stock low active packPriceCents packQty unitCostCents priceUpdatedAt supplierPriceId`;
 
 // Siempre con los inactivos (y se filtran en la web): asi todas las pantallas comparten la misma
 // entrada de la cache de Apollo, y lo que devuelve cada mutacion (Supply con id) la actualiza sola.
@@ -192,6 +194,16 @@ export const SET_PREPARATION = gql`
 export const RECORD_PRODUCTION = gql`
   mutation RecordProduction($supplyId: ID!, $qty: Float!, $note: String) {
     recordProduction(supplyId: $supplyId, qty: $qty, note: $note) { ${SUPPLY_FIELDS} }
+  }
+`;
+
+/** Enlaza un precio de proveedor con su insumo; con main, fija su coste. */
+export const LINK_SUPPLIER_PRICE = gql`
+  mutation LinkSupplierPrice($supplierId: ID!, $priceId: ID!, $supplyId: ID!, $packQty: Float!, $main: Boolean!) {
+    linkSupplierPrice(supplierId: $supplierId, priceId: $priceId, supplyId: $supplyId, packQty: $packQty, main: $main) {
+      id
+      prices { id supplyId packQty main }
+    }
   }
 `;
 

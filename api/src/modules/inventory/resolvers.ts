@@ -20,6 +20,7 @@ import {
 } from "./model";
 import { buildCostIndex, comboCost, CostModifier, productCost, ProductCostResult } from "./cost";
 import { applyMovement, assertEnoughStock, MAX_QTY, positiveQty, roundQty } from "./stock";
+import { Supplier } from "../suppliers/model";
 import { removeImageIfUnused } from "../uploads/cleanup";
 
 const ANY_STAFF = ["barra", "gestion"] as const;
@@ -354,11 +355,20 @@ export const inventoryResolvers = {
       if (data.unit !== current.unit && (await StockMovement.exists({ supplyId: current._id }))) {
         throw new Error("No se puede cambiar la unidad de un insumo con movimientos: crea uno nuevo");
       }
+      // Lo que trae cada paquete de los proveedores esta en la unidad del insumo.
+      if (data.unit !== current.unit && (await Supplier.exists({ "prices.supplyId": current._id }))) {
+        throw new Error("No se puede cambiar la unidad de un insumo enlazado a un proveedor: quita antes el enlace");
+      }
+      const priceChanged =
+        price !== undefined &&
+        ((price?.packPriceCents ?? null) !== (current.packPriceCents ?? null) || (price?.packQty ?? null) !== (current.packQty ?? null));
+      if (current.supplierPriceId && priceChanged) {
+        throw new Error("Su precio sale del proveedor habitual: cámbialo en Proveedores");
+      }
       const update: Record<string, unknown> = { $set: { ...data } };
       if (price === null) update.$unset = { packPriceCents: 1, packQty: 1, priceUpdatedAt: 1 };
       else if (price) {
-        const changed = price.packPriceCents !== current.packPriceCents || price.packQty !== current.packQty;
-        Object.assign(update.$set as object, price, changed ? { priceUpdatedAt: new Date() } : {});
+        Object.assign(update.$set as object, price, priceChanged ? { priceUpdatedAt: new Date() } : {});
       }
       const supply = await Supply.findByIdAndUpdate(args.id, update, { new: true })
         .lean()
@@ -409,6 +419,12 @@ export const inventoryResolvers = {
       }
       if (onlyInitial) await StockMovement.deleteOne({ _id: movements[0]._id });
       await Supply.deleteOne({ _id: args.id });
+      // Los precios de los proveedores se quedan, sin enlace.
+      await Supplier.updateMany(
+        { "prices.supplyId": supply._id },
+        { $unset: { "prices.$[p].supplyId": 1, "prices.$[p].packQty": 1 } },
+        { arrayFilters: [{ "p.supplyId": supply._id }] }
+      );
       return true;
     },
 
@@ -682,6 +698,7 @@ export const inventoryResolvers = {
     packPriceCents: (doc: SupplyDoc, _: unknown, ctx: GraphQLContext) => gestionOnly(ctx, doc.packPriceCents ?? null),
     packQty: (doc: SupplyDoc, _: unknown, ctx: GraphQLContext) => gestionOnly(ctx, doc.packQty ?? null),
     priceUpdatedAt: (doc: SupplyDoc, _: unknown, ctx: GraphQLContext) => gestionOnly(ctx, doc.priceUpdatedAt?.toISOString() ?? null),
+    supplierPriceId: (doc: SupplyDoc, _: unknown, ctx: GraphQLContext) => gestionOnly(ctx, doc.supplierPriceId?.toString() ?? null),
     unitCostCents: async (doc: SupplyDoc, _: unknown, ctx: GraphQLContext) => {
       if (ctx.staff?.role !== "gestion") return null;
       const own = doc.packQty && doc.packPriceCents != null ? doc.packPriceCents / doc.packQty : null;

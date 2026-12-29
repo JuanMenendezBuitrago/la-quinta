@@ -16,10 +16,12 @@ export interface SupplyDoc {
   // ledger (StockMovement); el script recalc-stock lo recalcula si alguna vez se desincroniza.
   stock: number;
   // Precio de referencia para costear las recetas: lo que cuesta un paquete (COP) y cuanto trae
-  // (en la unidad base). Lo pone Gestion a mano; el coste por g/ml/ud es el cociente.
+  // (en la unidad base). El coste por g/ml/ud es el cociente. Lo pone Gestion a mano o, con
+  // supplierPriceId, se copia de ese precio del proveedor habitual cada vez que cambia.
   packQty?: number | null;
   packPriceCents?: number | null;
   priceUpdatedAt?: Date | null;
+  supplierPriceId?: Types.ObjectId | null; // _id del precio, dentro de Supplier.prices
   createdAt: Date;
 }
 
@@ -34,6 +36,7 @@ const supplySchema = new Schema<SupplyDoc>({
   packQty: { type: Number, min: 0 },
   packPriceCents: { type: Number, min: 0 },
   priceUpdatedAt: { type: Date },
+  supplierPriceId: { type: Schema.Types.ObjectId },
   createdAt: { type: Date, default: () => new Date() },
 });
 
