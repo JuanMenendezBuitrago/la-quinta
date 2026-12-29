@@ -210,6 +210,7 @@ import {
   SUPPLY_MOVEMENTS_QUERY,
   UPDATE_SUPPLY,
   useInventoryView,
+  useRefreshCostAlerts,
   type Preparation,
   type StockMovement,
   type Supply,
@@ -481,8 +482,12 @@ async function runPanel(action: () => Promise<unknown>, fallback: string) {
     saving.value = false;
   }
 }
+const refreshCostAlerts = useRefreshCostAlerts();
 function saveEdit(supply: Supply) {
-  return runPanel(() => updateSupply({ id: supply.id, input: supplyInput(!!supply.supplierPriceId) }), "No se pudo guardar el insumo");
+  return runPanel(async () => {
+    await updateSupply({ id: supply.id, input: supplyInput(!!supply.supplierPriceId) });
+    refreshCostAlerts();
+  }, "No se pudo guardar el insumo");
 }
 function toggleActive(supply: Supply) {
   return runPanel(() => setActive({ id: supply.id, active: !supply.active }), "No se pudo cambiar el estado");

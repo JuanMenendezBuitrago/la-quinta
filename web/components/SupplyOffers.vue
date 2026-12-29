@@ -22,7 +22,7 @@
 
 <script setup lang="ts">
 import { gql } from "graphql-tag";
-import { formatCop, formatQty, formatUnitCost, LINK_SUPPLIER_PRICE, type Supply } from "~/composables/useInventory";
+import { formatCop, formatQty, formatUnitCost, LINK_SUPPLIER_PRICE, useRefreshCostAlerts, type Supply } from "~/composables/useInventory";
 
 interface Offer {
   supplierId: string;
@@ -41,11 +41,13 @@ const offers = computed(() => result.value?.supplyOffers ?? []);
 const saving = ref(false);
 const error = ref("");
 const { mutate: link } = useMutation(LINK_SUPPLIER_PRICE, { refetchQueries: ["Supplies"], awaitRefetchQueries: true });
+const refreshCostAlerts = useRefreshCostAlerts();
 async function use(o: Offer) {
   saving.value = true;
   error.value = "";
   try {
     await link({ supplierId: o.supplierId, priceId: o.price.id, supplyId: props.supply.id, packQty: o.price.packQty, main: true });
+    refreshCostAlerts();
     await refetch();
   } catch (err: any) {
     error.value = err?.message ?? "No se pudo cambiar";

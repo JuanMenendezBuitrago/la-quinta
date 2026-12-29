@@ -207,6 +207,14 @@ export const LINK_SUPPLIER_PRICE = gql`
   }
 `;
 
+/** Subidas de coste sin revisar: el contador de «Proveedores» en el menu (lo pide la pagina del panel). */
+export const COST_ALERTS_COUNT_QUERY = gql`query CostAlertsCount { costAlertsCount }`;
+/** Lo vuelve a pedir tras cambiar un precio, sin esperar a la siguiente consulta periodica. */
+export function useRefreshCostAlerts() {
+  const { client } = useApolloClient();
+  return () => client.refetchQueries({ include: ["CostAlertsCount"] });
+}
+
 const INVENTORY_ALERTS = gql`
   subscription InventoryAlerts {
     inventoryAlerts { supplyId name stock minStock unit }

@@ -38,6 +38,8 @@ import { tasksTypeDefs } from "../modules/tasks/schema";
 import { tasksResolvers } from "../modules/tasks/resolvers";
 import { competitorsTypeDefs } from "../modules/competitors/schema";
 import { competitorsResolvers } from "../modules/competitors/resolvers";
+import { costsTypeDefs } from "../modules/costs/schema";
+import { costsResolvers } from "../modules/costs/resolvers";
 import { suppliersTypeDefs } from "../modules/suppliers/schema";
 import { suppliersResolvers } from "../modules/suppliers/resolvers";
 import { payrollTypeDefs } from "../modules/payroll/schema";
@@ -82,6 +84,7 @@ const typeDefs = mergeTypeDefs([
   tasksTypeDefs,
   competitorsTypeDefs,
   suppliersTypeDefs,
+  costsTypeDefs,
   payrollTypeDefs,
   pricingTypeDefs,
   instagramTypeDefs,
@@ -109,6 +112,7 @@ const resolvers = mergeResolvers([
   tasksResolvers,
   competitorsResolvers,
   suppliersResolvers,
+  costsResolvers,
   payrollResolvers,
   pricingResolvers,
   instagramResolvers,

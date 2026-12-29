@@ -10,13 +10,15 @@
     <SegmentedControl
       v-model="view"
       aria-label="Vista"
-      :options="[{ value: 'proveedores', label: 'Proveedores', icon: Truck }, { value: 'comparar', label: 'Comparar precios', icon: Scale }]"
+      :options="views"
     />
     <p v-if="loadError" class="error">{{ loadError }}</p>
 
-    <Transition :name="view === 'comparar' ? 'tab-swap-next' : 'tab-swap-prev'" mode="out-in">
+    <Transition :name="swapName" mode="out-in">
+      <CostChanges v-if="view === 'cambios'" @open-supplier="openSupplier" />
+
       <!-- ===================== Comparar precios ===================== -->
-      <div v-if="view === 'comparar'" class="compare">
+      <div v-else-if="view === 'comparar'" class="compare">
         <label class="search">
           <Search :size="16" :stroke-width="1.8" aria-hidden="true" />
           <input v-model="search" type="search" placeholder="Busca un producto: leche, vasos, café…" aria-label="Buscar producto" />
@@ -227,12 +229,14 @@
 
 <script setup lang="ts">
 import { gql } from "graphql-tag";
-import { Check, FileSpreadsheet, FileText, File as FileIcon, ImageIcon, Link2, Link2Off, Mail, Pencil, Phone, Scale, Search, Trash2, Truck, Upload, X } from "lucide-vue-next";
+import { Check, FileSpreadsheet, FileText, File as FileIcon, History, ImageIcon, Link2, Link2Off, Mail, Pencil, Phone, Scale, Search, Trash2, Truck, Upload, X } from "lucide-vue-next";
+import CostChanges from "~/components/CostChanges.vue";
 import EmptyState from "~/components/EmptyState.vue";
 import SegmentedControl from "~/components/SegmentedControl.vue";
 import SupplierInfoFields, { type SupplierInfoForm } from "~/components/SupplierInfoFields.vue";
 import SupplierPriceLink from "~/components/SupplierPriceLink.vue";
-import { formatCop, formatUnitCost, LINK_SUPPLIER_PRICE, PREPARATIONS_QUERY, SUPPLIES_QUERY, type Preparation, type Supply } from "~/composables/useInventory";
+import { formatCop, formatUnitCost, LINK_SUPPLIER_PRICE, PREPARATIONS_QUERY, SUPPLIES_QUERY, useRefreshCostAlerts, type Preparation, type Supply } from "~/composables/useInventory";
+import { useShownStaffBadges } from "~/composables/useStaffSections";
 import { suggestSupply } from "~/utils/supplyLink";
 
 interface SupplierPrice {
@@ -289,7 +293,18 @@ const M = {
 // Lo mismo que admite la API (por extension).
 const FILE_ACCEPT = ".pdf,.xls,.xlsx,.ods,.csv,.doc,.docx,.odt,.txt,.jpg,.jpeg,.png,.webp";
 
-const view = ref<"proveedores" | "comparar">("proveedores");
+type View = "proveedores" | "comparar" | "cambios";
+const VIEW_ORDER: View[] = ["proveedores", "comparar", "cambios"];
+const view = ref<View>("proveedores");
+const swapName = ref("tab-swap-next");
+watch(view, (now, old) => (swapName.value = VIEW_ORDER.indexOf(now) > VIEW_ORDER.indexOf(old) ? "tab-swap-next" : "tab-swap-prev"), { flush: "sync" });
+const badges = useShownStaffBadges();
+const refreshCostAlerts = useRefreshCostAlerts();
+const views = computed(() => [
+  { value: "proveedores" as const, label: "Proveedores", icon: Truck },
+  { value: "comparar" as const, label: "Comparar precios", icon: Scale },
+  { value: "cambios" as const, label: badges.value.proveedores ? `Cambios (${badges.value.proveedores})` : "Cambios", icon: History },
+]);
 const { result, loading, error, refetch } = useQuery<{ suppliers: Supplier[] }>(SUPPLIERS_QUERY, null, { fetchPolicy: "cache-and-network" });
 const suppliers = computed(() => result.value?.suppliers ?? []);
 const loadError = computed(() => (error.value ? "No se pudieron cargar los proveedores." : ""));
@@ -373,7 +388,9 @@ async function run(mutation: any, variables: Record<string, unknown>) {
   busy.value = true;
   formError.value = "";
   try {
-    return await useMutation(mutation).mutate(variables);
+    const res = await useMutation(mutation).mutate(variables);
+    if (mutation === M.updatePrice || mutation === LINK_SUPPLIER_PRICE) refreshCostAlerts();
+    return res;
   } catch (err: any) {
     formError.value = err?.message ?? "No se pudo guardar";
     return null;

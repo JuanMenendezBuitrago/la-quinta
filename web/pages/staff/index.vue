@@ -627,7 +627,7 @@ import HistoryFilters from "~/components/HistoryFilters.vue";
 import InventoryAdmin from "~/components/InventoryAdmin.vue";
 import ShiftsAdmin from "~/components/ShiftsAdmin.vue";
 import TasksAdmin from "~/components/TasksAdmin.vue";
-import { formatQty, useInventoryAlerts } from "~/composables/useInventory";
+import { COST_ALERTS_COUNT_QUERY, formatQty, useInventoryAlerts } from "~/composables/useInventory";
 import { goToSection, STAFF_SECTIONS, usePendingPhotosCount, useStaffBadges, useStaffSection } from "~/composables/useStaffSections";
 
 const { staff } = useStaffAuth();
@@ -945,7 +945,14 @@ const { result: dueTasksResult } = useQuery<{ dueTasksCount: number }>(
   () => ({ enabled: isLoggedIn.value, pollInterval: 60_000, fetchPolicy: "cache-and-network" })
 );
 
-// Contadores del menu: pedidos en cola, insumos bajo minimo, tareas para hoy y fotos por moderar.
+// Insumos que han subido y gestion aun no ha revisado (Proveedores › Cambios).
+const { result: costAlertsResult } = useQuery<{ costAlertsCount: number }>(COST_ALERTS_COUNT_QUERY, null, () => ({
+  enabled: isLoggedIn.value && staff.value?.role === "gestion",
+  pollInterval: 300_000,
+  fetchPolicy: "cache-and-network",
+}));
+
+// Contadores del menu: pedidos en cola, insumos bajo minimo, tareas para hoy, subidas de coste y fotos por moderar.
 const badges = useStaffBadges();
 watchEffect(() => {
   badges.value = {
@@ -955,6 +962,7 @@ watchEffect(() => {
       .reduce((sum: number, g: { orders: unknown[] }) => sum + g.orders.length, 0),
     inventario: lowCount.value,
     tareas: dueTasksResult.value?.dueTasksCount ?? 0,
+    proveedores: staff.value?.role === "gestion" ? costAlertsResult.value?.costAlertsCount ?? 0 : 0,
     fotos: pendingPhotos.value,
   };
 });

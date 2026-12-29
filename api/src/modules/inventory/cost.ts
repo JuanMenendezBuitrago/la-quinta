@@ -103,6 +103,16 @@ export interface ProductCostResult extends RecipeCost {
   minCents: number;
   /** Solo la receta, sin personalizaciones. */
   recipeCents: number;
+  scenarios: CostScenario[];
+}
+
+/**
+ * Coste de una forma concreta de pedir el producto, menos los suplementos que cobra: la normal
+ * (option null) y cambiando una sola opcion. Para ver a cuales afecta que cambie un insumo.
+ */
+export interface CostScenario {
+  option: string | null;
+  cents: number;
 }
 
 /**
@@ -123,16 +133,21 @@ export function productCost(
   let max = base.cents;
   let min = base.cents;
   const missing = new Set(base.missing);
+  let normal = base.cents;
+  const changes: CostScenario[] = []; // cents: lo que cambia respecto a la normal
   for (const m of modifiers) {
     const variants = m.options.map((o) => {
       const swapped = withOptionSwaps(lines as RecipeLineDoc[], [{ fromOptionId: m.defaultOptionId, toOptionId: o.id }], optionSupply);
       const cost = recipeCost(swapped, index);
       const delta = cost.cents - base.cents;
-      return { delta, net: delta - o.priceDeltaCents, missing: cost.missing, isDefault: o.id === m.defaultOptionId };
+      return { name: o.name, delta, net: delta - o.priceDeltaCents, missing: cost.missing, isDefault: o.id === m.defaultOptionId };
     });
     // Opcional: tambien se puede pedir sin ninguna (no cambia la receta).
-    if (m.minSelect === 0) variants.push({ delta: 0, net: 0, missing: [], isDefault: !m.defaultOptionId });
+    if (m.minSelect === 0) variants.push({ name: `sin ${m.name}`, delta: 0, net: 0, missing: [], isDefault: !m.defaultOptionId });
     if (!variants.length) continue;
+    const usual = variants.find((v) => v.isDefault)?.net ?? 0;
+    normal += usual;
+    for (const v of variants) if (!v.isDefault) changes.push({ option: v.name, cents: v.net - usual });
     const worst = variants.reduce((a, b) => (b.net > a.net ? b : a));
     max += worst.net;
     min += Math.min(...variants.map((v) => v.delta));
@@ -140,13 +155,20 @@ export function productCost(
     for (const v of variants) if (v.isDefault || v === worst) v.missing.forEach((x) => missing.add(x));
   }
   // Con suplementos que pagan de sobra su coste, la peor puede salir por debajo de la mas barata.
-  return { cents: max, minCents: Math.min(min, max), recipeCents: base.cents, takeawayCents: base.takeawayCents, missing: [...missing] };
+  return {
+    cents: max,
+    minCents: Math.min(min, max),
+    recipeCents: base.cents,
+    takeawayCents: base.takeawayCents,
+    missing: [...missing],
+    scenarios: [{ option: null, cents: normal }, ...changes.map((c) => ({ option: c.option, cents: normal + c.cents }))],
+  };
 }
 
 interface CostedProduct {
   name: string;
   priceCents: number;
-  cost: (RecipeCost & { minCents?: number }) | null; // null: sin receta
+  cost: (RecipeCost & { minCents?: number; scenarios?: CostScenario[] }) | null; // null: sin receta
 }
 
 /**
@@ -174,4 +196,24 @@ export function comboCost(slots: Pick<ComboSlotDoc, "menuItemIds" | "quantity">[
     separate += Math.max(...options.map((p) => p.priceCents)) * slot.quantity;
   }
   return { min, max, takeaway, separate, missing: [...missing] };
+}
+
+/**
+ * Formas de pedir un combo: cada parte con su primer producto (la normal) y cambiando una sola parte
+ * por otro de los que se pueden elegir. Cada producto, como se pide normalmente.
+ */
+export function comboScenarios(slots: Pick<ComboSlotDoc, "menuItemIds" | "quantity">[], products: Map<string, CostedProduct>): CostScenario[] {
+  const parts = slots
+    .map((slot) =>
+      slot.menuItemIds
+        .map((id: Types.ObjectId) => products.get(id.toString()))
+        .filter((p): p is CostedProduct => !!p)
+        .map((p) => ({ name: p.name, cents: (p.cost?.scenarios?.[0]?.cents ?? 0) * slot.quantity }))
+    )
+    .filter((options) => options.length);
+  const normal = parts.reduce((sum, options) => sum + options[0].cents, 0);
+  return [
+    { option: null, cents: normal },
+    ...parts.flatMap((options) => options.slice(1).map((o) => ({ option: o.name, cents: normal - options[0].cents + o.cents }))),
+  ];
 }

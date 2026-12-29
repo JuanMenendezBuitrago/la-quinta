@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { EVENTS } from "../../config/pubsub";
 import { withFilter } from "graphql-subscriptions";
 import { GraphQLContext, requireStaff, wsSessionStillValid } from "../../graphql/context";
-import { MenuCategory, MenuItem, ModifierGroup } from "../menu/model";
+import { MenuItem, ModifierGroup } from "../menu/model";
 import { Order } from "../orders/model";
 import { StaffUser } from "../users/model";
 import {
@@ -18,7 +18,9 @@ import {
   supplyNameKey,
   SupplyUnit,
 } from "./model";
-import { buildCostIndex, comboCost, CostModifier, productCost, ProductCostResult } from "./cost";
+import { buildCostIndex } from "./cost";
+import { computeProductCosts, loadCostData } from "./productCosts";
+import { recordCostChange } from "../costs/model";
 import { applyMovement, assertEnoughStock, MAX_QTY, positiveQty, roundQty } from "./stock";
 import { Supplier } from "../suppliers/model";
 import { removeImageIfUnused } from "../uploads/cleanup";
@@ -240,81 +242,7 @@ export const inventoryResolvers = {
     },
     productCosts: async (_: unknown, __: unknown, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);
-      const [items, categories, recipes, supplies, preparations, groups, optionSupplies] = await Promise.all([
-        MenuItem.find().select("name categoryId priceCents available onlyInCombos comboItems modifiers").lean(),
-        MenuCategory.find().select("name order").lean(),
-        Recipe.find().lean(),
-        Supply.find().select("name packQty packPriceCents").lean(),
-        Preparation.find().lean(),
-        ModifierGroup.find({ comboOf: null }).select("name minSelect options._id options.name options.priceDeltaCents").lean(),
-        OptionSupply.find().lean(),
-      ]);
-      const index = buildCostIndex(supplies, preparations);
-      const recipeByItem = new Map(recipes.map((r) => [r.menuItemId.toString(), r]));
-      const groupById = new Map(groups.map((g) => [g._id.toString(), g]));
-      const supplyOfOption = new Map(optionSupplies.map((o) => [o.optionId.toString(), { supplyId: o.supplyId.toString(), qty: o.qty ?? null }]));
-      // Con sus personalizaciones (las de los grupos a elegir de un combo no estan en groupById).
-      const costed = new Map(
-        items.map((item) => {
-          const recipe = recipeByItem.get(item._id.toString());
-          const modifiers: CostModifier[] = (item.modifiers ?? []).flatMap((m) => {
-            const g = groupById.get(m.groupId.toString());
-            if (!g) return [];
-            return [{
-              name: g.name,
-              defaultOptionId: m.defaultOptionId?.toString() ?? null,
-              minSelect: g.minSelect,
-              options: g.options.map((o) => ({ id: o._id.toString(), name: o.name, priceDeltaCents: o.priceDeltaCents })),
-            }];
-          });
-          const cost: ProductCostResult | null = recipe?.lines.length ? productCost(recipe.lines, modifiers, supplyOfOption, index) : null;
-          return [item._id.toString(), { name: item.name, priceCents: item.priceCents, cost }];
-        })
-      );
-      const categoryById = new Map(categories.map((c) => [c._id.toString(), c]));
-      const round = (n: number) => Math.round(n * 100) / 100;
-
-      return items
-        .map((item) => {
-          const category = categoryById.get(item.categoryId.toString());
-          const base = {
-            menuItemId: item._id.toString(),
-            name: item.name,
-            categoryId: item.categoryId.toString(),
-            categoryName: category?.name ?? "",
-            categoryOrder: category?.order ?? 0,
-            priceCents: item.priceCents,
-            available: item.available,
-            onlyInCombos: !!item.onlyInCombos,
-            isCombo: !!item.comboItems?.length,
-          };
-          if (item.comboItems?.length) {
-            const combo = comboCost(item.comboItems, costed);
-            const hasRecipe = item.comboItems.some((s) => s.menuItemIds.some((id) => costed.get(id.toString())?.cost));
-            return {
-              ...base,
-              hasRecipe,
-              costCents: hasRecipe ? round(combo.max) : null,
-              costMinCents: hasRecipe ? round(combo.min) : null,
-              recipeCents: null,
-              takeawayExtraCents: round(combo.takeaway),
-              separatePriceCents: combo.separate,
-              missing: combo.missing,
-            };
-          }
-          const cost = costed.get(item._id.toString())!.cost;
-          return {
-            ...base,
-            hasRecipe: !!cost,
-            costCents: cost ? round(cost.cents) : null,
-            costMinCents: cost ? round(cost.minCents) : null,
-            recipeCents: cost ? round(cost.recipeCents) : null,
-            takeawayExtraCents: round(cost?.takeawayCents ?? 0),
-            separatePriceCents: null,
-            missing: cost?.missing ?? [],
-          };
-        })
-        .sort((a, b) => a.categoryOrder - b.categoryOrder || a.name.localeCompare(b.name, "es"));
+      return computeProductCosts(await loadCostData());
     },
   },
 
@@ -374,6 +302,7 @@ export const inventoryResolvers = {
         .lean()
         .catch(duplicateNameError);
       if (!supply) throw new Error("Insumo no encontrado");
+      if (priceChanged) await recordCostChange("manual", current, supply);
       return supply;
     },
 

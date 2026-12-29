@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { GraphQLContext, requireStaff } from "../../graphql/context";
 import { Preparation, Supply } from "../inventory/model";
+import { recordCostChange, recordOfferChange } from "../costs/model";
 import { MAX_QTY, roundQty } from "../inventory/stock";
 import { MAX_SUPPLIER_PRICES, removeSupplierFile, Supplier, SupplierDoc, SupplierPriceDoc } from "./model";
 
@@ -177,6 +178,7 @@ export const suppliersResolvers = {
       const doc = await find(args.supplierId);
       const price = findPrice(doc, args.priceId);
       if (price.supplyId && !fields.priceCents) throw new Error("Está enlazado a un insumo: su precio no puede ser 0");
+      const fromCents = price.priceCents;
       if (price.priceCents !== fields.priceCents) {
         price.previousPriceCents = price.priceCents;
         price.priceUpdatedAt = new Date();
@@ -184,7 +186,10 @@ export const suppliersResolvers = {
       assignOptional(price, fields);
       await doc.save();
       // Si es el habitual de su insumo, su coste (y el de las recetas) cambia con el.
-      if (price.supplyId) await Supply.updateOne({ _id: price.supplyId, supplierPriceId: price._id }, { $set: reference(price) });
+      const supply = price.supplyId
+        ? await Supply.findOneAndUpdate({ _id: price.supplyId, supplierPriceId: price._id }, { $set: reference(price) }).lean()
+        : null;
+      if (price.priceCents !== fromCents) await recordOfferChange(doc, price, fromCents, !!supply);
       return toGraphQL(doc.toObject());
     },
     linkSupplierPrice: async (
@@ -195,7 +200,7 @@ export const suppliersResolvers = {
       gestion(ctx);
       const doc = await find(args.supplierId);
       const price = findPrice(doc, args.priceId);
-      const supply = Types.ObjectId.isValid(args.supplyId) ? await Supply.findById(args.supplyId).select("_id").lean() : null;
+      const supply = Types.ObjectId.isValid(args.supplyId) ? await Supply.findById(args.supplyId).lean() : null;
       if (!supply) throw new Error("Insumo no encontrado");
       if (await Preparation.exists({ supplyId: supply._id })) {
         throw new Error("Es una elaboración: su coste sale de su receta, no de un proveedor");
@@ -208,7 +213,10 @@ export const suppliersResolvers = {
       await doc.save();
       // Si era el habitual de otro insumo (o se le quita), deja de serlo.
       await releaseMain([price._id], args.main ? supply._id : undefined);
-      if (args.main) await Supply.updateOne({ _id: supply._id }, { $set: { supplierPriceId: price._id, ...reference(price) } });
+      if (args.main) {
+        await Supply.updateOne({ _id: supply._id }, { $set: { supplierPriceId: price._id, ...reference(price) } });
+        await recordCostChange("habitual", supply, reference(price), { doc, price });
+      }
       return toGraphQL(doc.toObject());
     },
     unlinkSupplierPrice: async (_: unknown, args: { supplierId: string; priceId: string }, ctx: GraphQLContext) => {
