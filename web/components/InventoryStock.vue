@@ -39,19 +39,17 @@
       <h3 :class="{ 'low-title': group.low }">{{ group.title }} ({{ group.items.length }})</h3>
       <ul class="supply-list">
         <li v-for="supply in group.items" :key="supply.id" class="supply-row" :class="{ low: supply.low && supply.active, inactive: !supply.active }">
-          <div class="supply-main">
-            <button type="button" class="supply-name" aria-haspopup="dialog" @click="openAction(supply, 'historial')">
-              {{ supply.name }}
-            </button>
-            <span class="supply-qty">
-              <strong>{{ formatQty(supply.stock, supply.unit) }}</strong>
-              <span class="muted"> · mín. {{ formatQty(supply.minStock, supply.unit) }}</span>
-              <template v-if="isGestion && supply.active">
-                <span v-if="supply.unitCostCents != null" class="muted"> · {{ formatUnitCost(supply.unitCostCents, supply.unit) }}</span>
-                <span v-else class="no-price"> · sin precio</span>
-              </template>
-            </span>
-          </div>
+          <button type="button" class="supply-name" aria-haspopup="dialog" @click="openAction(supply, 'historial')">
+            {{ supply.name }}
+          </button>
+          <strong class="supply-stock" title="Stock disponible">{{ formatQty(supply.stock, supply.unit) }}</strong>
+          <span class="supply-meta">
+            <span class="muted">mín. {{ formatQty(supply.minStock, supply.unit) }}</span>
+            <template v-if="isGestion && supply.active">
+              <span v-if="supply.unitCostCents != null" class="muted"> · {{ formatUnitCost(supply.unitCostCents, supply.unit) }}</span>
+              <span v-else class="no-price"> · sin precio</span>
+            </template>
+          </span>
           <div class="row-actions">
             <template v-if="supply.active">
               <button v-if="prepFor(supply.id)" type="button" class="button secondary small icon-action" title="Producir" :aria-label="`Producir: ${supply.name}`" aria-haspopup="dialog" @click="openAction(supply, 'producir')"><CookingPot :size="18" :stroke-width="1.8" aria-hidden="true" /></button>
@@ -550,21 +548,25 @@ async function loadMovements(supply: Supply, more: boolean) {
 .group h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); margin: 0 0 6px; }
 .group h3.low-title { color: var(--danger); }
 .supply-list { list-style: none; padding: 0; margin: 0; }
+/* El stock, destacado en la esquina de arriba a la derecha; debajo, el minimo y los botones */
 .supply-row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  /* Tres columnas: los botones ocupan dos, y asi el nombre no se queda con el ancho del minimo */
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: "name name stock" "meta actions actions";
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
+  gap: 6px 12px;
   padding: 10px 0 10px 10px;
   border-bottom: 1px solid var(--border);
   border-left: 3px solid transparent;
 }
 .supply-row.low { border-left-color: var(--danger); }
-.supply-row.low .supply-qty strong { color: var(--danger); }
+.supply-row.low .supply-stock { color: var(--danger); }
 .supply-row.inactive { opacity: 0.6; }
-.supply-main { display: flex; flex-direction: column; min-width: 0; flex: 1 1 180px; }
 .supply-name {
+  grid-area: name;
+  align-self: start;
+  min-width: 0;
   border: none;
   background: none;
   padding: 0;
@@ -576,8 +578,18 @@ async function loadMovements(supply: Supply, more: boolean) {
   overflow-wrap: anywhere;
 }
 .supply-name:hover { color: var(--accent); }
-.supply-qty { font-size: 14px; }
-.row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.supply-stock {
+  grid-area: stock;
+  align-self: start;
+  justify-self: end;
+  font-family: var(--font-futura-text);
+  font-weight: 900;
+  font-size: 22px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.supply-meta { grid-area: meta; min-width: 0; font-size: 14px; }
+.row-actions { grid-area: actions; justify-content: flex-end; display: flex; gap: 6px; flex-wrap: wrap; }
 .button.small { padding: 6px 10px; font-size: 13px; min-height: 36px; }
 /* Solo icono (el nombre, en el title) */
 .button.icon-action { min-width: 44px; min-height: 40px; }
@@ -619,10 +631,11 @@ async function loadMovements(supply: Supply, more: boolean) {
 @container (min-width: 640px) {
   .supply-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   .supply-row {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name stock" "meta meta" "actions actions";
+    grid-template-rows: auto 1fr auto;
+    align-items: start;
+    gap: 2px 10px;
     min-width: 0;
     padding: 12px;
     background: var(--surface);
@@ -630,13 +643,15 @@ async function loadMovements(supply: Supply, more: boolean) {
     border-radius: 12px;
   }
   .supply-row.low { border-left: 3px solid var(--danger); }
-  .supply-main { flex: 1 1 auto; gap: 2px; }
-  .row-actions { flex-wrap: nowrap; }
+  .row-actions { flex-wrap: nowrap; margin-top: 8px; }
   .row-actions .button { flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px; }
 }
 /* Tablet en vertical: tres columnas */
 @container (min-width: 640px) and (max-width: 899px) {
   .supply-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Fichas estrechas: que una cantidad larga no parta el nombre */
+  .supply-row { column-gap: 8px; }
+  .supply-stock { font-size: 18px; line-height: 1.3; }
 }
 .movements { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .movements li { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: 10px; font-size: 14px; }
