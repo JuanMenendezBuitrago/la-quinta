@@ -16,6 +16,7 @@ import { LoyaltyTransaction } from "../loyalty/model";
 import { StockMovement } from "../inventory/model";
 import { NewsletterCampaign } from "../newsletter/model";
 import { Shift } from "../shifts/model";
+import { Task } from "../tasks/model";
 import { staffActivity } from "./activity";
 import { fuzzyFilter } from "../../lib/fuzzy";
 
@@ -398,6 +399,8 @@ export const usersResolvers = {
       await removeAvatarFile(deleted.avatar, UPLOAD_DIR);
       // Sus turnos son planificacion, no un registro de lo hecho: se van con la cuenta.
       await Shift.deleteMany({ staffId: deleted._id });
+      // Sus tareas siguen haciendo falta: pasan a las otras personas asignadas o, sin nadie, a quien pueda.
+      await Task.updateMany({ assigneeIds: deleted._id }, { $pull: { assigneeIds: deleted._id } });
       return true;
     },
   },

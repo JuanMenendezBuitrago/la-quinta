@@ -34,6 +34,8 @@ import { expensesTypeDefs } from "../modules/expenses/schema";
 import { expensesResolvers } from "../modules/expenses/resolvers";
 import { shiftsTypeDefs } from "../modules/shifts/schema";
 import { shiftsResolvers } from "../modules/shifts/resolvers";
+import { tasksTypeDefs } from "../modules/tasks/schema";
+import { tasksResolvers } from "../modules/tasks/resolvers";
 import { competitorsTypeDefs } from "../modules/competitors/schema";
 import { competitorsResolvers } from "../modules/competitors/resolvers";
 import { suppliersTypeDefs } from "../modules/suppliers/schema";
@@ -77,6 +79,7 @@ const typeDefs = mergeTypeDefs([
   photosTypeDefs,
   expensesTypeDefs,
   shiftsTypeDefs,
+  tasksTypeDefs,
   competitorsTypeDefs,
   suppliersTypeDefs,
   payrollTypeDefs,
@@ -103,6 +106,7 @@ const resolvers = mergeResolvers([
   photosResolvers,
   expensesResolvers,
   shiftsResolvers,
+  tasksResolvers,
   competitorsResolvers,
   suppliersResolvers,
   payrollResolvers,

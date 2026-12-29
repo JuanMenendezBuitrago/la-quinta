@@ -56,7 +56,7 @@ mongo: ## Abre mongosh contra la base local
 
 # --- Comprobaciones ---------------------------------------------------------
 
-test: ## Pruebas de la API (cobros y sellos) con mongo y redis desechables
+test: ## Pruebas de la API (cobros, sellos, tareas…) con mongo y redis desechables
 	@trap 'docker rm -fv laquinta-test-mongo laquinta-test-redis >/dev/null 2>&1' EXIT; \
 	docker run -d --name laquinta-test-mongo --ulimit nofile=64000:64000 -p 127.0.0.1:27091:27017 mongo:7 >/dev/null && \
 	docker run -d --name laquinta-test-redis -p 127.0.0.1:6391:6379 redis:7-alpine >/dev/null && \

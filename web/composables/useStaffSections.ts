@@ -22,6 +22,8 @@ export const STAFF_SECTIONS = [
   { id: "caja", label: "Cierre de caja", group: "local", roles: ["gestion"] },
   // Turnos del personal: todos los ven, solo gestion los cambia.
   { id: "horarios", label: "Horarios", group: "local", roles: ["barra", "gestion"] },
+  // Tareas asignadas al personal: todos las ven y las dan por hechas, solo gestion las crea y cambia.
+  { id: "tareas", label: "Tareas", group: "local", roles: ["barra", "gestion"] },
   // Solo gestion: muestra datos personales (la politica de privacidad limita el acceso a quien lo necesita).
   { id: "clientes", label: "Clientes", group: "local", roles: ["barra", "gestion"] },
   { id: "personal", label: "Personal", group: "local", roles: ["gestion"] },

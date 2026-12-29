@@ -512,6 +512,11 @@
         <ShiftsAdmin />
       </section>
 
+      <!-- Tareas asignadas al personal -->
+      <section v-else-if="activeTab === 'tareas'">
+        <TasksAdmin />
+      </section>
+
       <section v-else-if="activeTab === 'pie'">
         <SiteSettingsAdmin />
       </section>
@@ -621,6 +626,7 @@ import OrderItems from "~/components/OrderItems.vue";
 import HistoryFilters from "~/components/HistoryFilters.vue";
 import InventoryAdmin from "~/components/InventoryAdmin.vue";
 import ShiftsAdmin from "~/components/ShiftsAdmin.vue";
+import TasksAdmin from "~/components/TasksAdmin.vue";
 import { formatQty, useInventoryAlerts } from "~/composables/useInventory";
 import { goToSection, STAFF_SECTIONS, usePendingPhotosCount, useStaffBadges, useStaffSection } from "~/composables/useStaffSections";
 
@@ -908,7 +914,7 @@ async function doCancel(order: any) {
 const activeTab = useStaffSection();
 // Secciones con diseño ancho de dos columnas en pantallas apaisadas (.wide-layout en assets/main.css):
 // su titulo se alinea con las columnas.
-const WIDE_SECTIONS: string[] = ["caja", "tomar", "opiniones", "personal", "portada", "cafe", "novedades", "clientes", "carta", "pie", "historial", "horarios", "competencia", "proveedores", "precios", "fotos", "mis-fotos"];
+const WIDE_SECTIONS: string[] = ["caja", "tomar", "opiniones", "personal", "portada", "cafe", "novedades", "clientes", "carta", "pie", "historial", "horarios", "tareas", "competencia", "proveedores", "precios", "fotos", "mis-fotos"];
 const sectionLabel = computed(() => STAFF_SECTIONS.find((s) => s.id === activeTab.value)?.label ?? "");
 const selectTab = goToSection;
 
@@ -932,7 +938,14 @@ watch(pendingPhotosResult, (r) => {
   if (r) pendingPhotos.value = r.pendingProductPhotosCount;
 });
 
-// Contadores del menu: pedidos en cola, insumos bajo minimo y fotos por moderar.
+// Tareas pendientes para hoy o atrasadas (las propias; en una cuenta compartida, las de todos).
+const { result: dueTasksResult } = useQuery<{ dueTasksCount: number }>(
+  gql`query DueTasksCount { dueTasksCount }`,
+  null,
+  () => ({ enabled: isLoggedIn.value, pollInterval: 60_000, fetchPolicy: "cache-and-network" })
+);
+
+// Contadores del menu: pedidos en cola, insumos bajo minimo, tareas para hoy y fotos por moderar.
 const badges = useStaffBadges();
 watchEffect(() => {
   badges.value = {
@@ -941,6 +954,7 @@ watchEffect(() => {
       .filter((g: { status: string }) => g.status !== "COBRADO")
       .reduce((sum: number, g: { orders: unknown[] }) => sum + g.orders.length, 0),
     inventario: lowCount.value,
+    tareas: dueTasksResult.value?.dueTasksCount ?? 0,
     fotos: pendingPhotos.value,
   };
 });
