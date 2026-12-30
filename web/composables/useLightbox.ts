@@ -5,6 +5,8 @@ export interface LightboxProduct {
   name: string;
   description?: string | null;
   priceCents: number;
+  offerPriceCents?: number | null;
+  isCombo?: boolean;
   allergens?: string[];
   imageUrl?: string | null;
   /** Mas fotos del producto (Carta): salen en la tira «Más fotos», antes de las de clientes. */

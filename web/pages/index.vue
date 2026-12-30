@@ -90,13 +90,24 @@
             <p v-if="item.description && (!showPhotos || (item.imageUrl && category.sizes[i] === 'GRANDE'))" class="item-desc">{{ item.description }}</p>
             <div class="price-row">
               <span v-if="item.offerPriceCents != null" class="item-price price on-offer">
-                <s class="was">{{ menuPrice(item.priceCents) }}</s> {{ menuPrice(item.offerPriceCents) }}
+                <s class="was">{{ menuPrice(item.priceCents) }}</s>
+                <template v-if="category.prices[i].variants.length">
+                  <span v-for="v in category.prices[i].variants" :key="v.id" class="variant"><span class="variant-name">{{ v.name }}</span> {{ menuPrice(v.cents) }}</span>
+                </template>
+                <template v-else>{{ menuPrice(item.offerPriceCents) }}</template>
                 <span class="offer-tag">{{ item.offerName }}</span>
+              </span>
+              <!-- Dos versiones con distinto precio (jugo en agua o en leche): el de cada una -->
+              <span v-else-if="category.prices[i].variants.length" class="item-price price variants">
+                <span v-for="v in category.prices[i].variants" :key="v.id" class="variant"><span class="variant-name">{{ v.name }}</span> {{ menuPrice(v.cents) }}</span>
               </span>
               <span v-else class="item-price price" :title="abbreviated ? formatPrice(item.priceCents) : undefined">{{ item.sizes ? "desde " : "" }}{{ menuPrice(item.priceCents) }}</span>
               <span v-if="givesStamp(item)" class="stamp-mark" :title="stampTitle" role="img" :aria-label="stampTitle" />
               <span v-if="item.featured" class="featured-tag" title="Recomendado"><Star :size="10" :stroke-width="2.4" aria-hidden="true" /><span class="featured-text">Recomendado</span></span>
             </div>
+            <p v-if="category.prices[i].extras.length" class="item-extras">
+              <span v-for="e in category.prices[i].extras" :key="e.name">{{ e.name }}&nbsp;+{{ menuPrice(e.cents) }}</span>
+            </p>
           </div>
           <button
             v-if="canOrder"
@@ -177,6 +188,7 @@ import {
   type MenuOffer,
 } from "~/composables/useMenu";
 import { bentoStyles, type TileSize } from "~/utils/bento";
+import { tileExtras, tileVariants } from "~/utils/optionPrices";
 import { useLightbox } from "~/composables/useLightbox";
 import { useMenuSeo } from "~/composables/useSeo";
 import { useImageUrl } from "~/composables/useImageUrl";
@@ -261,7 +273,8 @@ const sections = computed(() => {
   // Mosaico: cada producto ocupa lo que se le puso en Carta. En «Favoritos», todos igual.
   return all.map((c) => {
     const sizes = c.entries.map((e): TileSize => (c.id === FAVORITES_ID ? "NORMAL" : e.tileSize));
-    return { ...c, sizes, tiles: bentoStyles(sizes) };
+    const prices = c.entries.map((e) => ({ variants: tileVariants(e), extras: tileExtras(e) }));
+    return { ...c, sizes, tiles: bentoStyles(sizes), prices };
   });
 });
 
@@ -631,6 +644,13 @@ function openProduct(item: any) {
 .item-price { font-size: 14px; font-weight: 600; white-space: nowrap; }
 .item-price.on-offer { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; white-space: normal; }
 .item-price .was { font-weight: 400; opacity: 0.65; }
+/* Con dos versiones, cada una con su precio; si no caben en una fila, una debajo de otra */
+.item-price.variants { display: inline-flex; flex-wrap: wrap; gap: 0 10px; min-width: 0; }
+.variant { white-space: nowrap; }
+.variant-name { font-size: 0.86em; font-weight: 500; }
+/* Opciones con recargo (leche de avena, chantilly): en pequeño, debajo del precio */
+.item-extras { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 2px 0 0; font-size: 11px; line-height: 1.3; opacity: 0.9; }
+.item.text-only .item-extras { justify-content: center; color: var(--text-muted); }
 /* Precio y, si el producto esta destacado, la pastilla a su derecha */
 .price-row { display: flex; align-items: center; gap: 4px; }
 .item.text-only .price-row { justify-content: center; }

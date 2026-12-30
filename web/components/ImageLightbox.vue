@@ -167,6 +167,19 @@
                     </button>
                   </div>
                 </div>
+                <!-- Sin pedidos desde la web: las mismas opciones, solo para consultar lo que cuestan -->
+                <template v-if="!canOrder">
+                  <div v-for="g in optionPrices" :key="g.id" class="option-prices">
+                    <span class="lightbox-qty-label">{{ g.label }}</span>
+                    <ul>
+                      <li v-for="o in g.options" :key="o.id">
+                        <span>{{ o.name }}</span>
+                        <span v-if="!o.isExtra || o.cents" class="price">{{ o.isExtra ? "+" : "" }}{{ menuPrice(o.cents) }}</span>
+                        <span v-else class="option-included">sin recargo</span>
+                      </li>
+                    </ul>
+                  </div>
+                </template>
                 <div v-if="canOrder" class="lightbox-qty-row">
                   <span class="lightbox-qty-label">Cantidad en el pedido</span>
                   <div class="qty">
@@ -204,6 +217,7 @@ import {
 } from "~/composables/useMenu";
 import { useCustomerOrdering, useMaxPhotoStamps, useMenuPriceFormat } from "~/composables/useSiteSettings";
 import type { LightboxProduct } from "~/composables/useLightbox";
+import { groupPrices } from "~/utils/optionPrices";
 import { gql } from "graphql-tag";
 import { useImageUrl } from "~/composables/useImageUrl";
 
@@ -347,6 +361,11 @@ function choose(groupId: string, optionId: string) {
   const synced = syncComboOptions(props.product?.modifiers, before, after);
   selected.value = Object.fromEntries(synced.map((o) => [o.groupId, o.id]));
 }
+const optionPrices = computed(() => {
+  const product = props.product;
+  if (!product) return [];
+  return (product.modifiers ?? []).map((m) => ({ id: m.group.id, label: modifierLabel(m), options: groupPrices(product, m) }));
+});
 const missing = computed(() => missingModifiers(props.product?.modifiers, chosenOptions.value));
 const unitPriceCents = computed(
   () => (target.value ? priceNow(target.value) : 0) + chosenOptions.value.reduce((sum, o) => sum + o.priceDeltaCents, 0)
@@ -548,6 +567,20 @@ function formatPrice(priceCents: number) {
 }
 .coffee-facts dt { color: var(--text-muted); }
 .coffee-facts dd { margin: 0; color: var(--text); }
+
+.option-prices { margin-top: 14px; }
+.option-prices ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.option-prices li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+.option-prices li:last-child { border-bottom: none; }
+.option-prices .price { font-weight: 600; white-space: nowrap; }
+.option-included { color: var(--text-muted); }
 
 .lightbox-modifier { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
 .modifier-chips { display: flex; flex-wrap: wrap; gap: 6px; }
