@@ -3,7 +3,7 @@ import { GraphQLContext, requireStaff } from "../../graphql/context";
 import { Preparation, Supply } from "../inventory/model";
 import { recordCostChange, recordOfferChange } from "../costs/model";
 import { MAX_QTY, roundQty } from "../inventory/stock";
-import { MAX_SUPPLIER_PRICES, removeSupplierFile, Supplier, SupplierDoc, SupplierPriceDoc } from "./model";
+import { MAX_SUPPLIER_PRICES, removeSupplierFile, Supplier, SupplierDoc, SupplierKind, SupplierPriceDoc } from "./model";
 
 const gestion = (ctx: GraphQLContext) => requireStaff(ctx, ["gestion"]);
 
@@ -16,7 +16,7 @@ async function find(id: string) {
 
 const clean = (v: string | null | undefined, max: number) => v?.trim().slice(0, max) || undefined;
 
-function supplierFields(input: { name: string; contactName?: string | null; phone?: string | null; email?: string | null; notes?: string | null }) {
+function supplierFields(input: { name: string; kind?: SupplierKind | null; contactName?: string | null; phone?: string | null; email?: string | null; notes?: string | null }) {
   const name = input.name.trim();
   if (!name) throw new Error("Escribe el nombre del proveedor");
   if (name.length > 120) throw new Error("El nombre es demasiado largo");
@@ -24,6 +24,7 @@ function supplierFields(input: { name: string; contactName?: string | null; phon
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("El email no es válido");
   return {
     name,
+    ...(input.kind ? { kind: input.kind } : {}),
     contactName: clean(input.contactName, 120),
     phone: clean(input.phone, 40),
     email,
@@ -92,6 +93,7 @@ function supplierToGraphQL(doc: SupplierDoc, mains: Set<string>) {
   return {
     id: doc._id.toString(),
     name: doc.name,
+    kind: doc.kind ?? "PRODUCTOS",
     contactName: doc.contactName ?? null,
     phone: doc.phone ?? null,
     email: doc.email ?? null,

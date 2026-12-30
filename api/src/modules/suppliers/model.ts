@@ -63,9 +63,14 @@ export interface SupplierFileDoc {
   uploadedByName?: string;
 }
 
+/** Que nos vende: mercancia, servicios (mantenimiento, internet, contabilidad...) o las dos cosas. */
+export const SUPPLIER_KINDS = ["PRODUCTOS", "SERVICIOS", "AMBOS"] as const;
+export type SupplierKind = (typeof SUPPLIER_KINDS)[number];
+
 export interface SupplierDoc {
   _id: Types.ObjectId;
   name: string;
+  kind?: SupplierKind; // sin el (los de antes de existir el campo): PRODUCTOS
   contactName?: string;
   phone?: string;
   email?: string;
@@ -99,6 +104,7 @@ const fileSchema = new Schema<SupplierFileDoc>({
 const supplierSchema = new Schema<SupplierDoc>(
   {
     name: { type: String, required: true, trim: true, maxlength: 120 },
+    kind: { type: String, enum: SUPPLIER_KINDS, default: "PRODUCTOS" },
     contactName: { type: String, trim: true, maxlength: 120 },
     phone: { type: String, trim: true, maxlength: 40 },
     email: { type: String, trim: true, lowercase: true, maxlength: 200 },

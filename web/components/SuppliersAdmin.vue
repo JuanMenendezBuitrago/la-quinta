@@ -74,7 +74,10 @@
           <div v-else class="card stack detail">
             <div class="detail-head">
               <div v-if="!editingInfo" class="info">
-                <h3>{{ selected.name }}</h3>
+                <h3 class="name-line">
+                  {{ selected.name }}
+                  <span class="kind-chip"><component :is="kindOf(selected).icon" :size="13" :stroke-width="1.8" aria-hidden="true" /> {{ kindOf(selected).label }}</span>
+                </h3>
                 <p v-if="selected.contactName || selected.phone || selected.email" class="contact">
                   <span v-if="selected.contactName">{{ selected.contactName }}</span>
                   <a v-if="selected.phone" :href="`tel:${selected.phone.replace(/[^\d+]/g, '')}`"><Phone :size="14" :stroke-width="1.8" aria-hidden="true" /> {{ selected.phone }}</a>
@@ -110,8 +113,8 @@
               <ul v-if="selected.prices.length" class="prices">
                 <li v-for="p in selected.prices" :key="p.id" class="price">
                   <form v-if="editingPriceId === p.id" class="price-edit" @submit.prevent="savePriceData(p)" @keydown.esc="editingPriceId = null">
-                    <input v-model="priceEdit.product" required maxlength="120" placeholder="Producto" aria-label="Producto" />
-                    <input v-model="priceEdit.presentation" maxlength="60" placeholder="Presentación" aria-label="Presentación" />
+                    <input v-model="priceEdit.product" required maxlength="120" :placeholder="words.item" :aria-label="words.item" />
+                    <input v-model="priceEdit.presentation" maxlength="60" :placeholder="words.format" :aria-label="words.format" />
                     <input v-model="priceEdit.notes" maxlength="200" placeholder="Notas" aria-label="Notas" />
                     <button class="icon-button small accent" type="submit" aria-label="Guardar" title="Guardar" :disabled="busy || !priceEdit.product.trim()">
                       <Check :size="15" :stroke-width="2.2" aria-hidden="true" />
@@ -122,11 +125,11 @@
                   </form>
                   <div v-else class="price-main">
                     <strong>{{ p.product }}</strong><span v-if="p.presentation" class="muted"> · {{ p.presentation }}</span>
-                    <button class="icon-button tiny" type="button" aria-label="Editar producto, presentación y notas" title="Editar producto, presentación y notas" :disabled="busy" @click="startEditPrice(p)">
+                    <button class="icon-button tiny" type="button" :aria-label="words.edit" :title="words.edit" :disabled="busy" @click="startEditPrice(p)">
                       <Pencil :size="13" :stroke-width="1.8" aria-hidden="true" />
                     </button>
                     <span v-if="p.notes" class="muted sub">{{ p.notes }}</span>
-                    <button v-if="linkingId !== p.id" class="supply-link" :class="{ on: p.supplyId }" type="button" :disabled="busy" @click="startLink(p)">
+                    <button v-if="linkingId !== p.id && (p.supplyId || sellsProducts)" class="supply-link" :class="{ on: p.supplyId }" type="button" :disabled="busy" @click="startLink(p)">
                       <component :is="p.supplyId ? Link2 : Link2Off" :size="13" :stroke-width="1.8" aria-hidden="true" />
                       <template v-if="supplyOf(p)">
                         {{ supplyOf(p)!.name }} · {{ formatUnitCost(p.priceCents / p.packQty!, supplyOf(p)!.unit) }}<template v-if="p.main"> · habitual</template>
@@ -160,10 +163,10 @@
                   />
                 </li>
               </ul>
-              <p v-else class="muted hint">Apunta lo que le compras y a qué precio. Si cambia, cámbialo aquí y se guarda el anterior.</p>
+              <p v-else class="muted hint">Apunta {{ sellsProducts ? "lo que le compras y a qué precio" : "los servicios que te presta y lo que cobra" }}. Si cambia, cámbialo aquí y se guarda el anterior.</p>
               <form class="add-price" @submit.prevent="addPrice">
-                <input v-model="priceForm.product" placeholder="Producto" maxlength="120" aria-label="Producto" required />
-                <input v-model="priceForm.presentation" placeholder="Presentación (bolsa 1 kg…)" maxlength="60" aria-label="Presentación" />
+                <input v-model="priceForm.product" :placeholder="words.item" maxlength="120" :aria-label="words.item" required />
+                <input v-model="priceForm.presentation" :placeholder="words.formatHint" maxlength="60" :aria-label="words.format" />
                 <input v-model="priceForm.price" type="number" inputmode="numeric" min="0" step="1" placeholder="Precio" aria-label="Precio" required />
                 <button class="button secondary" type="submit" :disabled="busy || !priceForm.product.trim() || priceForm.price === ''">Añadir</button>
               </form>
@@ -206,6 +209,7 @@
         <!-- Listado -->
         <aside class="wide-aside wide-aside--sticky list">
           <input v-if="suppliers.length > 6" v-model="listFilter" type="search" placeholder="Buscar proveedor" aria-label="Buscar proveedor" />
+          <SegmentedControl v-if="hasKinds" v-model="kindFilter" aria-label="Filtrar proveedores" :options="KIND_FILTERS" />
           <p v-if="loading && !suppliers.length" class="muted">Cargando…</p>
           <button
             v-for="s in filteredSuppliers"
@@ -215,6 +219,7 @@
             :class="{ on: s.id === selectedId }"
             @click="select(s.id)"
           >
+            <component :is="kindOf(s).icon" :size="18" :stroke-width="1.8" :aria-label="kindOf(s).label" class="kind-icon" />
             <span class="list-text">
               <strong>{{ s.name }}</strong>
               <span class="muted">{{ countLabel(s) }}</span>
@@ -233,7 +238,7 @@ import { Check, FileSpreadsheet, FileText, File as FileIcon, History, ImageIcon,
 import CostChanges from "~/components/CostChanges.vue";
 import EmptyState from "~/components/EmptyState.vue";
 import SegmentedControl from "~/components/SegmentedControl.vue";
-import SupplierInfoFields, { type SupplierInfoForm } from "~/components/SupplierInfoFields.vue";
+import SupplierInfoFields, { KIND_OPTIONS, type SupplierInfoForm, type SupplierKind } from "~/components/SupplierInfoFields.vue";
 import SupplierPriceLink from "~/components/SupplierPriceLink.vue";
 import { formatCop, formatUnitCost, LINK_SUPPLIER_PRICE, PREPARATIONS_QUERY, SUPPLIES_QUERY, useRefreshCostAlerts, type Preparation, type Supply } from "~/composables/useInventory";
 import { useShownStaffBadges } from "~/composables/useStaffSections";
@@ -264,6 +269,7 @@ interface SupplierFile {
 interface Supplier {
   id: string;
   name: string;
+  kind: SupplierKind;
   contactName: string | null;
   phone: string | null;
   email: string | null;
@@ -273,7 +279,7 @@ interface Supplier {
 }
 
 const FIELDS = `
-  id name contactName phone email notes
+  id name kind contactName phone email notes
   prices { id product presentation priceCents notes previousPriceCents priceUpdatedAt supplyId packQty main }
   files { id fileName mimeType size uploadedAt uploadedByName }
 `;
@@ -329,14 +335,25 @@ const suggestions = computed(() => {
 });
 
 const listFilter = ref("");
+// Productos o servicios: el filtro sale solo si hay de los dos. Los de «Ambos» salen en cualquiera.
+const kindOf = (s: Supplier) => KIND_OPTIONS.find((k) => k.value === s.kind) ?? KIND_OPTIONS[0];
+const KIND_FILTERS = [
+  { value: "TODOS" as const, label: "Todos" },
+  { value: "PRODUCTOS" as const, label: "Productos" },
+  { value: "SERVICIOS" as const, label: "Servicios" },
+];
+const kindFilter = ref<(typeof KIND_FILTERS)[number]["value"]>("TODOS");
+const hasKinds = computed(() => new Set(suppliers.value.map((s) => s.kind)).size > 1);
 /** Sin tildes ni mayusculas, para buscar. */
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 const filteredSuppliers = computed(() => {
   const q = fold(listFilter.value);
-  return q ? suppliers.value.filter((s) => fold(s.name).includes(q)) : suppliers.value;
+  const kind = hasKinds.value ? kindFilter.value : "TODOS";
+  return suppliers.value.filter((s) => (!q || fold(s.name).includes(q)) && (kind === "TODOS" || s.kind === kind || s.kind === "AMBOS"));
 });
 const unlinkedLabel = (s: Supplier) => {
-  const n = s.prices.filter((p) => !p.supplyId).length;
+  // Un servicio no es un insumo: no hay nada que enlazar.
+  const n = s.kind === "SERVICIOS" ? 0 : s.prices.filter((p) => !p.supplyId).length;
   return n ? `${n} sin enlazar` : "";
 };
 const countLabel = (s: Supplier) =>
@@ -346,11 +363,17 @@ const countLabel = (s: Supplier) =>
 
 const selectedId = ref<string | null>(null);
 const selected = computed(() => suppliers.value.find((s) => s.id === selectedId.value) ?? null);
+const sellsProducts = computed(() => selected.value?.kind !== "SERVICIOS");
+const words = computed(() =>
+  sellsProducts.value
+    ? { item: "Producto", format: "Presentación", formatHint: "Presentación (bolsa 1 kg…)", edit: "Editar producto, presentación y notas" }
+    : { item: "Servicio", format: "Cada cuánto", formatHint: "Cada cuánto (mes, visita…)", edit: "Editar servicio, frecuencia y notas" }
+);
 
 const busy = ref(false);
 const formError = ref("");
 const creating = ref(false);
-const emptyInfo = (): SupplierInfoForm => ({ name: "", contactName: "", phone: "", email: "", notes: "" });
+const emptyInfo = (): SupplierInfoForm => ({ name: "", kind: "PRODUCTOS", contactName: "", phone: "", email: "", notes: "" });
 const newForm = reactive<SupplierInfoForm>(emptyInfo());
 const editingInfo = ref(false);
 const infoForm = reactive<SupplierInfoForm>(emptyInfo());
@@ -401,6 +424,7 @@ async function run(mutation: any, variables: Record<string, unknown>) {
 
 const infoInput = (f: SupplierInfoForm) => ({
   name: f.name.trim(),
+  kind: f.kind,
   contactName: f.contactName.trim() || null,
   phone: f.phone.trim() || null,
   email: f.email.trim() || null,
@@ -418,7 +442,7 @@ async function create() {
 function startEditInfo() {
   if (!selected.value) return;
   const s = selected.value;
-  Object.assign(infoForm, { name: s.name, contactName: s.contactName ?? "", phone: s.phone ?? "", email: s.email ?? "", notes: s.notes ?? "" });
+  Object.assign(infoForm, { name: s.name, kind: s.kind, contactName: s.contactName ?? "", phone: s.phone ?? "", email: s.email ?? "", notes: s.notes ?? "" });
   editingInfo.value = true;
 }
 async function saveInfo() {
@@ -664,6 +688,9 @@ const compareRows = computed(() => {
 .stack h3, .detail-head h3 { margin: 0; }
 .detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .info { min-width: 0; }
+.name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.kind-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border: 1px solid var(--border-strong); border-radius: 999px; color: var(--text-muted); font-family: var(--font-sans); font-size: 12.5px; font-weight: 600; }
+.kind-icon { flex-shrink: 0; color: var(--text-muted); }
 .contact { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 0; font-size: 14px; }
 .contact a { display: inline-flex; align-items: center; gap: 5px; color: inherit; }
 .notes { margin: 6px 0 0; font-size: 14px; white-space: pre-line; }

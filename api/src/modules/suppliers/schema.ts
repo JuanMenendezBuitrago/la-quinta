@@ -1,8 +1,16 @@
 export const suppliersTypeDefs = /* GraphQL */ `
+  """Que vende un proveedor."""
+  enum SupplierKind {
+    PRODUCTOS
+    SERVICIOS
+    AMBOS
+  }
+
   """Proveedor del local (solo gestion). Importes en pesos."""
   type Supplier {
     id: ID!
     name: String!
+    kind: SupplierKind!
     contactName: String
     phone: String
     email: String
@@ -51,6 +59,8 @@ export const suppliersTypeDefs = /* GraphQL */ `
 
   input SupplierInput {
     name: String!
+    """Sin el: PRODUCTOS al crear; al editar, el que tenia."""
+    kind: SupplierKind
     contactName: String
     phone: String
     email: String

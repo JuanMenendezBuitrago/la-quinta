@@ -116,3 +116,18 @@ test("con proveedor habitual, el insumo no cambia de precio ni de unidad; borrar
   const [s] = await api<any[]>(GESTION, `{ suppliers ${PRECIOS} }`);
   assert.deepEqual({ ...s.prices[0] }, { id: p.priceId, priceCents: 5000, supplyId: null, packQty: null, main: false });
 });
+
+test("un proveedor es de productos, de servicios o de ambos; editar sin decirlo no lo cambia", async () => {
+  const crear = (input: object) => api(GESTION, `mutation($input: SupplierInput!) { createSupplier(input: $input) { id kind } }`, { input });
+  const editar = (id: string, input: object) =>
+    api(GESTION, `mutation($id: ID!, $input: SupplierInput!) { updateSupplier(id: $id, input: $input) { kind } }`, { id, input });
+  assert.equal((await crear({ name: "Lácteos" })).kind, "PRODUCTOS");
+  const tecnico = await crear({ name: "Técnico", kind: "SERVICIOS" });
+  assert.equal(tecnico.kind, "SERVICIOS");
+  assert.equal((await editar(tecnico.id, { name: "Técnico de la cafetera" })).kind, "SERVICIOS");
+  assert.equal((await editar(tecnico.id, { name: "Técnico", kind: "AMBOS" })).kind, "AMBOS");
+  // Los de antes de existir el campo.
+  await Supplier.collection.insertOne({ name: "Antiguo", prices: [], files: [] } as any);
+  const todos = await api<any[]>(GESTION, `{ suppliers { name kind } }`);
+  assert.equal(todos.find((s) => s.name === "Antiguo").kind, "PRODUCTOS");
+});
