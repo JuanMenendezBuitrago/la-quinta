@@ -43,6 +43,14 @@ test("ordenadas por fecha y hora; sin fecha, al final", async () => {
   assert.deepEqual((await lista()).map((t) => t.title), ["antes", "hora", "importante", "dia", "sin fecha"]);
 });
 
+test("las personas de una tarea salen por orden alfabetico, sin contar tildes ni mayusculas", async () => {
+  const ids: string[] = [];
+  for (const name of ["Zoe", "bruno", "Álvaro", "Carla"]) ids.push(await persona({ name }));
+  await crear({ assigneeIds: ids });
+  const [t] = await api<any[]>(BARRA, `{ tasks { assignees { name } } }`);
+  assert.deepEqual(t.assignees.map((p: any) => p.name), ["Álvaro", "bruno", "Carla", "Zoe"]);
+});
+
 test("valida personas, fecha y hora; al editar se puede vaciar lo opcional", async () => {
   await assert.rejects(crear({ title: "  " }), /Escribe/);
   await assert.rejects(crear({ dueDate: "2030-02-30" }), /Fecha/);

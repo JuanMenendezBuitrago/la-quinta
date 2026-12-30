@@ -82,7 +82,9 @@ async function toGraphql(list: TaskDoc[]) {
     id: t._id.toString(),
     title: t.title,
     details: t.details ?? null,
-    assignees: t.assigneeIds.flatMap((id) => byId.get(id.toString()) ?? []),
+    assignees: t.assigneeIds
+      .flatMap((id) => byId.get(id.toString()) ?? [])
+      .sort((a, b) => a.name.localeCompare(b.name, "es")),
     dependsOnIds: (t.dependsOnIds ?? []).map(String),
     dueDate: t.dueDate ?? null,
     dueTime: t.dueTime ?? null,
