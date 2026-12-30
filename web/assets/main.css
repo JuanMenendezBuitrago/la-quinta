@@ -190,6 +190,24 @@ input, select, textarea {
   font-family: var(--font-sans);
   font-size: 15px;
 }
+/*
+ * Fecha y hora: con su aspecto nativo, el celular (sobre todo Safari en iPhone) les da un ancho minimo
+ * propio y no hace caso al de la columna, asi que dos en una fila se solapan. Sin el, miden lo que
+ * les toca; min-height, porque en iPhone se quedan bajos cuando estan vacios.
+ */
+input[type="date"], input[type="time"], input[type="datetime-local"] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 42px;
+}
+input::-webkit-date-and-time-value { margin: 0; text-align: left; }
+/* En el celular se abre tocando cualquier parte del campo: sin el icono cabe entera "02:30 p. m." */
+@media (max-width: 480px) and (pointer: coarse) {
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
+}
 input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
 input:focus, select:focus, textarea:focus {
   outline: none;

@@ -1458,7 +1458,7 @@ async function remove() {
 .dialog-head { display: flex; align-items: center; justify-content: space-between; }
 .dialog-head h2 { margin: 0; }
 .close { width: 40px; height: 40px; border: none; background: transparent; color: var(--text-muted); font-size: 26px; line-height: 1; cursor: pointer; }
-.field { display: flex; flex-direction: column; gap: 6px; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .person-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
 .person-pick {
   display: flex;
@@ -1494,9 +1494,14 @@ async function remove() {
 }
 .day-pick.closed { border-style: dashed; color: var(--text-muted); }
 .day-pick.on { border-color: var(--accent); border-style: solid; background: var(--accent); color: var(--bg); font-weight: 600; }
-.times { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 10px; }
+.times { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 10px; }
 .duration { margin: 0 0 10px; min-width: 56px; text-align: right; font-weight: 600; color: var(--accent); }
 .duration.bad { color: var(--danger); }
+/* Celular: la duracion, en la fila de «Salida», para que las dos horas tengan todo el ancho */
+@media (max-width: 480px) {
+  .times { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .duration { position: absolute; top: 0; right: 0; margin: 0; min-width: 0; font-size: 13px; line-height: 1.5; white-space: nowrap; }
+}
 .quick { display: flex; flex-wrap: wrap; gap: 6px; }
 .quick-btn {
   display: inline-flex;

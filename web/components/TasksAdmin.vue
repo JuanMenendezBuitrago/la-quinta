@@ -407,7 +407,7 @@ function remove() {
 .task-form input, .task-form textarea { width: 100%; min-width: 0; }
 .task-form textarea { resize: vertical; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.when { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.when { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 10px; }
 .when input:disabled { opacity: 0.45; }
 .person-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
 .person-pick {
