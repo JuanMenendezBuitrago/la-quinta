@@ -20,6 +20,8 @@ export const STAFF_SECTIONS = [
   { id: "recetario", label: "Recetario", group: "local", roles: ["barra", "gestion"] },
   // Solo gestion: lo cobrado, los descuadres y los gastos son cifras del negocio.
   { id: "caja", label: "Cierre de caja", group: "local", roles: ["gestion"] },
+  // Lo que cuesta tener abierto el local (gastos fijos y sueldos): solo gestion y, por los sueldos, con su propia cuenta.
+  { id: "operativos", label: "Gastos operativos", group: "local", roles: ["gestion"] },
   // Turnos del personal: todos los ven, solo gestion los cambia.
   { id: "horarios", label: "Horarios", group: "local", roles: ["barra", "gestion"] },
   // Tareas asignadas al personal: todos las ven y las dan por hechas, solo gestion las crea y cambia.
@@ -63,14 +65,15 @@ export function sectionsFor(role: string | undefined, socialMedia = false) {
 
 /**
  * Secciones que ve el personal con sesion: las de su rol, sin "Cola" si esta desactivada. En una
- * cuenta compartida con alguien elegido, sin "Personal": las cuentas solo se tocan entrando con la propia.
+ * cuenta compartida con alguien elegido, sin "Personal" ni "Gastos operativos": las cuentas y los
+ * sueldos solo se ven entrando con la propia.
  */
 export function useVisibleSections() {
   const queueEnabled = useOrderQueueEnabled();
   return computed(() => {
     const staff = useState<{ role: string; actingAs?: unknown; socialMedia?: boolean } | null>("lq-staff").value;
     return sectionsFor(staff?.role, canPublishSocial(staff)).filter(
-      (s) => (queueEnabled.value || s.id !== "cola") && !(staff?.actingAs && s.id === "personal")
+      (s) => (queueEnabled.value || s.id !== "cola") && !(staff?.actingAs && (s.id === "personal" || s.id === "operativos"))
     );
   });
 }

@@ -89,22 +89,8 @@ export interface ActivityShift {
   done: boolean;
 }
 
-/**
- * Resumen de lo que hizo una persona del personal entre dos fechas (ambas incluidas, en hora de la
- * tienda): turnos y horas (normales y extra), lo que se le debe por ellas y lo que quedo a su nombre
- * (pedidos que tomo y cobro, rebajas, cierres, gastos, ajustes de sellos).
- *
- * Horas extra: por semana, de lunes a domingo; las horas de los turnos se suman en orden y las que
- * pasan de las horas normales de la semana (weeklyHours) son extra. Por eso se leen las semanas
- * completas aunque el periodo empiece o acabe a mitad: un turno del dia 1 puede ser extra por los
- * de los dias anteriores. Solo cuentan los turnos ya hechos (hasta ahora); los que quedan del
- * periodo salen aparte como programados.
- */
-export async function staffActivity(member: StaffUserDoc, from: string, to: string, now = new Date()) {
-  if (!isValidDate(from) || !isValidDate(to)) throw new Error("Las fechas deben tener el formato AAAA-MM-DD");
-  if (to < from) throw new Error("La fecha final debe ser posterior a la inicial");
-  if ((Date.parse(to) - Date.parse(from)) / 86_400_000 > MAX_RANGE_DAYS) throw new Error("El periodo es demasiado largo (como mucho un año)");
-
+/** Turnos de una persona entre dos fechas (ambas incluidas): horas normales y extra, y lo que se le debe por las hechas a `now`. */
+export async function shiftPay(member: StaffUserDoc, from: string, to: string, now = new Date()) {
   const staffId = member._id;
   const weeklyMinutes = (member.weeklyHours ?? DEFAULT_WEEKLY_HOURS) * 60;
   const today = storeNow(now);
@@ -146,12 +132,33 @@ export async function staffActivity(member: StaffUserDoc, from: string, to: stri
   const normalPayCents = hourly == null ? null : Math.round((normalMinutes / 60) * hourly);
   const overtimePayCents = overtimeRate == null ? null : Math.round((overtimeMinutes / 60) * overtimeRate);
   const payCents = normalPayCents == null || overtimePayCents == null ? null : normalPayCents + overtimePayCents;
+  return { shifts, workedMinutes, normalMinutes, overtimeMinutes, upcomingCount, upcomingMinutes, normalPayCents, overtimePayCents, payCents };
+}
+
+/**
+ * Resumen de lo que hizo una persona del personal entre dos fechas (ambas incluidas, en hora de la
+ * tienda): turnos y horas (normales y extra), lo que se le debe por ellas y lo que quedo a su nombre
+ * (pedidos que tomo y cobro, rebajas, cierres, gastos, ajustes de sellos).
+ *
+ * Horas extra: por semana, de lunes a domingo; las horas de los turnos se suman en orden y las que
+ * pasan de las horas normales de la semana (weeklyHours) son extra. Por eso se leen las semanas
+ * completas aunque el periodo empiece o acabe a mitad: un turno del dia 1 puede ser extra por los
+ * de los dias anteriores. Solo cuentan los turnos ya hechos (hasta ahora); los que quedan del
+ * periodo salen aparte como programados.
+ */
+export async function staffActivity(member: StaffUserDoc, from: string, to: string, now = new Date()) {
+  if (!isValidDate(from) || !isValidDate(to)) throw new Error("Las fechas deben tener el formato AAAA-MM-DD");
+  if (to < from) throw new Error("La fecha final debe ser posterior a la inicial");
+  if ((Date.parse(to) - Date.parse(from)) / 86_400_000 > MAX_RANGE_DAYS) throw new Error("El periodo es demasiado largo (como mucho un año)");
+
+  const { shifts, workedMinutes, normalMinutes, overtimeMinutes, upcomingCount, upcomingMinutes, normalPayCents, overtimePayCents, payCents } =
+    await shiftPay(member, from, to, now);
 
   // Lo que quedo a su nombre en el periodo (instantes reales, del inicio de `from` al final de `to`).
   const start = storeDayStart(from);
   const end = storeDayStart(addDays(to, 1));
   const range = { $gte: start, $lt: end };
-  const id = new Types.ObjectId(staffId);
+  const id = member._id;
   const sum = async (model: any, match: Record<string, unknown>, field: string) => {
     const [row] = await model.aggregate([{ $match: match }, { $group: { _id: null, count: { $sum: 1 }, cents: { $sum: `$${field}` } } }]);
     return { count: row?.count ?? 0, cents: row?.cents ?? 0 };
