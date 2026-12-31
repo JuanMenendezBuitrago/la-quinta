@@ -99,6 +99,9 @@ export interface MenuItemDoc {
   // Mas fotos del producto, ademas de la principal (imageUrl), puestas por gestion en Carta. Salen
   // en la ficha del producto, antes de las de clientes. Como mucho MAX_EXTRA_IMAGES.
   extraImageUrls: string[];
+  // Video en movimiento de su casilla en la carta (ver photos/tileVideo.ts): recorte y fotograma en
+  // /uploads/, y el registro del video aprobado del que salen.
+  tileVideo?: { photoId: Types.ObjectId; url: string; posterUrl: string };
   modifiers: MenuItemModifierDoc[];
   // Combo de precio cerrado: los productos que incluye (vacio = producto normal). Al entregarlo se
   // descuentan sus recetas.
@@ -142,6 +145,12 @@ const menuItemSchema = new Schema<MenuItemDoc>({
   imageUrl: { type: String },
   realPhoto: { type: Boolean, default: false },
   extraImageUrls: { type: [String], default: [] },
+  tileVideo: {
+    type: new Schema(
+      { photoId: { type: Schema.Types.ObjectId, required: true }, url: { type: String, required: true }, posterUrl: { type: String, required: true } },
+      { _id: false }
+    ),
+  },
   modifiers: { type: [menuItemModifierSchema], default: [] },
   comboItems: { type: [comboSlotSchema], default: [] },
   pairings: { type: [Schema.Types.ObjectId], ref: "MenuItem", default: [] },

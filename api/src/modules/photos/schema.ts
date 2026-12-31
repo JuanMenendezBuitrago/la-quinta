@@ -66,7 +66,7 @@ export const photosTypeDefs = /* GraphQL */ `
     """Si dio el sello de foto aprobada (uno por producto y pedido)."""
     stampAwarded: Boolean!
     """Si es la foto principal del producto ahora mismo: deja de serlo si gestion cambia la imagen
-    en Carta o elige otra (gana el ultimo cambio)."""
+    en Carta o elige otra (gana el ultimo cambio). Un video: si es el de su casilla de la carta."""
     usedAsMain: Boolean!
     reviewedByName: String
     reviewedAt: String
@@ -111,10 +111,13 @@ export const photosTypeDefs = /* GraphQL */ `
     withdrawStaffProductPhoto(id: ID!): Boolean!
     """
     Gestion: aprueba (approve true) o rechaza una foto. Al aprobar da un sello al cliente (uno por
-    producto y pedido; las del personal, no); con setAsMain, ademas la pone como foto principal del producto. Al
+    producto y pedido; las del personal, no); con setAsMain, ademas la pone como foto principal del producto (un
+    video: en movimiento en su casilla de la carta, con un maximo de productos). Al
     rechazar (reason opcional) deja de publicarse, pero el archivo se conserva: solo quien la envio
     puede borrarla. Una aprobada se puede rechazar despues para retirarla de la carta.
     """
     moderateProductPhoto(id: ID!, approve: Boolean!, reason: String, setAsMain: Boolean): StaffProductPhoto!
+    """Gestion: quita un video de la casilla de la carta (sigue aprobado, en la ficha del producto)."""
+    removeTileVideo(id: ID!): Boolean!
   }
 `;

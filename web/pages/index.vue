@@ -58,10 +58,10 @@
     <section v-for="(category, c) in sections" :id="`cat-${category.id}`" :key="category.id" class="category">
       <h2 class="category-title">{{ category.name }}</h2>
       <div class="items">
-        <article v-for="(item, i) in category.entries" :key="item.id" class="item" :class="[`size-${category.sizes[i]}`, { 'no-photo': showPhotos && !item.imageUrl, 'text-only': !showPhotos }]" :style="category.tiles[i]" :title="item.description || undefined">
+        <article v-for="(item, i) in category.entries" :key="item.id" class="item" :class="[`size-${category.sizes[i]}`, { 'no-photo': showPhotos && !tileImage(item), 'text-only': !showPhotos }]" :style="category.tiles[i]" :title="item.description || undefined">
           <MenuPhoto
-            v-if="showPhotos && item.imageUrl"
-            :src="resolveImageUrl(item.imageUrl)"
+            v-if="showPhotos && tileImage(item)"
+            :src="resolveImageUrl(tileImage(item))"
             :name="item.name"
             class="item-image"
             :loading="c === 0 && i < 6 ? 'eager' : 'lazy'"
@@ -85,9 +85,11 @@
             </span>
             <span class="invite-ask">¿Le haces la foto?</span>
           </button>
+          <!-- En «Favoritos» no: el producto ya se ve en movimiento en su categoria -->
+          <TileVideo v-if="showPhotos && item.tileVideo && category.id !== FAVORITES_ID" :src="resolveImageUrl(item.tileVideo.url) ?? ''" :paused="!!lightboxProduct" />
           <div class="item-info">
             <h3 class="item-name">{{ item.name }}</h3>
-            <p v-if="item.description && (!showPhotos || (item.imageUrl && category.sizes[i] === 'GRANDE'))" class="item-desc">{{ item.description }}</p>
+            <p v-if="item.description && (!showPhotos || (tileImage(item) && category.sizes[i] === 'GRANDE'))" class="item-desc">{{ item.description }}</p>
             <div class="price-row">
               <span v-if="item.offerPriceCents != null" class="item-price price on-offer">
                 <s class="was">{{ menuPrice(item.priceCents) }}</s>
@@ -131,7 +133,7 @@
           </button>
           <!-- Foto generada con IA (aun sin una de verdad): sello arriba a la izquierda, junto al corazon si lo hay -->
           <span
-            v-if="showPhotos && item.imageUrl && !item.hasRealPhoto"
+            v-if="showPhotos && item.imageUrl && !item.tileVideo && !item.hasRealPhoto"
             class="ai-badge"
             title="Foto generada con IA"
             role="img"
@@ -439,6 +441,8 @@ function formatPrice(priceCents: number) {
 const { lightboxUrl, lightboxProduct, hasPrev, hasNext, direction, openGallery, closeLightbox, goPrev, goNext } =
   useLightbox();
 const { resolveImageUrl } = useImageUrl();
+// Con video, su fotograma: asi al empezar no se cambia de una imagen a otra.
+const tileImage = (item: MenuEntry) => item.tileVideo?.posterUrl ?? item.imageUrl;
 
 // Lista plana de todos los productos (tambien los que no tienen foto: su ficha va sin ella), en el mismo orden en que aparecen en la
 // carta (categoria a categoria). Es lo que permite el swipe / las flechas de la vista

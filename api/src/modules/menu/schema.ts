@@ -16,6 +16,11 @@ export const menuTypeDefs = /* GraphQL */ `
     GRANDE
   }
 
+  type TileVideo {
+    url: String!
+    posterUrl: String!
+  }
+
   type MenuItem {
     id: ID!
     category: MenuCategory!
@@ -35,6 +40,8 @@ export const menuTypeDefs = /* GraphQL */ `
     hasRealPhoto: Boolean!
     """Mas fotos del producto, ademas de la principal (imageUrl), en orden. Salen en su ficha."""
     extraImageUrls: [String!]!
+    """Video en movimiento para su casilla de la carta (corto y sin sonido) y su fotograma. Pocos productos lo tienen."""
+    tileVideo: TileVideo
     """Combo de precio cerrado: lleva otros productos de la carta (comboItems)."""
     isCombo: Boolean!
     """Partes del combo: un producto fijo o varios para elegir uno al pedir (la eleccion va como

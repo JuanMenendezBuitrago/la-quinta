@@ -23,6 +23,7 @@ export const MENU_QUERY = gql`
         allergens
         imageUrl
         extraImageUrls
+        tileVideo { url posterUrl }
         hasRealPhoto
         isCombo
         pairingIds
@@ -126,6 +127,8 @@ export interface MenuItem {
   imageUrl: string | null;
   /** Mas fotos del producto, ademas de la principal: salen en su ficha. */
   extraImageUrls: string[];
+  /** Video en movimiento de su casilla de la carta, con su fotograma. */
+  tileVideo: { url: string; posterUrl: string } | null;
   /** Tiene una foto de verdad (no una de las generadas con IA, ni ninguna). */
   hasRealPhoto: boolean;
   /** Combo de precio cerrado: lleva otros productos (fijos o uno a elegir de cada parte). */
@@ -346,6 +349,7 @@ export function menuEntries(items: MenuItem[]): MenuEntry[] {
       imageUrl: group.find((i) => i.imageUrl)?.imageUrl ?? null,
       extraImageUrls: [...new Set(group.flatMap((i) => i.extraImageUrls))],
       hasRealPhoto: group.some((i) => i.hasRealPhoto),
+      tileVideo: group.find((i) => i.tileVideo)?.tileVideo ?? null,
       featured: group.some((i) => i.featured),
       tileSize: group.find((i) => i.tileSize !== "NORMAL")?.tileSize ?? "NORMAL",
       modifiers: [],

@@ -9,6 +9,7 @@ import { Order } from "../orders/model";
 import { StaffUser, User } from "../users/model";
 import { awardPhotoStamp, photoStampFits } from "../loyalty/redemption";
 import { removeImageIfUnused } from "../uploads/cleanup";
+import { clearTileVideo, setTileVideo } from "./tileVideo";
 import {
   CustomerPhoto,
   CustomerPhotoDoc,
@@ -37,18 +38,20 @@ async function loadRefs(photos: CustomerPhotoDoc[]) {
     User.find({ _id: { $in: ids("customerId") } }).select("name customerCode deletedAt").lean(),
     Order.find({ _id: { $in: ids("orderId") } }).select("code").lean(),
     StaffUser.find({ _id: { $in: [...ids("reviewedByStaffId"), ...ids("staffId")] } }).select("name").lean(),
-    MenuItem.find({ _id: { $in: ids("menuItemId") } }).select("imageUrl").lean(),
+    MenuItem.find({ _id: { $in: ids("menuItemId") } }).select("imageUrl tileVideo").lean(),
   ]);
   return {
     user: new Map(users.map((u) => [u._id.toString(), u])),
     orderCode: new Map(orders.map((o) => [o._id.toString(), o.code])),
     staffName: new Map(staff.map((s) => [s._id.toString(), s.name])),
     itemImage: new Map(items.map((i) => [i._id.toString(), i.imageUrl ?? null])),
+    tileVideos: new Set(items.map((i) => i.tileVideo?.photoId.toString())),
   };
 }
 
-/** Es la principal solo si el producto sigue teniendo su copia (gana el ultimo cambio de imagen). */
+/** Es la principal solo si el producto sigue teniendo su copia (gana el ultimo cambio de imagen). Un video, si es el de su casilla. */
 function isUsedAsMain(p: CustomerPhotoDoc, refs: Awaited<ReturnType<typeof loadRefs>>) {
+  if (p.mediaType === "VIDEO") return refs.tileVideos.has(p._id.toString());
   return !!p.mainCopyUrl && refs.itemImage.get(p.menuItemId.toString()) === p.mainCopyUrl;
 }
 
@@ -227,6 +230,8 @@ export const photosResolvers = {
       // Un video aun convirtiendose: la conversion ve que ya no esta y borra lo suyo (photos/video.ts).
       await removePhotoFile(photo.url, UPLOAD_DIR);
       await removePhotoFile(photo.posterUrl, UPLOAD_DIR);
+      // El de la casilla de la carta si se quita: sin el registro, gestion no tendria donde quitarlo.
+      await clearTileVideo(photo._id);
       return true;
     },
 
@@ -262,9 +267,9 @@ export const photosResolvers = {
           }
           throw err;
         }
+        await clearTileVideo(photo._id);
       } else {
         if (photo.status === "RECHAZADA" || !photo.url) throw new Error("Una foto rechazada ya no se puede aprobar");
-        if (args.setAsMain && photo.mediaType === "VIDEO") throw new Error("Un vídeo no puede ser la foto principal del producto");
         const wasPending = photo.status === "PENDIENTE";
         photo.set({ status: "APROBADA", rejectReason: undefined, reviewedByStaffId: staff.id, reviewedAt: now });
         if (wasPending) photo.approvedAt = now;
@@ -288,7 +293,9 @@ export const photosResolvers = {
         // Foto principal: una copia en /uploads/ (como las que sube gestion en Carta), para que
         // retirar o rechazar la foto del cliente no deje la carta sin imagen. Reemplaza la que
         // hubiera (la ultima en cambiarse es la que vale) y borra su archivo si nadie mas lo usa.
-        if (args.setAsMain) {
+        // Un video no es la foto principal: se ve en movimiento en la casilla de la carta.
+        if (args.setAsMain && photo.mediaType === "VIDEO") await setTileVideo(photo);
+        else if (args.setAsMain) {
           const ext = path.extname(photo.url);
           const copyUrl = `/uploads/${crypto.randomUUID()}${ext}`;
           await fs.copyFile(path.join(UPLOAD_DIR, "photos", path.basename(photo.url)), path.join(UPLOAD_DIR, path.basename(copyUrl)));
@@ -305,6 +312,12 @@ export const photosResolvers = {
 
       const refs = await loadRefs([photo.toObject()]);
       return toStaffPhoto(photo.toObject(), refs);
+    },
+
+    removeTileVideo: async (_: unknown, args: { id: string }, ctx: GraphQLContext) => {
+      requireStaff(ctx, ["gestion"]);
+      await clearTileVideo(id(args.id));
+      return true;
     },
   },
 };

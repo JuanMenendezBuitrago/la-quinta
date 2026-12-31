@@ -247,6 +247,7 @@ onBeforeUnmount(() => {
 });
 
 function confirmText(photo: SentPhoto) {
+  if (photo.usedAsMain && photo.mediaType === "VIDEO") return "Se está viendo en la carta y dejará de verse. ¿Borrarlo?";
   if (photo.usedAsMain) return "Es la foto principal del producto y lo seguirá siendo (es una copia). ¿Borrar la tuya?";
   if (photo.mediaType === "VIDEO") return photo.status === "APROBADA" ? "Dejará de salir en la ficha del producto. ¿Borrar el vídeo?" : "¿Borrar el vídeo?";
   if (photo.status === "APROBADA") return "Dejará de salir en la ficha del producto. ¿Borrarla?";

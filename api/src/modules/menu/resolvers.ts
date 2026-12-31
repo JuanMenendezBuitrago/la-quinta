@@ -2,6 +2,7 @@ import { GraphQLContext, requireStaff } from "../../graphql/context";
 import { Types } from "mongoose";
 import { MAX_EXTRA_IMAGES, MenuCategory, MenuItem, ModifierGroup, ModifierGroupDoc } from "./model";
 import { removeImageIfUnused } from "../uploads/cleanup";
+import { removeTileFiles } from "../photos/tileVideo";
 import { cleanComboSlots, ComboSlotInput, deleteComboGroups, effectiveModifiers, saveCombo } from "./combo";
 import { optionChanges, recordPriceChanges } from "../pricing/history";
 
@@ -290,6 +291,7 @@ export const menuResolvers = {
       requireStaff(ctx, ["gestion"]);
       const result = await MenuItem.findByIdAndDelete(args.id);
       for (const url of imagesOf(result)) await removeImageIfUnused(url);
+      await removeTileFiles(result?.tileVideo);
       if (result) {
         await deleteComboGroups(result._id);
         // Que no quede sugerido en el «Va bien con» de otros productos.

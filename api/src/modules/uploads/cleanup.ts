@@ -18,7 +18,7 @@ const IMAGE_UPLOAD_PATTERN = /^\/uploads\/[\w.-]+$/;
 export async function removeImageIfUnused(url: string | null | undefined) {
   if (!url || !IMAGE_UPLOAD_PATTERN.test(url)) return;
   const [menu, coffee, hero, recipe, preparation] = await Promise.all([
-    MenuItem.exists({ $or: [{ imageUrl: url }, { extraImageUrls: url }] }),
+    MenuItem.exists({ $or: [{ imageUrl: url }, { extraImageUrls: url }, { "tileVideo.url": url }, { "tileVideo.posterUrl": url }] }),
     Coffee.exists({ imageUrl: url }),
     HeroSlide.exists({ imageUrl: url }),
     Recipe.exists({ "steps.imageUrl": url }),

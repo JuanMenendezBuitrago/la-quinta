@@ -23,6 +23,7 @@
         suma un sello (uno por producto y pedido<template v-if="maxPhotoStamps !== null">, y como mucho {{ maxPhotoStamps }} por tarjeta</template>; si ya tiene la tarjeta llena<template v-if="maxPhotoStamps !== null"> o el tope de fotos</template>, se publica sin sello). Las del personal salen como «Foto de La Quinta» y no dan sellos: son las que
         sustituyen a las fotos hechas con IA, así que lo normal es usarlas como principal. Rechazarla o retirarla la quita de la carta, pero no la borra: quien la envió la sigue viendo en sus fotos enviadas, con el motivo, y solo esa persona puede borrarla. No publiques fotos en las que se reconozca a otras personas.
         «Usar como principal» reemplaza la imagen del producto en la carta; si después se cambia en Carta, vale la última.
+        Un vídeo se puede mostrar en movimiento en la carta: corto, sin sonido y como mucho en 4 productos a la vez, para no gastar los datos de los clientes.
       </p>
 
       <p v-if="message" class="muted notice" :class="{ error: messageIsError }" role="status">{{ message }}</p>
@@ -37,6 +38,7 @@
           :busy="busyId === p.id"
           @approve="(asMain) => moderate(p, true, asMain)"
           @reject="(reason) => moderate(p, false, false, reason)"
+          @remove-tile="removeTile(p)"
         />
       </div>
 
@@ -57,6 +59,7 @@
           :busy="busyId === p.id"
           @approve="(asMain) => moderate(p, true, asMain)"
           @reject="(reason) => moderate(p, false, false, reason)"
+          @remove-tile="removeTile(p)"
         />
       </div>
       <button v-if="approvedPhotos.length < approvedTotal" class="button secondary more" type="button" :disabled="approvedLoading" @click="approved.load(true)">Ver más</button>
@@ -95,6 +98,12 @@ const PHOTOS_QUERY = gql`
 const MODERATE = gql`
   mutation ModerateProductPhoto($id: ID!, $approve: Boolean!, $reason: String, $setAsMain: Boolean) {
     moderateProductPhoto(id: $id, approve: $approve, reason: $reason, setAsMain: $setAsMain) { ${PHOTO_FIELDS} }
+  }
+`;
+
+const REMOVE_TILE_VIDEO = gql`
+  mutation RemoveTileVideo($id: ID!) {
+    removeTileVideo(id: $id)
   }
 `;
 
@@ -177,12 +186,28 @@ async function moderate(p: StaffPhoto, approve: boolean, setAsMain = false, reas
     message.value = !approve
       ? `Foto de ${p.menuItemName} ${p.status === "APROBADA" ? "retirada de la carta" : "rechazada"}.`
       : setAsMain
-        ? `Foto aprobada y puesta como foto principal de ${p.menuItemName}.`
+        ? p.mediaType === "VIDEO" ? `El vídeo de ${p.menuItemName} ya se ve en la carta.` : `Foto aprobada y puesta como foto principal de ${p.menuItemName}.`
         : `Foto de ${p.menuItemName} aprobada.`;
     messageIsError.value = false;
     await Promise.all([main.load(), isWide.value ? approved.load() : null]);
   } catch (err: any) {
     message.value = err?.message ?? "No se pudo guardar";
+    messageIsError.value = true;
+  } finally {
+    busyId.value = "";
+  }
+}
+
+async function removeTile(p: StaffPhoto) {
+  busyId.value = p.id;
+  message.value = "";
+  try {
+    await useMutation(REMOVE_TILE_VIDEO).mutate({ id: p.id });
+    message.value = `El vídeo de ${p.menuItemName} ya solo sale en su ficha.`;
+    messageIsError.value = false;
+    await Promise.all([main.load(), isWide.value ? approved.load() : null]);
+  } catch (err: any) {
+    message.value = err?.message ?? "No se pudo quitar";
     messageIsError.value = true;
   } finally {
     busyId.value = "";
