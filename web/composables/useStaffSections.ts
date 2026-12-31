@@ -80,20 +80,27 @@ export function useVisibleSections() {
   });
 }
 
-/** Seccion activa segun la URL; si no existe o no se ve, la cola (o, sin cola, tomar pedido). */
+/**
+ * Seccion activa segun la URL. Sin seccion (al entrar) o si no se ve: gestion con su propia cuenta, el
+ * resumen; los demas, la cola (o, sin cola, tomar pedido). En una cuenta compartida no se abre en el
+ * resumen aunque sea de gestion: es la de la tablet del mostrador, y lleva sueldos.
+ */
 export function useStaffSection() {
   const route = useRoute();
   const visible = useVisibleSections();
+  const staff = useState<{ shared?: boolean } | null>("lq-staff");
   return computed<StaffSectionId>(() => {
     const requested = route.query.s;
     const match = visible.value.find((s) => s.id === requested);
     if (match) return match.id;
-    return visible.value.some((s) => s.id === "cola") ? "cola" : "tomar";
+    const sees = (id: StaffSectionId) => visible.value.some((s) => s.id === id);
+    if (sees("resumen") && !staff.value?.shared) return "resumen";
+    return sees("cola") ? "cola" : "tomar";
   });
 }
 
 export function goToSection(id: StaffSectionId) {
-  return navigateTo({ path: "/staff", query: id === "cola" ? {} : { s: id } });
+  return navigateTo({ path: "/staff", query: { s: id } });
 }
 
 /**

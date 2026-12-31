@@ -199,7 +199,7 @@ async function run(action: () => Promise<unknown>) {
   loginError.value = "";
   try {
     await action();
-    // Al entrar, siempre la seccion por defecto (la cola o, si esta desactivada, tomar pedido),
+    // Al entrar, siempre la seccion por defecto (ver useStaffSection),
     // aunque se llegara al login desde otra seccion (sesion caducada, enlace...).
     await navigateTo("/staff", { replace: true });
   } catch (err: any) {
