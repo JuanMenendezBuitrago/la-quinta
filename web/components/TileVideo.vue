@@ -1,5 +1,5 @@
 <template>
-  <video v-if="wanted" ref="video" class="tile-video" :class="{ ready }" :src="src" muted loop playsinline preload="auto" disablepictureinpicture aria-hidden="true" tabindex="-1" @playing="ready = true" />
+  <video v-if="wanted" ref="video" class="tile-video" :class="{ ready }" :src="src" muted autoplay loop playsinline preload="auto" disablepictureinpicture aria-hidden="true" tabindex="-1" @playing="ready = true" @canplay="sync" />
   <span v-else ref="marker" class="tile-video" aria-hidden="true" />
 </template>
 
@@ -7,7 +7,8 @@
 /**
  * Video de un producto en su casilla de la carta, encima de su fotograma fijo. No descarga nada hasta
  * que la casilla se ve, y se para al salir de la pantalla o con `paused`. Con ahorro de datos, una
- * conexion lenta o «reducir movimiento» no se carga: se queda el fotograma.
+ * conexion muy lenta (2G) o «reducir movimiento» no se carga: se queda el fotograma. Si el navegador
+ * no lo deja empezar solo (iPhone en modo de bajo consumo), empieza con el primer toque en la pagina.
  */
 const props = defineProps<{ src: string; paused?: boolean }>();
 
@@ -17,10 +18,13 @@ const wanted = ref(false);
 const visible = ref(false);
 const ready = ref(false);
 let observer: IntersectionObserver | null = null;
+// El navegador no lo dejo empezar: se reintenta cuando haya un gesto.
+let blocked = false;
+const GESTURES = ["touchend", "click", "keydown"] as const;
 
 onMounted(() => {
   const connection = (navigator as any).connection;
-  if (connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? "")) return;
+  if (connection?.saveData || /2g/.test(connection?.effectiveType ?? "")) return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   // Se mira la casilla entera, que no cambia al pasar de la marca al video.
   const tile = marker.value?.parentElement;
@@ -31,15 +35,36 @@ onMounted(() => {
   }, { threshold: 0.5 });
   observer.observe(tile);
 });
-onBeforeUnmount(() => observer?.disconnect());
 
-watch([video, visible, () => props.paused], () => {
+function sync() {
   const el = video.value;
   if (!el) return;
-  el.muted = true; // sin el atributo puesto por codigo, algunos navegadores no dejan que empiece solo
-  if (visible.value && !props.paused) el.play().catch(() => {});
-  else el.pause();
-}, { flush: "post" });
+  // Vue solo pone la propiedad `muted`; algunos moviles miran el atributo para dejar que empiece solo.
+  el.defaultMuted = true;
+  el.muted = true;
+  if (!visible.value || props.paused || document.hidden) return el.pause();
+  if (!el.paused) return;
+  el.play().then(
+    () => { blocked = false; },
+    (err: DOMException) => { if (err.name === "NotAllowedError") blocked = true; }
+  );
+}
+const onGesture = () => { if (blocked) sync(); };
+
+onMounted(() => {
+  // Al volver a la pagina (otra app, otra pestaña, boton atras) el movil lo deja parado.
+  document.addEventListener("visibilitychange", sync);
+  window.addEventListener("pageshow", sync);
+  for (const g of GESTURES) document.addEventListener(g, onGesture, { passive: true });
+});
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  document.removeEventListener("visibilitychange", sync);
+  window.removeEventListener("pageshow", sync);
+  for (const g of GESTURES) document.removeEventListener(g, onGesture);
+});
+
+watch([video, visible, () => props.paused], sync, { flush: "post" });
 watch(() => props.src, () => { ready.value = false; });
 </script>
 
