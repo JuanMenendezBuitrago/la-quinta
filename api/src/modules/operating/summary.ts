@@ -10,11 +10,12 @@ const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 /**
  * Sueldos de un mes: horas de los turnos (con sus extras) y pluses de cada persona. Se calcula como
  * si el mes ya hubiera acabado, para que en el que esta en curso cuenten tambien los turnos programados.
+ * Las cuentas desactivadas no cuentan, tampoco en los meses en que trabajaron.
  */
 async function wagesOf(month: string, last: string) {
   const monthEnd = storeDayStart(addDays(last, 1));
   const [staff, settings] = await Promise.all([
-    StaffUser.find({ shared: { $ne: true } }).sort({ name: 1 }).lean<StaffUserDoc[]>(),
+    StaffUser.find({ active: { $ne: false }, shared: { $ne: true } }).sort({ name: 1 }).lean<StaffUserDoc[]>(),
     loadPayrollSettings(),
   ]);
   const rows = await Promise.all(

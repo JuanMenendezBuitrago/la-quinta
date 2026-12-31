@@ -43,6 +43,8 @@ test("los sueldos salen de los turnos del mes, con las extra; sin tarifa, avisa"
   const ana = await persona("Ana", { hourlyRateCents: 10_000, overtimeRateCents: 20_000, weeklyHours: 8 });
   const beto = await persona("Beto");
   await persona("Compartida", { shared: true, hourlyRateCents: 10_000 });
+  const ida = await persona("Ida", { active: false, hourlyRateCents: 10_000 });
+  await turno(ida._id, "2027-02-08", "09:00", "10:00"); // desactivada: no cuenta
   await persona("SinTurnos", { hourlyRateCents: 10_000 });
   await turno(ana._id, "2027-02-01", "09:00", "19:00"); // 8 normales y 2 extra
   await turno(ana._id, "2027-03-01", "09:00", "19:00"); // otro mes
