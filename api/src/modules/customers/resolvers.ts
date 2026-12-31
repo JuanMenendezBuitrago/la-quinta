@@ -1,6 +1,8 @@
 import { Types } from "mongoose";
 import { GraphQLContext, requireStaff } from "../../graphql/context";
 import { User, StaffUser, UserDoc } from "../users/model";
+import { addDays, storeDayStart, storeNow } from "../users/activity";
+import { env } from "../../config/env";
 import { Order } from "../orders/model";
 import { LoyaltyTransaction } from "../loyalty/model";
 import { rewardThresholdStamps } from "../settings/resolvers";
@@ -75,12 +77,41 @@ function summary(user: UserDoc, stats: Awaited<ReturnType<typeof statsFor>>, thr
 }
 
 /**
+ * Altas de clientes por dia (en hora de la tienda) y cuantos habia al acabar cada uno. Sin las cuentas
+ * eliminadas ni las de prueba, tampoco en los dias en que existian.
+ */
+async function customerSignups(days: number, now = new Date()) {
+  const today = storeNow(now).date;
+  const first = addDays(today, 1 - days);
+  const filter = { deletedAt: { $exists: false }, isTest: { $ne: true } };
+  const [before, groups] = await Promise.all([
+    User.countDocuments({ ...filter, createdAt: { $lt: storeDayStart(first) } }),
+    User.aggregate<{ _id: string; n: number }>([
+      { $match: { ...filter, createdAt: { $gte: storeDayStart(first) } } },
+      { $group: { _id: { $dateToString: { format: "%Y-%m-%d", date: "$createdAt", timezone: env.storeTimeZone } }, n: { $sum: 1 } } },
+    ]),
+  ]);
+  const byDay = new Map(groups.map((g) => [g._id, g.n]));
+  let total = before;
+  return Array.from({ length: days }, (_, i) => {
+    const date = addDays(first, i);
+    const count = byDay.get(date) ?? 0;
+    total += count;
+    return { date, count, total };
+  });
+}
+
+/**
  * Vista de clientes para el personal (barra y gestion): como "privacy", reune datos de varios modulos
  * (usuarios, pedidos, fidelizacion); las acciones sobre sellos viven en "loyalty". De los datos del
  * cliente, el personal solo cambia el cumpleaños (el cliente lo indica una vez y no puede cambiarlo).
  */
 export const customersResolvers = {
   Query: {
+    customerSignups: (_: unknown, args: { days?: number | null }, ctx: GraphQLContext) => {
+      requireStaff(ctx, ["gestion"]);
+      return customerSignups(Math.min(Math.max(args.days ?? 30, 1), 366));
+    },
     customers: async (
       _: unknown,
       args: { search?: string; limit?: number; offset?: number; testOnly?: boolean | null },

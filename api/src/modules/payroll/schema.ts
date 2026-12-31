@@ -120,6 +120,28 @@ export const payrollTypeDefs = /* GraphQL */ `
     bonusesCents: Int!
   }
 
+  enum StaffPayProblem {
+    """Sin fecha de ultima paga: no se sabe desde cuando se le debe."""
+    SIN_FECHA
+    FECHA_ANTIGUA
+    """Tiene horas pero no tarifa: solo se suman los pluses."""
+    SIN_TARIFA
+  }
+
+  """Lo que se le debe a una persona activa, para el resumen de gestion."""
+  type StaffPayOverview {
+    staffId: ID!
+    name: String!
+    avatar: String
+    """null: las horas son las del mes en curso."""
+    lastPaidDate: String
+    workedMinutes: Int!
+    bonusesCents: Int!
+    """Horas y pluses (null si no se puede calcular)."""
+    owedCents: Int
+    problem: StaffPayProblem
+  }
+
   extend type StaffPay {
     """YYYY-MM-DD: fecha de ingreso para la antiguedad (null: se usa la de alta de la cuenta)."""
     hireDate: String
@@ -134,6 +156,8 @@ export const payrollTypeDefs = /* GraphQL */ `
     staffBonuses(staffId: ID!, month: String!): StaffBonuses!
     """Gestion (con su propia cuenta): lo que se le debe a una persona (null: sin fecha de ultima paga)."""
     staffPayDue(staffId: ID!): StaffPayDue
+    """Gestion (con su propia cuenta): horas y sueldo que se debe a cada persona activa."""
+    staffPayOverview: [StaffPayOverview!]!
   }
 
   extend type Mutation {

@@ -81,7 +81,17 @@ export const customersTypeDefs = /* GraphQL */ `
     stamps: [CustomerStampMovement!]!
   }
 
+  """Clientes nuevos de un dia y los que habia al acabarlo."""
+  type CustomerSignupsDay {
+    """YYYY-MM-DD"""
+    date: String!
+    count: Int!
+    total: Int!
+  }
+
   extend type Query {
+    """Gestion: altas por dia de los ultimos dias (30 por defecto, hoy incluido), sin cuentas eliminadas ni de prueba."""
+    customerSignups(days: Int): [CustomerSignupsDay!]!
     """Personal (barra y gestion): clientes registrados (sin las cuentas eliminadas), mas recientes primero.
     search busca en nombre, email, telefono y codigo de cliente."""
     customers(search: String, limit: Int, offset: Int, testOnly: Boolean): CustomerPage!

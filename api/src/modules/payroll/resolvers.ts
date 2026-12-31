@@ -4,7 +4,7 @@ import { StaffUser } from "../users/model";
 import { isValidDate } from "../users/activity";
 import { DEFAULT_MEDIA_BONUS_CENTS, loadPayrollSettings, PayrollSettings } from "./model";
 import { staffBonuses } from "./bonuses";
-import { staffPayDue } from "./due";
+import { staffPayDue, staffPayOverview } from "./due";
 
 const MAX_AMOUNT_CENTS = 100_000_000;
 const MAX_SKILLS = 30;
@@ -42,6 +42,10 @@ export const payrollResolvers = {
       const member = await StaffUser.findById(args.staffId).lean();
       if (!member) throw new Error("Usuario no encontrado");
       return staffPayDue(member);
+    },
+    staffPayOverview: (_: unknown, __: unknown, ctx: GraphQLContext) => {
+      requireOwnStaffSession(ctx, ["gestion"]);
+      return staffPayOverview();
     },
   },
   PayrollSettings: {

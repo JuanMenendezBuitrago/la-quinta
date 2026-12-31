@@ -1,5 +1,5 @@
 import { addDays, shiftPay, storeDayStart, storeNow } from "../users/activity";
-import { StaffUserDoc } from "../users/model";
+import { StaffUser, StaffUserDoc } from "../users/model";
 import { staffBonuses } from "./bonuses";
 import { loadPayrollSettings } from "./model";
 
@@ -18,7 +18,7 @@ export async function staffPayDue(member: StaffUserDoc, now = new Date()) {
   if (!paid) return null;
   const today = storeNow(now).date;
   const from = addDays(paid, 1);
-  if ((Date.parse(today) - Date.parse(paid)) / 86_400_000 > MAX_DAYS) throw new Error("La última paga es de hace más de un año: revisa la fecha");
+  if (daysSince(paid, today) > MAX_DAYS) throw new Error("La última paga es de hace más de un año: revisa la fecha");
   // Pagado hoy: no se debe nada todavia.
   if (from > today) return { lastPaidDate: paid, workedMinutes: 0, hoursCents: member.hourlyRateCents == null ? null : 0, bonusesCents: 0 };
 
@@ -38,4 +38,37 @@ export async function staffPayDue(member: StaffUserDoc, now = new Date()) {
     hoursCents: hours.payCents,
     bonusesCents: earned.reduce((sum, cents) => sum + cents, 0) - already,
   };
+}
+
+function daysSince(date: string, today: string) {
+  return (Date.parse(today) - Date.parse(date)) / 86_400_000;
+}
+
+/**
+ * Horas y sueldo que se debe a cada persona activa (panel «Resumen»). Sin fecha de ultima paga no se
+ * sabe desde cuando se le debe: salen sus horas del mes y ningun importe.
+ */
+export async function staffPayOverview(now = new Date()) {
+  const today = storeNow(now).date;
+  const staff = await StaffUser.find({ active: { $ne: false }, shared: { $ne: true } }).sort({ name: 1 }).lean<StaffUserDoc[]>();
+  const rows = await Promise.all(
+    staff.map(async (member) => {
+      const base = { staffId: member._id.toString(), name: member.name, avatar: member.avatar ?? null, lastPaidDate: member.lastPaidDate ?? null };
+      if (!member.lastPaidDate || daysSince(member.lastPaidDate, today) > MAX_DAYS) {
+        const { workedMinutes } = await shiftPay(member, `${today.slice(0, 7)}-01`, today, now);
+        return { ...base, lastPaidDate: null, workedMinutes, bonusesCents: 0, owedCents: null, problem: member.lastPaidDate ? "FECHA_ANTIGUA" : "SIN_FECHA" };
+      }
+      const due = (await staffPayDue(member, now))!;
+      const missingRate = due.hoursCents == null && due.workedMinutes > 0;
+      return {
+        ...base,
+        workedMinutes: due.workedMinutes,
+        bonusesCents: due.bonusesCents,
+        owedCents: (due.hoursCents ?? 0) + due.bonusesCents,
+        problem: missingRate ? "SIN_TARIFA" : null,
+      };
+    })
+  );
+  // Quien no hace turnos ni tiene nada pendiente (p. ej. gestion) no sale.
+  return rows.filter((r) => r.workedMinutes || r.owedCents);
 }
