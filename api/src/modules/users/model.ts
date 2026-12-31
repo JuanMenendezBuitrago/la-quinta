@@ -108,6 +108,9 @@ export interface StaffUserDoc {
   hourlyRateCents?: number;
   overtimeRateCents?: number;
   weeklyHours?: number;
+  // Dia de la ultima paga recibida ("YYYY-MM-DD", hora de la tienda). Sus turnos hasta ese dia,
+  // incluido, se dan por pagados (ver modules/shifts).
+  lastPaidDate?: string;
   // Pluses (ver modules/payroll): fecha de ingreso ("YYYY-MM-DD", hora de la tienda; sin ella, la de
   // alta de la cuenta) para la antiguedad, y las habilidades que gestion le ha marcado (ids de
   // PayrollSettings.skills; las que ya no estan en la lista se ignoran).
@@ -133,6 +136,7 @@ const staffUserSchema = new Schema<StaffUserDoc>({
   hourlyRateCents: { type: Number, min: 0 },
   overtimeRateCents: { type: Number, min: 0 },
   weeklyHours: { type: Number, min: 1, max: 84 },
+  lastPaidDate: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
   hireDate: { type: String, match: /^\d{4}-\d{2}-\d{2}$/ },
   skillIds: { type: [Schema.Types.ObjectId], default: [] },
   deactivatedAt: { type: Date },

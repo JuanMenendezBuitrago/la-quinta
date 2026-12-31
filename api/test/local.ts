@@ -46,7 +46,7 @@ export const carta = { cafe: "", torta: "", agua: "", agotado: "", avena: "", be
 export const BARRA = { staff: "barra" } as const;
 export const GESTION = { staff: "gestion" } as const;
 export type Quien = { staff: "barra" | "gestion" } | { cliente: string };
-const staffIds = { barra: new Types.ObjectId().toString(), gestion: new Types.ObjectId().toString() };
+export const staffIds = { barra: new Types.ObjectId().toString(), gestion: new Types.ObjectId().toString() };
 
 /** Conecta, crea la carta antes de las pruebas del archivo y lo borra todo al final. */
 export function usarLocal() {

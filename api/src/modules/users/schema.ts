@@ -54,6 +54,8 @@ export const usersTypeDefs = /* GraphQL */ `
     overtimeRateCents: Int
     """Horas normales por semana (lunes a domingo); lo que pase de ahi es extra."""
     weeklyHours: Float!
+    """YYYY-MM-DD: dia de la ultima paga recibida; sus turnos hasta ese dia estan pagados (null: sin indicar)."""
+    lastPaidDate: String
   }
 
   """Turno ya hecho, con la parte que fue extra."""
@@ -227,7 +229,8 @@ export const usersTypeDefs = /* GraphQL */ `
     """Borra una cuenta de personal sin pedidos ni otros registros a su nombre (requiere rol gestion)."""
     deleteStaffUser(id: ID!): Boolean!
     """Gestion: sueldo de una persona del personal. null en una tarifa la deja sin indicar; weeklyHours
-    null vuelve a la jornada por defecto."""
-    setStaffPay(id: ID!, hourlyRateCents: Int, overtimeRateCents: Int, weeklyHours: Float): Staff!
+    null vuelve a la jornada por defecto; lastPaidDate (YYYY-MM-DD, no futura) null la quita y, sin
+    enviarla, se queda como estaba."""
+    setStaffPay(id: ID!, hourlyRateCents: Int, overtimeRateCents: Int, weeklyHours: Float, lastPaidDate: String): Staff!
   }
 `;

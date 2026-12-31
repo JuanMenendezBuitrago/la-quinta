@@ -17,7 +17,7 @@ import { StockMovement } from "../inventory/model";
 import { NewsletterCampaign } from "../newsletter/model";
 import { Shift } from "../shifts/model";
 import { Task } from "../tasks/model";
-import { staffActivity } from "./activity";
+import { isValidDate, staffActivity, storeNow } from "./activity";
 import { fuzzyFilter } from "../../lib/fuzzy";
 
 /**
@@ -126,6 +126,7 @@ export const usersResolvers = {
         hourlyRateCents: doc.hourlyRateCents ?? null,
         overtimeRateCents: doc.overtimeRateCents ?? null,
         weeklyHours: doc.weeklyHours ?? DEFAULT_WEEKLY_HOURS,
+        lastPaidDate: doc.lastPaidDate ?? null,
         // Pluses: los resuelve modules/payroll (StaffPay.hireDate / skillIds).
         hireDate: doc.hireDate ?? null,
         storedSkillIds: doc.skillIds ?? [],
@@ -361,12 +362,12 @@ export const usersResolvers = {
     },
     setStaffPay: async (
       _: unknown,
-      args: { id: string; hourlyRateCents?: number | null; overtimeRateCents?: number | null; weeklyHours?: number | null },
+      args: { id: string; hourlyRateCents?: number | null; overtimeRateCents?: number | null; weeklyHours?: number | null; lastPaidDate?: string | null },
       ctx: GraphQLContext
     ) => {
       requireOwnStaffSession(ctx, ["gestion"]);
       if (!Types.ObjectId.isValid(args.id)) throw new Error("Usuario no encontrado");
-      const set: Record<string, number> = {};
+      const set: Record<string, number | string> = {};
       const unset: Record<string, 1> = {};
       const rate = (field: "hourlyRateCents" | "overtimeRateCents", value: number | null | undefined) => {
         if (value === undefined) return;
@@ -380,6 +381,12 @@ export const usersResolvers = {
       else if (args.weeklyHours !== undefined) {
         if (!(args.weeklyHours >= 1 && args.weeklyHours <= 84)) throw new Error("Las horas por semana deben estar entre 1 y 84");
         set.weeklyHours = Math.round(args.weeklyHours * 4) / 4;
+      }
+      if (args.lastPaidDate === null) unset.lastPaidDate = 1;
+      else if (args.lastPaidDate !== undefined) {
+        if (!isValidDate(args.lastPaidDate)) throw new Error("La fecha de la última paga no es válida");
+        if (args.lastPaidDate > storeNow(new Date()).date) throw new Error("La fecha de la última paga no puede ser futura");
+        set.lastPaidDate = args.lastPaidDate;
       }
       const updated = await StaffUser.findByIdAndUpdate(args.id, { $set: set, $unset: unset }, { new: true });
       if (!updated) throw new Error("Usuario no encontrado");

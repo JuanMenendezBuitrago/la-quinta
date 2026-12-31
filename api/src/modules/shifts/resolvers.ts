@@ -64,9 +64,9 @@ function formatDay(date: string) {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString("es-ES", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 }
 
-async function toGraphql(list: ShiftDoc[]) {
+async function toGraphql(list: ShiftDoc[], ctx: GraphQLContext) {
   const ids = [...new Set(list.map((s) => s.staffId.toString()))];
-  const staff = await StaffUser.find({ _id: { $in: ids } }).select("name avatar").lean();
+  const staff = await StaffUser.find({ _id: { $in: ids } }).select("name avatar lastPaidDate").lean();
   const byId = new Map(staff.map((s) => [s._id.toString(), s]));
   return list.map((s) => {
     const member = byId.get(s.staffId.toString());
@@ -80,6 +80,8 @@ async function toGraphql(list: ShiftDoc[]) {
       end: s.end,
       note: s.note || null,
       updatedByName: s.updatedByName,
+      // Cuando ha cobrado cada cual no es cosa de los demas (como el sueldo): gestion o uno mismo.
+      paid: ctx.staff?.role === "gestion" || ctx.staff?.id === s.staffId.toString() ? !!member?.lastPaidDate && s.date <= member.lastPaidDate : null,
     };
   });
 }
@@ -100,7 +102,7 @@ export const shiftsResolvers = {
       const list = await Shift.find({ date: { $gte: args.from, $lte: args.to } })
         .sort({ date: 1, start: 1 })
         .lean<ShiftDoc[]>();
-      return toGraphql(list);
+      return toGraphql(list, ctx);
     },
   },
   Mutation: {
@@ -119,7 +121,7 @@ export const shiftsResolvers = {
       }
       const updatedByName = await actorName(ctx);
       const created = await Shift.insertMany(dates.map((date) => ({ ...data, date, updatedByName })));
-      return toGraphql(created.map((c) => c.toObject() as ShiftDoc));
+      return toGraphql(created.map((c) => c.toObject() as ShiftDoc), ctx);
     },
     updateShift: async (_: unknown, args: { id: string; input: ShiftInput }, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);
@@ -138,7 +140,7 @@ export const shiftsResolvers = {
         { new: true }
       ).lean<ShiftDoc>();
       if (!updated) throw new Error("Turno no encontrado");
-      return (await toGraphql([updated]))[0];
+      return (await toGraphql([updated], ctx))[0];
     },
     deleteShift: async (_: unknown, args: { id: string }, ctx: GraphQLContext) => {
       requireStaff(ctx, ["gestion"]);

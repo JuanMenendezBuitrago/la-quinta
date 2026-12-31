@@ -13,6 +13,9 @@ export const shiftsTypeDefs = /* GraphQL */ `
     end: String!
     note: String
     updatedByName: String!
+    """Pagado: es de la fecha de la ultima paga de esa persona o de antes. null si no se puede saber:
+    gestion lo ve de todos; el resto, solo de sus propios turnos."""
+    paid: Boolean
   }
 
   input ShiftInput {

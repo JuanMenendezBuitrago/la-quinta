@@ -99,7 +99,7 @@
               v-for="shift in shiftsOf(person.id, day.date)"
               :key="shift.id"
               class="chip"
-              :class="{ outside: isOutside(shift, day.hours) }"
+              :class="{ outside: isOutside(shift, day.hours), paid: shift.paid }"
               type="button"
               :disabled="!canEdit"
               :title="chipTitle(shift, day.hours)"
@@ -107,7 +107,7 @@
             >
               <!-- Duracion (hh:mm) a la derecha de la hora, si la celda da para las dos -->
               <span class="chip-line">
-                <span class="chip-time tabular-nums">{{ t(shift.start) }}–{{ t(shift.end) }}</span>
+                <span class="chip-time tabular-nums"><Check v-if="shift.paid" class="paid-mark" :size="13" :stroke-width="2.6" aria-label="Pagado" />{{ t(shift.start) }}–{{ t(shift.end) }}</span>
                 <span class="chip-dur tabular-nums" :aria-label="`Duración: ${formatHours(duration(shift))}`">{{ hhmm(duration(shift)) }}</span>
               </span>
               <span v-if="shift.note" class="chip-note">{{ shift.note }}</span>
@@ -225,13 +225,13 @@
               >
                 <button
                   class="g-bar"
-                  :class="outsideClass(shift, selectedDay.hours)"
+                  :class="[outsideClass(shift, selectedDay.hours), { paid: shift.paid }]"
                   type="button"
                   :disabled="!canEdit"
                   :title="chipTitle(shift, selectedDay.hours)"
                   @click="openEdit(shift)"
                 >
-                  <span class="g-time tabular-nums">{{ t(shift.start) }}–{{ t(shift.end) }}</span>
+                  <span class="g-time tabular-nums"><Check v-if="shift.paid" class="paid-mark" :size="13" :stroke-width="2.6" aria-label="Pagado" />{{ t(shift.start) }}–{{ t(shift.end) }}</span>
                   <span v-if="shift.note" class="g-note">· {{ shift.note }}</span>
                   <!-- Duracion (hh:mm) al final de la barra, si cabe; al estirarla se ve siempre -->
                   <span class="g-dur tabular-nums" :class="{ force: resize?.id === shift.id }" :aria-label="`Duración: ${formatHours(duration(shift))}`">{{ hhmm(duration(shift)) }}</span>
@@ -293,6 +293,7 @@
       <span><i class="cov-slot lvl-1" /> 1 persona</span>
       <span><i class="cov-slot lvl-2" /> 2</span>
       <span><i class="cov-slot lvl-3" /> 3 o más</span>
+      <span v-if="shifts.some((s) => s.paid)"><i class="chip-swatch paid" /> Pagado</span>
       <span><i class="chip-swatch outside" /> Fuera del horario de apertura</span>
     </div>
 
@@ -495,6 +496,7 @@ import { gql } from "graphql-tag";
 import {
   CalendarDays,
   CalendarX2,
+  Check,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -520,6 +522,8 @@ interface Shift {
   end: string;
   note: string | null;
   updatedByName: string;
+  /** null: no se puede saber (barra solo lo ve en sus propios turnos). */
+  paid: boolean | null;
 }
 interface Person {
   id: string;
@@ -527,7 +531,7 @@ interface Person {
   avatar: string | null;
 }
 
-const SHIFT_FIELDS = `id staffId staffName staffAvatar date start end note updatedByName`;
+const SHIFT_FIELDS = `id staffId staffName staffAvatar date start end note updatedByName paid`;
 const SHIFTS_QUERY = gql`
   query Shifts($from: String!, $to: String!) {
     shifts(from: $from, to: $to) { ${SHIFT_FIELDS} }
@@ -726,7 +730,7 @@ function outsideClass(s: Shift, hours: OpeningHours | null) {
   return { outside: true, early: s.start < hours.open, late: s.end > hours.close };
 }
 function chipTitle(s: Shift, hours: OpeningHours | null) {
-  const base = `${s.staffName}: ${t(s.start)}–${t(s.end)} (${formatHours(duration(s))})${s.note ? ` · ${s.note}` : ""}`;
+  const base = `${s.staffName}: ${t(s.start)}–${t(s.end)} (${formatHours(duration(s))})${s.note ? ` · ${s.note}` : ""}${s.paid ? " · pagado" : ""}`;
   if (!hours) return `${base} · la tienda está cerrada ese día`;
   return isOutside(s, hours) ? `${base} · fuera del horario de apertura` : base;
 }
@@ -1065,7 +1069,8 @@ async function remove() {
 </script>
 
 <style scoped>
-.shifts { display: flex; flex-direction: column; gap: 14px; }
+.shifts { --paid: #a8cf72; --paid-soft: #3b4a26; display: flex; flex-direction: column; gap: 14px; }
+.paid-mark { display: inline-block; margin-right: 3px; vertical-align: -2px; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* --- Barra de la semana --- */
@@ -1173,6 +1178,9 @@ async function remove() {
 }
 .chip:disabled { cursor: default; opacity: 1; }
 .chip:not(:disabled):hover { background: color-mix(in srgb, var(--accent-soft) 70%, var(--accent)); }
+/* Pagado (hasta la fecha de la ultima paga de esa persona): verde, y un ✓ para no depender del color */
+.chip.paid { border-left-color: var(--paid); background: var(--paid-soft); }
+.chip.paid:not(:disabled):hover { background: color-mix(in srgb, var(--paid-soft) 70%, var(--paid)); }
 .chip.outside { border-left-color: var(--color5); }
 .chip { container-type: inline-size; }
 .chip-line { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; width: 100%; }
@@ -1305,7 +1313,8 @@ async function remove() {
   overflow: hidden;
   border: none;
   border-radius: 6px;
-  background: var(--accent);
+  --bar: var(--accent);
+  background: var(--bar);
   color: var(--bg);
   font: inherit;
   font-size: 13px;
@@ -1313,11 +1322,12 @@ async function remove() {
   white-space: nowrap;
   cursor: pointer;
 }
+.g-bar.paid { --bar: var(--paid); }
 .g-bar:disabled { cursor: default; opacity: 1; }
-.g-bar.outside { background: linear-gradient(90deg, var(--accent), var(--color5)); }
+.g-bar.outside { background: linear-gradient(90deg, var(--bar), var(--color5)); }
 /* Empieza antes de abrir: amarillo -> azul; acaba despues de cerrar: azul -> amarillo; ambos: los dos lados. */
-.g-bar.outside.early { background: linear-gradient(90deg, var(--color5), var(--accent)); }
-.g-bar.outside.early.late { background: linear-gradient(90deg, var(--color5), var(--accent), var(--color5)); }
+.g-bar.outside.early { background: linear-gradient(90deg, var(--color5), var(--bar)); }
+.g-bar.outside.early.late { background: linear-gradient(90deg, var(--color5), var(--bar), var(--color5)); }
 .g-bar-wrap { container-type: inline-size; }
 .g-time { flex-shrink: 0; white-space: nowrap; }
 .g-note { flex: 0 1 auto; min-width: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1442,6 +1452,7 @@ async function remove() {
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend .cov-slot { width: 18px; height: 10px; border-radius: 3px; }
 .chip-swatch { display: inline-block; width: 18px; height: 10px; border-radius: 3px; background: var(--accent-soft); border-left: 3px solid var(--color5); }
+.chip-swatch.paid { background: var(--paid-soft); border-left-color: var(--paid); }
 
 /* --- Dialogo --- */
 .shift-dialog {

@@ -100,6 +100,10 @@
                 <span class="muted">Fecha de ingreso</span>
                 <input v-model="form.hireDate" type="date" :max="today" />
               </label>
+              <label class="field">
+                <span class="muted">Última paga</span>
+                <input v-model="form.lastPaidDate" type="date" :max="today" title="Sus turnos hasta ese día, incluido, salen como pagados en Horarios" />
+              </label>
             </div>
             <span class="muted">
               Las horas de sus turnos que pasen de las semanales (de lunes a domingo) cuentan como extra.
@@ -226,6 +230,7 @@ import { useStaffAuth } from "~/composables/useAuth";
 import UserAvatar from "~/components/UserAvatar.vue";
 import AvatarPicker from "~/components/AvatarPicker.vue";
 import PasswordInput from "~/components/PasswordInput.vue";
+import { useStoreTime } from "~/composables/useStoreTime";
 import { SITE_SETTINGS_QUERY, type SiteSettings } from "~/composables/useSiteSettings";
 
 interface StaffUserAdmin {
@@ -238,7 +243,7 @@ interface StaffUserAdmin {
   shared: boolean;
   socialMedia: boolean;
   deletable: boolean;
-  pay?: { hourlyRateCents: number | null; overtimeRateCents: number | null; weeklyHours: number; hireDate: string | null; skillIds: string[] } | null;
+  pay?: { hourlyRateCents: number | null; overtimeRateCents: number | null; weeklyHours: number; lastPaidDate: string | null; hireDate: string | null; skillIds: string[] } | null;
 }
 
 /** Jornada por defecto (la misma que la API, users/model.ts). */
@@ -260,6 +265,7 @@ const STAFF_USERS_QUERY = gql`
         hourlyRateCents
         overtimeRateCents
         weeklyHours
+        lastPaidDate
         hireDate
         skillIds
       }
@@ -298,8 +304,8 @@ const UPDATE_STAFF_USER = gql`
 `;
 
 const SET_STAFF_PAY = gql`
-  mutation SetStaffPay($id: ID!, $hourlyRateCents: Int, $overtimeRateCents: Int, $weeklyHours: Float) {
-    setStaffPay(id: $id, hourlyRateCents: $hourlyRateCents, overtimeRateCents: $overtimeRateCents, weeklyHours: $weeklyHours) {
+  mutation SetStaffPay($id: ID!, $hourlyRateCents: Int, $overtimeRateCents: Int, $weeklyHours: Float, $lastPaidDate: String) {
+    setStaffPay(id: $id, hourlyRateCents: $hourlyRateCents, overtimeRateCents: $overtimeRateCents, weeklyHours: $weeklyHours, lastPaidDate: $lastPaidDate) {
       id
     }
   }
@@ -327,7 +333,7 @@ const { result: skillsResult } = useQuery<{ payrollSettings: { skills: { id: str
   () => ({ enabled: !!staff.value && !staff.value.shared, fetchPolicy: "cache-and-network" })
 );
 const paySkills = computed(() => skillsResult.value?.payrollSettings.skills ?? []);
-const today = new Date().toISOString().slice(0, 10);
+const today = useStoreTime().toStoreInput(new Date()).slice(0, 10);
 
 const formOpen = ref(false);
 const saving = ref(false);
@@ -350,6 +356,7 @@ function emptyForm() {
     hourlyRate: "",
     overtimeRate: "",
     weeklyHours: "",
+    lastPaidDate: "",
     hireDate: "",
     skillIds: [] as string[],
   };
@@ -382,6 +389,7 @@ function startEdit(user: StaffUserAdmin) {
     hourlyRate: user.pay?.hourlyRateCents != null ? String(user.pay.hourlyRateCents) : "",
     overtimeRate: user.pay?.overtimeRateCents != null ? String(user.pay.overtimeRateCents) : "",
     weeklyHours: user.pay && user.pay.weeklyHours !== DEFAULT_WEEKLY_HOURS ? String(user.pay.weeklyHours) : "",
+    lastPaidDate: user.pay?.lastPaidDate ?? "",
     hireDate: user.pay?.hireDate ?? "",
     skillIds: [...(user.pay?.skillIds ?? [])],
   });
@@ -413,6 +421,7 @@ function payInput() {
     hourlyRateCents: rate(form.hourlyRate, "Hora normal"),
     overtimeRateCents: rate(form.overtimeRate, "Hora extra"),
     weeklyHours: weekly,
+    lastPaidDate: form.lastPaidDate || null,
   };
 }
 
