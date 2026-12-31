@@ -20,6 +20,9 @@
           <X :size="22" :stroke-width="2" aria-hidden="true" />
         </button>
       </div>
+      <!-- Lo que se le debe desde la ultima paga; una cuenta compartida no cobra -->
+      <StaffPayDue v-if="form.id && !form.shared" :key="form.id" :staff-id="form.id" />
+
       <!-- En una cuenta que ya existe: sus datos o el resumen de lo que ha hecho -->
       <SegmentedControl
         v-if="form.id"
@@ -224,6 +227,7 @@
 import EmptyState from "~/components/EmptyState.vue";
 import { BarChart3, Check, Trash2, UserCog, Users, X } from "lucide-vue-next";
 import StaffActivity from "~/components/StaffActivity.vue";
+import StaffPayDue from "~/components/StaffPayDue.vue";
 import SegmentedControl from "~/components/SegmentedControl.vue";
 import { gql } from "graphql-tag";
 import { useStaffAuth } from "~/composables/useAuth";

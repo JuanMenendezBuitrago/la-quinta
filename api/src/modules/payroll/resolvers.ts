@@ -4,6 +4,7 @@ import { StaffUser } from "../users/model";
 import { isValidDate } from "../users/activity";
 import { DEFAULT_MEDIA_BONUS_CENTS, loadPayrollSettings, PayrollSettings } from "./model";
 import { staffBonuses } from "./bonuses";
+import { staffPayDue } from "./due";
 
 const MAX_AMOUNT_CENTS = 100_000_000;
 const MAX_SKILLS = 30;
@@ -34,6 +35,13 @@ export const payrollResolvers = {
           periods: result.goal.periods.map((p) => ({ ...p, periodStart: p.periodStart.toISOString(), periodEnd: p.periodEnd.toISOString() })),
         },
       };
+    },
+    staffPayDue: async (_: unknown, args: { staffId: string }, ctx: GraphQLContext) => {
+      requireOwnStaffSession(ctx, ["gestion"]);
+      if (!Types.ObjectId.isValid(args.staffId)) throw new Error("Usuario no encontrado");
+      const member = await StaffUser.findById(args.staffId).lean();
+      if (!member) throw new Error("Usuario no encontrado");
+      return staffPayDue(member);
     },
   },
   PayrollSettings: {

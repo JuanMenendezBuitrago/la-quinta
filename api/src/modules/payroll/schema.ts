@@ -109,6 +109,17 @@ export const payrollTypeDefs = /* GraphQL */ `
     totalCents: Int!
   }
 
+  """Lo que se le debe a una persona desde el dia siguiente a su ultima paga hasta ahora."""
+  type StaffPayDue {
+    """YYYY-MM-DD, incluido en lo ya pagado."""
+    lastPaidDate: String!
+    workedMinutes: Int!
+    """Horas de sus turnos ya hechos, con las extra (null: sin tarifa por hora)."""
+    hoursCents: Int
+    """Pluses ganados desde entonces."""
+    bonusesCents: Int!
+  }
+
   extend type StaffPay {
     """YYYY-MM-DD: fecha de ingreso para la antiguedad (null: se usa la de alta de la cuenta)."""
     hireDate: String
@@ -121,6 +132,8 @@ export const payrollTypeDefs = /* GraphQL */ `
     payrollSettings: PayrollSettings!
     """Gestion (con su propia cuenta): pluses de una persona en un mes (YYYY-MM, hora de la tienda)."""
     staffBonuses(staffId: ID!, month: String!): StaffBonuses!
+    """Gestion (con su propia cuenta): lo que se le debe a una persona (null: sin fecha de ultima paga)."""
+    staffPayDue(staffId: ID!): StaffPayDue
   }
 
   extend type Mutation {

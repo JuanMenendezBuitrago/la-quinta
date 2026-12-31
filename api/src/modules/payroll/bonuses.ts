@@ -90,7 +90,10 @@ export async function staffBonuses(member: StaffUserDoc, month: string, settings
   // Cuentan los periodos cerrados dentro del mes (por la hora del cierre). Un periodo de varios dias
   // (un dia sin cerrar caja) cuenta una sola vez. Lo vendido es lo cobrado del cierre (totalCents,
   // ya sin rebajas; no hay propinas en la caja).
-  const closings = await CashClosing.find({ periodEnd: { $gte: storeDayStart(first), $lt: storeDayStart(`${nextMonth(month)}-01`) } })
+  // Hasta `now`, por si se pregunta por lo ganado a una fecha pasada (ver due.ts).
+  const monthEnd = storeDayStart(`${nextMonth(month)}-01`);
+  const monthRange = { $gte: storeDayStart(first), $lt: monthEnd, $lte: now };
+  const closings = await CashClosing.find({ periodEnd: monthRange })
     .select("periodStart periodEnd totalCents")
     .sort({ periodEnd: 1 })
     .lean();
@@ -122,7 +125,6 @@ export async function staffBonuses(member: StaffUserDoc, month: string, settings
   // ---------- Fotos y videos: por cada uno aprobado en el mes ----------
   // No depende de los turnos: se gana por el trabajo entregado. Cuenta la primera aprobacion, aunque
   // despues se haya retirado de la carta. Las aprobadas antes de approvedAt, por reviewedAt.
-  const monthRange = { $gte: storeDayStart(first), $lt: storeDayStart(`${nextMonth(month)}-01`) };
   const [photos, videos] = await Promise.all(
     (["FOTO", "VIDEO"] as const).map((type) =>
       CustomerPhoto.countDocuments({
